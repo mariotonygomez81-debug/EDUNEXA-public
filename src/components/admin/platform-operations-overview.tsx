@@ -432,6 +432,20 @@ export default function PlatformOperationsOverview() {
         metrics:Object.fromEntries(Object.entries(operation.durations).map(([metric,values])=>[metric,{average:average(values),samples:values.length}]))
       }])) as Record<"grant"|"revoke",{label:string;counts:typeof operations.grant.counts;total:number;metrics:Record<"approval"|"claim"|"completion"|"total",{average:number|null;samples:number}>}>};
   },[privilegeRequests]);
+  const privilegeCycleStability=useMemo(()=>{
+    return (["grant","revoke"] as const).map(operation=>{
+      const summary=privilegeLifecycleSummary.operations[operation];
+      const denominator=summary.counts.pending+summary.counts.completed+summary.counts.rejected+summary.counts.failed;
+      const statuses=[
+        {key:"pending",label:"Pendientes",count:summary.counts.pending},
+        {key:"completed",label:"Completadas",count:summary.counts.completed},
+        {key:"rejected",label:"Rechazadas",count:summary.counts.rejected},
+        {key:"failed",label:"Fallidas",count:summary.counts.failed},
+      ];
+      return {operation,label:summary.label,total:summary.total,denominator,unclassified:summary.counts.other,
+        sufficient:denominator>=5,statuses:statuses.map(status=>({...status,share:denominator>=5?status.count/denominator*100:null}))};
+    });
+  },[privilegeLifecycleSummary]);
   const privilegePerformanceTimeline=useMemo(()=>{
     const periods=new Map<string,{grant:Record<"approval"|"claim"|"completion"|"total",number[]>;revoke:Record<"approval"|"claim"|"completion"|"total",number[]>;requests:{grant:number;revoke:number}}>();
     const validTime=(value:unknown)=>{
@@ -993,6 +1007,19 @@ export default function PlatformOperationsOverview() {
           </div>
         </div>
         <div className="space-y-2 border-t border-white/10 pt-3">
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <div><h5 className="text-xs font-bold text-slate-200">Estabilidad del ciclo de privilegios</h5><p className="mt-1 text-[10px] text-slate-500">Distribución de estados por tipo de operación, calculada sobre solicitudes clasificadas.</p></div>
+          <div className="grid gap-2 lg:grid-cols-2">{privilegeCycleStability.map(operation=><div key={operation.operation} className="rounded-md border border-white/10 bg-black/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h6 className="text-xs font-semibold text-slate-200">{operation.label}</h6><span className="text-[10px] text-slate-500">{operation.total} solicitudes cargadas</span></div>
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-400"><span>Denominador: <strong className="text-slate-200">{operation.denominator}</strong> clasificadas</span><span>Sin clasificar: <strong className="text-slate-200">{operation.unclassified}</strong></span></div>
+            <div className="mt-3 grid grid-cols-2 gap-2">{operation.statuses.map(status=><div key={status.key} className="rounded bg-slate-900/80 p-2">
+              <p className="text-[9px] text-slate-500">{status.label}</p><p className="mt-0.5 text-sm font-semibold tabular-nums text-slate-100">{status.count}</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">{operation.sufficient&&status.share!==null?status.share.toFixed(1)+"% del denominador":"Porcentaje no disponible"}</p>
+            </div>)}</div>
+            <p className="mt-2 text-[9px] leading-4 text-slate-500">{operation.sufficient?"Porcentajes sobre "+operation.denominator+" solicitudes clasificadas (pendientes, completadas, rechazadas y fallidas).":"Muestras insuficientes: se requieren al menos 5 solicitudes clasificadas para publicar proporciones."} Las solicitudes sin clasificar se informan aparte y no integran el denominador.</p>
+          </div>)}</div>
+          <p className="text-[9px] leading-4 text-slate-500">El indicador describe la distribución de estados observada en las solicitudes recientes cargadas (máximo 100); no mide causas, calidad del proceso ni estabilidad histórica.</p>
+        </div>
           <div><h5 className="text-xs font-bold text-slate-200">Evolución temporal del rendimiento</h5><p className="mt-1 text-[10px] text-slate-500">Agrupación mensual según la fecha real de creación. Solo aparecen meses presentes en las solicitudes cargadas.</p></div>
           {privilegePerformanceTimeline.length===0?<p className="rounded-md border border-white/10 p-3 text-[10px] text-slate-500">No hay solicitudes grant/revoke con fecha de creación válida para construir la evolución.</p>
           :<div className="space-y-3">{privilegePerformanceTimeline.map(period=><div key={period.period} className="rounded-md border border-white/10 bg-black/20 p-3">
