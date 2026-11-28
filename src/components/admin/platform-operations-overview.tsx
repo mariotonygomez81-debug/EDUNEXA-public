@@ -432,6 +432,47 @@ export default function PlatformOperationsOverview() {
         metrics:Object.fromEntries(Object.entries(operation.durations).map(([metric,values])=>[metric,{average:average(values),samples:values.length}]))
       }])) as Record<"grant"|"revoke",{label:string;counts:typeof operations.grant.counts;total:number;metrics:Record<"approval"|"claim"|"completion"|"total",{average:number|null;samples:number}>}>};
   },[privilegeRequests]);
+  const privilegePerformanceTimeline=useMemo(()=>{
+    const periods=new Map<string,{grant:Record<"approval"|"claim"|"completion"|"total",number[]>;revoke:Record<"approval"|"claim"|"completion"|"total",number[]>;requests:{grant:number;revoke:number}}>();
+    const validTime=(value:unknown)=>{
+      if(typeof value!=="string"||!value)return null;
+      const parsed=new Date(value).getTime();
+      return Number.isFinite(parsed)?parsed:null;
+    };
+    const metrics=["approval","claim","completion","total"] as const;
+    for(const row of privilegeRequests){
+      const operation=str(row.requested_action).toLowerCase();
+      if(operation!=="grant"&&operation!=="revoke")continue;
+      const created=validTime(row.created_at);
+      if(created===null)continue;
+      const period=new Date(created).toISOString().slice(0,7);
+      let bucket=periods.get(period);
+      if(!bucket){
+        bucket={grant:{approval:[],claim:[],completion:[],total:[]},revoke:{approval:[],claim:[],completion:[],total:[]},requests:{grant:0,revoke:0}};
+        periods.set(period,bucket);
+      }
+      bucket.requests[operation]++;
+      const approved=validTime(row.approved_at),claimed=validTime(row.claimed_at),finished=validTime(row.completed_at);
+      const pairs:{approval:[number|null,number|null];claim:[number|null,number|null];completion:[number|null,number|null];total:[number|null,number|null]}={
+        approval:[created,approved],claim:[approved,claimed],completion:[claimed,finished],total:[created,finished]
+      };
+      for(const metric of metrics){
+        const [from,to]=pairs[metric];
+        if(from!==null&&to!==null&&to>=from)bucket[operation][metric].push(to-from);
+      }
+    }
+    const average=(values:number[])=>values.length?values.reduce((sum,value)=>sum+value,0)/values.length:null;
+    return [...periods.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([period,bucket])=>({
+      period,label:new Date(period+"-01T00:00:00.000Z").toLocaleDateString("es-AR",{month:"short",year:"numeric",timeZone:"UTC"}),
+      requests:bucket.requests,
+      metrics:Object.fromEntries(metrics.map(metric=>{
+        const grant=bucket.grant[metric],revoke=bucket.revoke[metric];
+        const grantAverage=average(grant),revokeAverage=average(revoke);
+        const comparable=grant.length>=2&&revoke.length>=2&&grantAverage!==null&&revokeAverage!==null;
+        return [metric,{grantAverage,revokeAverage,grantSamples:grant.length,revokeSamples:revoke.length,difference:comparable?revokeAverage!-grantAverage!:null,comparable}];
+      })) as Record<typeof metrics[number],{grantAverage:number|null;revokeAverage:number|null;grantSamples:number;revokeSamples:number;difference:number|null;comparable:boolean}>
+    }));
+  },[privilegeRequests]);
   const selectedPrivilegeRequest=privilegeRequestInbox.find(row=>str(row.request_id)===selectedPrivilegeRequestId)||privilegeRequestInbox[0]||null;
   const privilegeRequestAudit=useMemo(()=>{
     if(!selectedPrivilegeRequest)return [];
@@ -936,6 +977,23 @@ export default function PlatformOperationsOverview() {
             })}</div>
             <p className="mt-2 text-[9px] leading-4 text-slate-500">Una diferencia positiva indica mayor duración promedio en revocaciones; una negativa, mayor duración en altas. Solo se informa cuando ambos grupos aportan al menos dos intervalos válidos. Las solicitudes con acción distinta de grant/revoke quedan fuera de esta comparación.</p>
           </div>
+        </div>
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <div><h5 className="text-xs font-bold text-slate-200">Evolución temporal del rendimiento</h5><p className="mt-1 text-[10px] text-slate-500">Agrupación mensual según la fecha real de creación. Solo aparecen meses presentes en las solicitudes cargadas.</p></div>
+          {privilegePerformanceTimeline.length===0?<p className="rounded-md border border-white/10 p-3 text-[10px] text-slate-500">No hay solicitudes grant/revoke con fecha de creación válida para construir la evolución.</p>
+          :<div className="space-y-3">{privilegePerformanceTimeline.map(period=><div key={period.period} className="rounded-md border border-white/10 bg-black/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h6 className="text-xs font-semibold capitalize text-slate-200">{period.label}</h6><span className="text-[10px] text-slate-500">Altas {period.requests.grant} · Revocaciones {period.requests.revoke}</span></div>
+            <div className="mt-2 space-y-2">{([{key:"approval",label:"Creación → aprobación"},{key:"claim",label:"Aprobación → toma"},{key:"completion",label:"Toma → finalización"},{key:"total",label:"Ciclo completo"}] as const).map(metric=>{
+              const values=period.metrics[metric.key];
+              return <div key={metric.key} className="grid gap-1 border-t border-white/5 pt-2 text-[10px] sm:grid-cols-[minmax(130px,.8fr)_1fr_1fr_1.2fr] sm:items-center">
+                <span className="text-slate-400">{metric.label}</span>
+                <span className="text-slate-200">Alta: {values.grantSamples>=2?durationLabel(values.grantAverage):"Muestras insuficientes"} <span className="text-slate-500">({values.grantSamples})</span></span>
+                <span className="text-slate-200">Revocación: {values.revokeSamples>=2?durationLabel(values.revokeAverage):"Muestras insuficientes"} <span className="text-slate-500">({values.revokeSamples})</span></span>
+                <span className="text-slate-300">{!values.comparable?"Sin diferencia: muestras insuficientes":values.difference===0?"Sin diferencia":(values.difference!>0?"Revocación más lenta por ":"Alta más lenta por ")+durationLabel(Math.abs(values.difference!))}</span>
+              </div>;
+            })}</div>
+          </div>)}</div>}
+          <p className="text-[9px] leading-4 text-slate-500">Cada promedio mensual requiere al menos 2 intervalos válidos de ese tipo. La diferencia requiere además 2 intervalos válidos tanto en altas como en revocaciones. No se completan meses sin registros ni se extrapolan períodos fuera del listado actual (máximo 100 solicitudes recientes).</p>
         </div>
         <p className="text-[10px] leading-5 text-slate-500">Los promedios se calculan solo cuando existen ambas marcas temporales y el orden cronológico es válido. Las aprobadas/en ejecución sin cierre se cuentan como pendientes; estados no reconocidos quedan separados. El endpoint actual entrega hasta 100 solicitudes recientes, por lo que el resumen representa ese conjunto cargado, no el histórico completo.</p>
       </div>
