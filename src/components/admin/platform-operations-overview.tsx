@@ -45,6 +45,21 @@ const age = (value: string) => {
   const days = Math.floor(hours / 24);
   return "hace " + days + (days === 1 ? " día" : " días");
 };
+const flattenAuditMetadata = (value: unknown, prefix = "", result: Record<string,string> = {}): Record<string,string> => {
+  if(value!==null && typeof value==="object" && !Array.isArray(value)) {
+    const entries=Object.entries(value as Record<string,unknown>);
+    if(entries.length===0 && prefix)result[prefix]="{}";
+    for(const [key,nested] of entries)flattenAuditMetadata(nested,prefix?prefix+"."+key:key,result);
+    return result;
+  }
+  if(Array.isArray(value)) {
+    if(value.length===0 && prefix)result[prefix]="[]";
+    value.forEach((nested,index)=>flattenAuditMetadata(nested,prefix+"["+index+"]",result));
+    return result;
+  }
+  if(prefix)result[prefix]=value===undefined?"undefined":JSON.stringify(value);
+  return result;
+};
 const statusText: Record<string,string> = {
   pending_approval: "Pendiente de segunda aprobación", pending: "Pendiente de aprobación",
   approved: "Aprobada · pendiente de ejecución", queued: "Aprobado · en cola de ejecución",
@@ -1247,7 +1262,6 @@ export default function PlatformOperationsOverview() {
                   ["Actor",previous?.actor_user_id??"—",entry.actor_user_id??"—"],
                   ["Fecha",previous?date(previous.occurred_at):"—",date(entry.occurred_at)],
                   ["Motivo",previous?.reason??"—",entry.reason??"—"],
-                  ["Metadata redactada",previous?JSON.stringify(previous.metadata_redacted??{}):"—",JSON.stringify(entry.metadata_redacted??{})],
                 ];
                 return <article key={entry.id} className="rounded-lg border border-white/10 bg-black/20 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-white">{index===0?"Evento fallido inicial":entry.outcome==="success"?"Evento posterior · correcto":entry.outcome==="failed"?"Evento posterior · fallido":"Evento posterior · "+entry.outcome}</p><span className="text-[10px] text-slate-500">{date(entry.occurred_at)}</span></div>
@@ -1257,6 +1271,30 @@ export default function PlatformOperationsOverview() {
                     <p className="mt-1 break-all whitespace-pre-wrap text-[10px] text-slate-500">Anterior: {before}</p>
                     <p className="mt-1 break-all whitespace-pre-wrap text-[10px] text-slate-200">Actual: {after}</p>
                   </div>)}</div>
+                  {(()=>{
+                    const beforeMap=previous?flattenAuditMetadata(previous.metadata_redacted??{}):{};
+                    const afterMap=flattenAuditMetadata(entry.metadata_redacted??{});
+                    const keys=[...new Set([...Object.keys(beforeMap),...Object.keys(afterMap)])].sort();
+                    const changes=keys.flatMap(key=>{
+                      const had=Object.prototype.hasOwnProperty.call(beforeMap,key);
+                      const has=Object.prototype.hasOwnProperty.call(afterMap,key);
+                      if(!previous)return [];
+                      if(!had&&has)return [{key,status:"Agregado",before:"—",after:afterMap[key]}];
+                      if(had&&!has)return [{key,status:"Eliminado",before:beforeMap[key],after:"—"}];
+                      if(beforeMap[key]!==afterMap[key])return [{key,status:"Modificado",before:beforeMap[key],after:afterMap[key]}];
+                      return [];
+                    });
+                    return <div className="mt-2 rounded-md border border-white/5 p-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-semibold text-slate-300">Cambios en metadata redactada</p><span className="text-[10px] text-slate-500">{previous?changes.length+" campo(s) con cambios":"Sin comparación anterior"}</span></div>
+                      {!previous?<p className="mt-1 text-[10px] text-slate-500">Este es el primer evento de la secuencia; no existe un estado anterior registrado para comparar.</p>
+                        :changes.length===0?<p className="mt-1 text-[10px] text-slate-500">No se detectan diferencias entre la metadata de este evento y la del anterior.</p>
+                        :<div className="mt-2 space-y-2">{changes.map(change=><div key={change.key} className="rounded border border-white/5 bg-black/20 p-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2"><code className="break-all text-[10px] text-cyan-100">{change.key}</code><span className={"text-[9px] font-semibold "+(change.status==="Agregado"?"text-emerald-200":change.status==="Eliminado"?"text-rose-200":"text-amber-200")}>{change.status}</span></div>
+                          <p className="mt-1 break-all whitespace-pre-wrap text-[10px] text-slate-500">Anterior: {change.before}</p>
+                          <p className="mt-1 break-all whitespace-pre-wrap text-[10px] text-slate-200">Actual: {change.after}</p>
+                        </div>)}</div>}
+                    </div>;
+                  })()}
                   <p className="mt-2 break-all text-[10px] text-slate-500">Actor: {entry.actor_user_id||"—"} · Request ID: {entry.request_id||"—"} · Institución: {entry.institution_id||"—"}</p>
                 </article>;
               })}</div>}
