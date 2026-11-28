@@ -87,6 +87,7 @@ const emptyEdit: InstitutionEditForm = {
 };
 
 type InstitutionConflict = { latest: PlatformInstitution; original: PlatformInstitution };
+type InstitutionStatusConflict = { latest: PlatformInstitution; requestedStatus: "active" | "suspended"; reason: string };
 
 const conflictFields: Array<{ key: keyof PlatformInstitution; label: string }> = [
   { key: "display_name", label: "Nombre institucional" },
@@ -121,6 +122,9 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
   const [institutionConflict, setInstitutionConflict] = useState<InstitutionConflict | null>(null);
   const [conflictLoading, setConflictLoading] = useState(false);
   const [conflictError, setConflictError] = useState("");
+  const [statusConflict, setStatusConflict] = useState<InstitutionStatusConflict | null>(null);
+  const [statusConflictLoading, setStatusConflictLoading] = useState(false);
+  const [statusConflictError, setStatusConflictError] = useState("");
   const [managedInstitutions, setManagedInstitutions] = useState(institutions);
   const [directorySearch, setDirectorySearch] = useState("");
   const [directoryStatus, setDirectoryStatus] = useState("all");
@@ -240,16 +244,31 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
     finally { setBusy(""); }
   }
 
-  async function changeStatus(institution: PlatformInstitution, nextStatus: "active" | "suspended") {
-    const actionLabel = nextStatus === "suspended" ? "suspender" : "activar";
-    const reasonText = window.prompt(nextStatus === "suspended" ? "Motivo de suspensión (mínimo 12 caracteres):" : "Motivo de activación (mínimo 12 caracteres):");
-    if (!reasonText || reasonText.trim().length < 12) {
-      setMessage("La operación requiere un motivo de al menos 12 caracteres.");
-      return;
+  async function loadLatestStatusConflict(institution: PlatformInstitution, requestedStatus: "active" | "suspended", reasonText: string) {
+    setStatusConflictLoading(true);
+    setStatusConflictError("");
+    try {
+      const params = new URLSearchParams({ limit: "100", search: institution.slug });
+      const response = await fetch("/api/platform/institutions?" + params.toString(), { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo recuperar el estado institucional vigente.");
+      const rows = Array.isArray(data.institutions) ? data.institutions as PlatformInstitution[] : [];
+      const latest = rows.find(item => item.id === institution.id);
+      if (!latest) throw new Error("La institución no apareció en el directorio vigente. No se realizó ningún cambio.");
+      setManagedInstitutions(current => current.map(item => item.id === latest.id ? latest : item));
+      setStatusConflict({ latest, requestedStatus, reason: reasonText });
+    } catch (error) {
+      setStatusConflictError(error instanceof Error ? error.message : "No se pudo recuperar el estado vigente.");
+    } finally {
+      setStatusConflictLoading(false);
     }
+  }
+
+  async function executeInstitutionStatusChange(institution: PlatformInstitution, nextStatus: "active" | "suspended", reasonText: string) {
+    const actionLabel = nextStatus === "suspended" ? "suspender" : "activar";
     const confirmation = nextStatus === "suspended"
-      ? `Vas a suspender "${institution.display_name}" (${institution.slug}). El estado de toda la institución cambiará a suspendido. Motivo: ${reasonText.trim()}\n\n¿Confirmás esta operación?`
-      : `Vas a activar "${institution.display_name}" (${institution.slug}). El estado de toda la institución cambiará a activo. Motivo: ${reasonText.trim()}\n\n¿Confirmás esta operación?`;
+      ? `Vas a suspender "${institution.display_name}" (${institution.slug}). El estado de toda la institución cambiará a suspendido. Motivo: ${reasonText}\n\n¿Confirmás esta operación?`
+      : `Vas a activar "${institution.display_name}" (${institution.slug}). El estado de toda la institución cambiará a activo. Motivo: ${reasonText}\n\n¿Confirmás esta operación?`;
     if (!window.confirm(confirmation)) return;
     setBusy(institution.id);
     setMessage("");
@@ -257,10 +276,16 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
       const response = await fetch(`/api/platform/institutions/${institution.id}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({ status: nextStatus, expectedUpdatedAt: institution.updated_at, reason: reasonText.trim() }),
+        body: JSON.stringify({ status: nextStatus, expectedUpdatedAt: institution.updated_at, reason: reasonText }),
       });
       const data = await response.json().catch(() => ({}));
+      if (response.status === 409) {
+        setMessage(typeof data.error === "string" ? data.error : "La institución cambió desde la última consulta.");
+        await loadLatestStatusConflict(institution, nextStatus, reasonText);
+        return;
+      }
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo cambiar el estado.");
+      setStatusConflict(null);
       setMessage(nextStatus === "active" ? "Institución activada y cambio registrado." : "Institución suspendida y cambio registrado.");
       router.refresh();
     } catch (error) {
@@ -268,6 +293,17 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
     } finally {
       setBusy("");
     }
+  }
+
+  async function changeStatus(institution: PlatformInstitution, nextStatus: "active" | "suspended") {
+    const reasonText = window.prompt(nextStatus === "suspended" ? "Motivo de suspensión (mínimo 12 caracteres):" : "Motivo de activación (mínimo 12 caracteres):");
+    if (!reasonText || reasonText.trim().length < 12) {
+      setMessage("La operación requiere un motivo de al menos 12 caracteres.");
+      return;
+    }
+    setStatusConflict(null);
+    setStatusConflictError("");
+    await executeInstitutionStatusChange(institution, nextStatus, reasonText.trim());
   }
 
   const fieldClass="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-cyan-300/50 focus:outline-none";
@@ -295,6 +331,23 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
         <button type="submit" disabled={directoryLoading} className="rounded-lg border border-cyan-300/25 px-4 py-2.5 text-sm font-semibold text-cyan-100 disabled:opacity-50">{directoryLoading ? "Buscando…" : "Buscar instituciones"}</button>
       </form>
       {directoryError && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/[0.06] px-3 py-2 text-sm text-rose-100">{directoryError}</p>}
+      {statusConflict && <section className="space-y-3 rounded-xl border border-amber-300/30 bg-amber-300/[0.07] p-4" aria-live="polite">
+        <div><h4 className="text-sm font-bold text-amber-100">El estado institucional cambió en otra sesión</h4>
+          <p className="mt-1 text-xs leading-5 text-slate-300">La operación no se aplicó con la versión anterior. Recuperamos el registro vigente; revisá el estado antes de decidir si querés repetir la acción.</p></div>
+        <div className="grid gap-2 text-xs sm:grid-cols-3">
+          <div className="rounded-lg bg-black/20 p-3"><p className="text-slate-500">Institución</p><p className="mt-1 font-semibold text-white">{statusConflict.latest.display_name}</p></div>
+          <div className="rounded-lg bg-black/20 p-3"><p className="text-slate-500">Estado vigente</p><p className="mt-1 font-semibold text-white">{statusLabel[statusConflict.latest.status] ?? statusConflict.latest.status}</p></div>
+          <div className="rounded-lg bg-black/20 p-3"><p className="text-slate-500">Acción solicitada</p><p className="mt-1 font-semibold text-amber-100">{statusConflict.requestedStatus === "suspended" ? "Suspender" : "Activar"}</p></div>
+        </div>
+        <p className="text-xs text-slate-300">Motivo conservado: {statusConflict.reason}</p>
+        {statusConflictError && <p role="alert" className="text-xs text-rose-200">{statusConflictError}</p>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" disabled={statusConflictLoading} onClick={() => void loadLatestStatusConflict(statusConflict.latest, statusConflict.requestedStatus, statusConflict.reason)} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">{statusConflictLoading ? "Actualizando…" : "Volver a consultar estado"}</button>
+          {statusConflict.latest.status !== statusConflict.requestedStatus && <button type="button" disabled={statusConflictLoading || !!busy} onClick={() => void executeInstitutionStatusChange(statusConflict.latest, statusConflict.requestedStatus, statusConflict.reason)} className="rounded-lg bg-amber-300 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">Revisé el estado: confirmar nuevamente</button>}
+          <button type="button" onClick={() => setStatusConflict(null)} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-300">Descartar operación</button>
+        </div>
+      </section>}
+
       <div className="space-y-2">
         <p className="text-xs text-slate-500">{managedInstitutions.length} instituciones cargadas para administrar</p>
         {managedInstitutions.map(institution=><div key={institution.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/50 p-3">
