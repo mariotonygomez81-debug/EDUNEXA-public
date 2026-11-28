@@ -912,6 +912,30 @@ export default function PlatformOperationsOverview() {
             <div className="sm:col-span-2"><dt className="text-slate-500">Motivo</dt><dd className="mt-0.5 whitespace-pre-wrap break-words text-slate-200">{str(selectedPrivilegeRequest.reason)||"Sin motivo registrado"}</dd></div>
             <div className="sm:col-span-2"><dt className="text-slate-500">Código de fallo</dt><dd className="mt-0.5 break-all text-slate-200">{str(selectedPrivilegeRequest.failure_code)||"Sin fallo registrado"}</dd></div>
           </dl>
+          {(()=>{
+            const status=str(selectedPrivilegeRequest.status).toLowerCase();
+            const rejected=["rejected","denied"].includes(status);
+            const failed=status==="failed";
+            const approvedAt=str(selectedPrivilegeRequest.approved_at);
+            const claimedAt=str(selectedPrivilegeRequest.claimed_at);
+            const completedAt=str(selectedPrivilegeRequest.completed_at);
+            const createdAt=str(selectedPrivilegeRequest.created_at);
+            const stages=[
+              {key:"created",label:"Solicitud registrada",at:createdAt,done:Boolean(createdAt),detail:"Registro inicial"},
+              {key:"approved",label:"Aprobación",at:approvedAt,done:Boolean(approvedAt)||["approved","queued","running","executing","failed","completed","succeeded"].includes(status),detail:rejected?"No aprobada":approvedAt?"Aprobación registrada":"Sin marca temporal de aprobación"},
+              {key:"claimed",label:"Tomada por ejecutor",at:claimedAt,done:Boolean(claimedAt),detail:claimedAt?"Ejecución reclamada":"Aún sin toma registrada"},
+              {key:"terminal",label:rejected?"Rechazada":failed?"Fallida":"Completada",at:completedAt,done:Boolean(completedAt)||rejected||failed||["completed","succeeded"].includes(status),detail:rejected?"Estado persistido de rechazo":failed?"Estado persistido de fallo":completedAt?"Finalización registrada":["completed","succeeded"].includes(status)?"Estado final registrado":"Pendiente de resultado"},
+            ];
+            return <div className="space-y-2 rounded-lg border border-cyan-200/15 bg-cyan-200/[.035] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-cyan-100">Ciclo de ejecución</h5><span className="text-[10px] text-slate-400">Trazabilidad por marcas temporales persistidas</span></div>
+              <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{stages.map((stage,index)=><li key={stage.key} className="relative rounded-md border border-white/10 bg-slate-950/50 p-2">
+                <div className="flex items-center gap-2"><span className={"flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold "+(stage.done?(stage.key==="terminal"&&failed?"bg-rose-400/20 text-rose-200":stage.key==="terminal"&&rejected?"bg-amber-300/20 text-amber-100":"bg-emerald-300/20 text-emerald-100"):"bg-slate-700/60 text-slate-400")}>{stage.done?"✓":index+1}</span><span className="text-[11px] font-semibold text-slate-200">{stage.label}</span></div>
+                <p className="mt-2 text-[10px] text-slate-400">{stage.at?date(stage.at):stage.detail}</p>
+                {stage.at&&<p className="mt-1 text-[9px] text-slate-500">{stage.detail}</p>}
+              </li>)}</ol>
+              <p className="text-[10px] leading-5 text-slate-500">La aprobación, la toma y la finalización se muestran solo cuando sus marcas existen. Un estado final sin fecha conserva la evidencia del estado, pero no se le asigna una hora estimada. La auditoría relacionada se consulta más abajo.</p>
+            </div>;
+          })()}
           <div className="rounded-md border border-amber-200/15 bg-amber-200/[.04] p-2"><p className="text-[10px] text-amber-100">Vencimiento: el contrato de lectura actual no expone una fecha de vencimiento para estas solicitudes. No se calcula ni se inventa un plazo límite.</p></div>
           <div className="border-t border-white/10 pt-3"><div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-semibold text-slate-200">Antecedentes de auditoría</h5><span className="text-[10px] text-slate-500">{privilegeRequestAudit.length} eventos coincidentes</span></div>
             {privilegeRequestAudit.length===0?<p className="mt-2 text-xs text-slate-500">No se encontraron eventos coincidentes por request ID o ID objetivo entre las páginas cargadas.</p>
