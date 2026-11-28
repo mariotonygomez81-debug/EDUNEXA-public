@@ -856,35 +856,31 @@ export default function PlatformOperationsOverview() {
 
       const relatedRows: AuditEvent[]=[];
       let cursor: AuditEvent|null=null;
-      const failedAt=new Date(detail.occurred_at).getTime();
+      const targetId=detail.target_id||"";
+      const requestId=detail.request_id||"";
+      if(!targetId&&!requestId)throw new Error("El evento no contiene identificador de objetivo ni request_id para reconstruir su secuencia.");
       while(true) {
-        const params=new URLSearchParams({limit:"100"});
+        const params=new URLSearchParams({limit:"100",search:targetId||requestId,
+          ...(detail.institution_id?{institutionId:detail.institution_id}:{})});
         if(cursor) {params.set("before",cursor.occurred_at);params.set("beforeId",cursor.id);}
         const response=await fetch("/api/platform/audit?"+params.toString(),{cache:"no-store"});
-        if(!response.ok) throw new Error("No se pudo recuperar la cronología completa del objetivo.");
-        const payload=await response.json() as {events?:AuditEvent[]};
-        const batch=Array.isArray(payload.events)?payload.events:[];
-        if(batch.length===0) break;
-        const matching=batch.filter(candidate=>{
-          const at=new Date(candidate.occurred_at).getTime();
-          if(at<failedAt)return false;
-          const sameTarget=Boolean(detail.target_id)
-            && candidate.target_type===detail.target_type
-            && candidate.target_id===detail.target_id;
-          const sameRequest=Boolean(detail.request_id)
-            && candidate.request_id===detail.request_id;
-          return sameTarget || sameRequest;
-        });
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(typeof payload.error==="string"?payload.error:"No se pudo recuperar la secuencia del objetivo.");
+        const batch=Array.isArray(payload.events)?payload.events as AuditEvent[]:[];
+        if(batch.length===0)break;
+        const matching=batch.filter(candidate=>targetId
+          ? candidate.target_type===detail.target_type&&candidate.target_id===targetId
+          : candidate.request_id===requestId);
         relatedRows.push(...matching);
+        if(batch.length<100)break;
         const oldest=batch[batch.length-1];
-        if(new Date(oldest.occurred_at).getTime()<failedAt || batch.length<100) break;
-        if(cursor && oldest.id===cursor.id && oldest.occurred_at===cursor.occurred_at) {
-          throw new Error("El cursor de auditoría no avanzó; no se puede garantizar una cronología completa.");
+        if(cursor&&oldest.id===cursor.id&&oldest.occurred_at===cursor.occurred_at) {
+          throw new Error("El cursor de auditoría no avanzó; no se puede garantizar la secuencia completa.");
         }
         cursor=oldest;
       }
       const unique=new Map<string,AuditEvent>();
-      for(const row of relatedRows) unique.set(row.id,row);
+      for(const row of relatedRows)unique.set(row.id,row);
       unique.set(detail.id,detail);
       const ordered=[...unique.values()].sort((a,b)=>new Date(a.occurred_at).getTime()-new Date(b.occurred_at).getTime()
         || a.id.localeCompare(b.id));
