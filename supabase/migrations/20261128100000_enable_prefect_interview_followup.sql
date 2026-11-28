@@ -21,11 +21,20 @@ begin
     'select m.id,m.institution_id into v_membership_id,v_institution_id',
     'select m.id,m.institution_id,r.key into v_membership_id,v_institution_id,v_role');
   v_definition := replace(v_definition,
-    'where m.user_id=(select auth.uid()) and m.status=''active'' and r.key=''teacher''\n  limit 1;',
-    'where m.user_id=(select auth.uid()) and m.status=''active'' and r.key in (''teacher'',''prefect'')\n  order by case when r.key=''teacher'' then 0 else 1 end limit 1;');
+    'where m.user_id=(select auth.uid()) and m.status=''active'' and r.key=''teacher''
+  limit 1;',
+    'where m.user_id=(select auth.uid()) and m.status=''active'' and r.key in (''teacher'',''prefect'')
+  order by case when r.key=''teacher'' then 0 else 1 end limit 1;');
   v_definition := replace(v_definition,
     'and a.teacher_membership_id=v_membership_id and a.status=''completed''',
-    'and a.teacher_membership_id=v_membership_id and a.status=''completed''\n      and (v_role=''teacher'' or exists(\n        select 1 from public.staff_assignments sa\n        where sa.membership_id=v_membership_id and sa.institution_id=a.institution_id\n          and sa.assignment_type=''prefect'' and sa.division_id=a.division_id\n          and (sa.starts_on is null or sa.starts_on<=current_date)\n          and (sa.ends_on is null or sa.ends_on>=current_date)\n      ))');
+    'and a.teacher_membership_id=v_membership_id and a.status=''completed''
+      and (v_role=''teacher'' or exists(
+        select 1 from public.staff_assignments sa
+        where sa.membership_id=v_membership_id and sa.institution_id=a.institution_id
+          and sa.assignment_type=''prefect'' and sa.division_id=a.division_id
+          and (sa.starts_on is null or sa.starts_on<=current_date)
+          and (sa.ends_on is null or sa.ends_on>=current_date)
+      ))');
   if v_definition=v_original then raise exception 'Could not extend final-observation function'; end if;
   execute v_definition;
 
@@ -33,11 +42,20 @@ begin
   v_definition := pg_get_functiondef('private.list_my_teacher_guardian_appointment_commitments_impl()'::regprocedure);
   v_original := v_definition;
   v_definition := replace(v_definition,
-    'r.key in (''teacher'',''guardian'')\n  order by case when r.key=''guardian'' then 0 else 1 end limit 1;',
-    'r.key in (''teacher'',''prefect'',''guardian'')\n  order by case when r.key=''guardian'' then 0 when r.key=''teacher'' then 1 else 2 end limit 1;');
+    'r.key in (''teacher'',''guardian'')
+  order by case when r.key=''guardian'' then 0 else 1 end limit 1;',
+    'r.key in (''teacher'',''prefect'',''guardian'')
+  order by case when r.key=''guardian'' then 0 when r.key=''teacher'' then 1 else 2 end limit 1;');
   v_definition := replace(v_definition,
     'or (v_role=''guardian'' and a.guardian_membership_id=v_membership_id))',
-    'or (v_role=''guardian'' and a.guardian_membership_id=v_membership_id)\n      or (v_role=''prefect'' and a.teacher_membership_id=v_membership_id and exists(\n        select 1 from public.staff_assignments sa\n        where sa.membership_id=v_membership_id and sa.institution_id=a.institution_id\n          and sa.assignment_type=''prefect'' and sa.division_id=a.division_id\n          and (sa.starts_on is null or sa.starts_on<=current_date)\n          and (sa.ends_on is null or sa.ends_on>=current_date)\n      )))');
+    'or (v_role=''guardian'' and a.guardian_membership_id=v_membership_id)
+      or (v_role=''prefect'' and a.teacher_membership_id=v_membership_id and exists(
+        select 1 from public.staff_assignments sa
+        where sa.membership_id=v_membership_id and sa.institution_id=a.institution_id
+          and sa.assignment_type=''prefect'' and sa.division_id=a.division_id
+          and (sa.starts_on is null or sa.starts_on<=current_date)
+          and (sa.ends_on is null or sa.ends_on>=current_date)
+      )))');
   if v_definition=v_original then raise exception 'Could not extend commitment-list function'; end if;
   execute v_definition;
 
@@ -54,11 +72,20 @@ begin
     'select m.id,m.institution_id into v_membership_id,v_institution_id',
     'select m.id,m.institution_id,r.key into v_membership_id,v_institution_id,v_role');
   v_definition := replace(v_definition,
-    'where m.user_id=(select auth.uid()) and m.status=''active'' and r.key=''teacher''\n  limit 1;',
-    'where m.user_id=(select auth.uid()) and m.status=''active'' and r.key in (''teacher'',''prefect'')\n  order by case when r.key=''teacher'' then 0 else 1 end limit 1;');
+    'where m.user_id=(select auth.uid()) and m.status=''active'' and r.key=''teacher''
+  limit 1;',
+    'where m.user_id=(select auth.uid()) and m.status=''active'' and r.key in (''teacher'',''prefect'')
+  order by case when r.key=''teacher'' then 0 else 1 end limit 1;');
   v_definition := replace(v_definition,
     'and a.teacher_membership_id=v_membership_id and a.status=''completed''',
-    'and a.teacher_membership_id=v_membership_id and a.status=''completed''\n      and (v_role=''teacher'' or exists(\n        select 1 from public.staff_assignments sa\n        where sa.membership_id=v_membership_id and sa.institution_id=a.institution_id\n          and sa.assignment_type=''prefect'' and sa.division_id=a.division_id\n          and (sa.starts_on is null or sa.starts_on<=current_date)\n          and (sa.ends_on is null or sa.ends_on>=current_date)\n      ))');
+    'and a.teacher_membership_id=v_membership_id and a.status=''completed''
+      and (v_role=''teacher'' or exists(
+        select 1 from public.staff_assignments sa
+        where sa.membership_id=v_membership_id and sa.institution_id=a.institution_id
+          and sa.assignment_type=''prefect'' and sa.division_id=a.division_id
+          and (sa.starts_on is null or sa.starts_on<=current_date)
+          and (sa.ends_on is null or sa.ends_on>=current_date)
+      ))');
   if v_definition=v_original then raise exception 'Could not extend commitment-create function'; end if;
   execute v_definition;
 
@@ -66,14 +93,24 @@ begin
   v_definition := pg_get_functiondef('private.update_teacher_guardian_appointment_commitment_status_impl(uuid,text)'::regprocedure);
   v_original := v_definition;
   v_definition := replace(v_definition,
-    'r.key in (''teacher'',''guardian'')\n  order by case when r.key=''guardian'' then 0 else 1 end limit 1;',
-    'r.key in (''teacher'',''prefect'',''guardian'')\n  order by case when r.key=''guardian'' then 0 when r.key=''teacher'' then 1 else 2 end limit 1;');
+    'r.key in (''teacher'',''guardian'')
+  order by case when r.key=''guardian'' then 0 else 1 end limit 1;',
+    'r.key in (''teacher'',''prefect'',''guardian'')
+  order by case when r.key=''guardian'' then 0 when r.key=''teacher'' then 1 else 2 end limit 1;');
   v_definition := replace(v_definition,
     'or (v_role=''guardian'' and a.guardian_membership_id=v_membership_id))',
-    'or (v_role=''guardian'' and a.guardian_membership_id=v_membership_id)\n      or (v_role=''prefect'' and a.teacher_membership_id=v_membership_id and exists(\n        select 1 from public.staff_assignments sa\n        where sa.membership_id=v_membership_id and sa.institution_id=a.institution_id\n          and sa.assignment_type=''prefect'' and sa.division_id=a.division_id\n          and (sa.starts_on is null or sa.starts_on<=current_date)\n          and (sa.ends_on is null or sa.ends_on>=current_date)\n      )))');
+    'or (v_role=''guardian'' and a.guardian_membership_id=v_membership_id)
+      or (v_role=''prefect'' and a.teacher_membership_id=v_membership_id and exists(
+        select 1 from public.staff_assignments sa
+        where sa.membership_id=v_membership_id and sa.institution_id=a.institution_id
+          and sa.assignment_type=''prefect'' and sa.division_id=a.division_id
+          and (sa.starts_on is null or sa.starts_on<=current_date)
+          and (sa.ends_on is null or sa.ends_on>=current_date)
+      )))');
   v_definition := replace(v_definition,
     '(c.responsible=''teacher'' and v_role=''teacher''));',
-    '(c.responsible=''teacher'' and v_role=''teacher'') or\n      (c.responsible=''prefect'' and v_role=''prefect''));');
+    '(c.responsible=''teacher'' and v_role=''teacher'') or
+      (c.responsible=''prefect'' and v_role=''prefect''));');
   if v_definition=v_original then raise exception 'Could not extend commitment-status function'; end if;
   execute v_definition;
 
