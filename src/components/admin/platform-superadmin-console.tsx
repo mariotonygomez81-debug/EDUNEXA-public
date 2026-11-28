@@ -113,6 +113,7 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
   const [legalName, setLegalName] = useState("");
   const [slug, setSlug] = useState("");
   const [reason, setReason] = useState("");
+  const [createSlugConflict, setCreateSlugConflict] = useState<{displayName:string;status:string}|null>(null);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [editing, setEditing] = useState<PlatformInstitution | null>(null);
@@ -158,15 +159,32 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
   }
 
   async function createInstitution(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy("create"); setMessage("");
+    event.preventDefault();
+    const normalizedSlug = slug.toLowerCase().trim().replace(/[^a-z0-9-]+/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"");
+    if (normalizedSlug.length < 2) {
+      setMessage("El identificador debe contener al menos 2 caracteres válidos.");
+      return;
+    }
+    setBusy("create"); setMessage(""); setCreateSlugConflict(null);
     try {
+      const lookupParams = new URLSearchParams({ limit: "100", search: normalizedSlug });
+      const lookupResponse = await fetch("/api/platform/institutions?" + lookupParams.toString(), { cache: "no-store" });
+      const lookupData = await lookupResponse.json().catch(() => ({}));
+      if (!lookupResponse.ok) throw new Error(typeof lookupData.error === "string" ? lookupData.error : "No se pudo comprobar la disponibilidad del identificador. El alta no fue enviada.");
+      const matches = Array.isArray(lookupData.institutions) ? lookupData.institutions as PlatformInstitution[] : [];
+      const duplicate = matches.find(item => item.slug.toLowerCase() === normalizedSlug);
+      if (duplicate) {
+        setCreateSlugConflict({ displayName: duplicate.display_name, status: statusLabel[duplicate.status] ?? duplicate.status });
+        setMessage("Ese identificador ya está asignado a una institución. No se envió el alta; modificá el identificador para continuar.");
+        return;
+      }
       const response = await fetch("/api/platform/institutions", {
         method:"POST",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},
-        body:JSON.stringify({displayName,legalName,slug:slug.toLowerCase().replace(/[^a-z0-9-]/g,"-"),reason}),
+        body:JSON.stringify({displayName,legalName,slug:normalizedSlug,reason}),
       });
       const data = await response.json().catch(()=>({}));
       if (!response.ok) throw new Error(typeof data.error==="string"?data.error:"No se pudo crear la institución.");
-      setDisplayName("");setLegalName("");setSlug("");setReason("");
+      setDisplayName("");setLegalName("");setSlug("");setReason("");setCreateSlugConflict(null);
       setMessage("Solicitud de alta registrada. La institución queda pendiente según la política del backend.");router.refresh();
     } catch(error) { setMessage(error instanceof Error?error.message:"Error al crear la institución."); }
     finally { setBusy(""); }
@@ -316,6 +334,11 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
         <h3 className="mt-1 text-lg font-bold text-white">Altas, edición integral, activación y suspensión</h3>
         <p className="mt-1 text-xs leading-5 text-slate-400">Gestioná identidad, datos legales, contacto, ubicación, configuración regional y logo. Cada cambio queda auditado.</p></div>
       {message&&<p role="status" className="rounded-lg border border-cyan-200/20 bg-cyan-200/[0.06] px-3 py-2 text-sm text-cyan-100">{message}</p>}
+      {createSlugConflict && <div role="alert" className="rounded-lg border border-amber-300/30 bg-amber-300/[0.07] px-3 py-2 text-xs text-amber-100">
+        <p className="font-semibold">Identificador ocupado</p>
+        <p className="mt-1">{createSlugConflict.displayName} · {createSlugConflict.status}</p>
+        <p className="mt-1 text-amber-100/80">Elegí otro identificador. Los demás datos del formulario se conservaron.</p>
+      </div>}
       <form onSubmit={createInstitution} className="grid gap-2 md:grid-cols-2">
         <input value={displayName} onChange={e=>setDisplayName(e.target.value)} minLength={2} maxLength={160} required placeholder="Nombre institucional" aria-label="Nombre institucional" className={fieldClass}/>
         <input value={legalName} onChange={e=>setLegalName(e.target.value)} minLength={2} maxLength={200} required placeholder="Razón social" aria-label="Razón social" className={fieldClass}/>
