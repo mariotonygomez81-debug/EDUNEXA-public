@@ -25,6 +25,15 @@ const date = (value: string) => {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? "Fecha no disponible" : new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" }).format(parsed);
 };
+const durationLabel = (milliseconds: number | null) => {
+  if(milliseconds===null)return "Sin datos suficientes";
+  const totalMinutes=Math.round(milliseconds/60_000);
+  if(totalMinutes<60)return totalMinutes+" min";
+  const hours=Math.floor(totalMinutes/60),minutes=totalMinutes%60;
+  if(hours<48)return hours+" h "+minutes+" min";
+  const days=Math.floor(hours/24),remainingHours=hours%24;
+  return days+" d "+remainingHours+" h";
+};
 const age = (value: string) => {
   const timestamp = new Date(value).getTime();
   if (!Number.isFinite(timestamp)) return "antigüedad no disponible";
@@ -361,6 +370,42 @@ export default function PlatformOperationsOverview() {
         str(row.reason),str(row.status),str(row.failure_code)].join(" ").toLowerCase().includes(query);
     }).sort((a,b)=>new Date(str(b.created_at)).getTime()-new Date(str(a.created_at)).getTime());
   },[privilegeRequests,privilegeRequestFilter,privilegeRequestSearch]);
+  const privilegeLifecycleSummary=useMemo(()=>{
+    const validTime=(value:unknown)=>{
+      if(typeof value!=="string"||!value)return null;
+      const parsed=new Date(value).getTime();
+      return Number.isFinite(parsed)?parsed:null;
+    };
+    const durations:{approval:number[];claim:number[];completion:number[];total:number[]}={approval:[],claim:[],completion:[],total:[]};
+    const counts={pending:0,completed:0,rejected:0,failed:0,other:0};
+    for(const row of privilegeRequests){
+      const status=str(row.status).toLowerCase();
+      const rejected=["rejected","denied"].includes(status);
+      const failed=status==="failed";
+      const completed=["completed","succeeded","success"].includes(status)
+        ||(Boolean(row.completed_at)&&!rejected&&!failed);
+      const pending=["pending","pending_approval","approved","queued","running","executing"].includes(status);
+      if(rejected)counts.rejected++;
+      else if(failed)counts.failed++;
+      else if(completed)counts.completed++;
+      else if(pending)counts.pending++;
+      else counts.other++;
+      const created=validTime(row.created_at),approved=validTime(row.approved_at);
+      const claimed=validTime(row.claimed_at),finished=validTime(row.completed_at);
+      const add=(bucket:number[],from:number|null,to:number|null)=>{
+        if(from!==null&&to!==null&&to>=from)bucket.push(to-from);
+      };
+      add(durations.approval,created,approved);
+      add(durations.claim,approved,claimed);
+      add(durations.completion,claimed,finished);
+      add(durations.total,created,finished);
+    }
+    const average=(values:number[])=>values.length?values.reduce((sum,value)=>sum+value,0)/values.length:null;
+    return {counts,total:privilegeRequests.length,approval:average(durations.approval),approvalSamples:durations.approval.length,
+      claim:average(durations.claim),claimSamples:durations.claim.length,
+      completion:average(durations.completion),completionSamples:durations.completion.length,
+      totalDuration:average(durations.total),totalSamples:durations.total.length};
+  },[privilegeRequests]);
   const selectedPrivilegeRequest=privilegeRequestInbox.find(row=>str(row.request_id)===selectedPrivilegeRequestId)||privilegeRequestInbox[0]||null;
   const privilegeRequestAudit=useMemo(()=>{
     if(!selectedPrivilegeRequest)return [];
@@ -834,6 +879,16 @@ export default function PlatformOperationsOverview() {
 
     <section className="space-y-3 rounded-xl border border-amber-200/15 bg-amber-950/10 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-white">Bandeja de delegaciones globales</h3><p className="mt-1 text-xs text-slate-400">Consulta operativa de vigencia y antecedentes; no ejecuta altas, revocaciones ni renovaciones.</p></div><span className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-slate-400">{delegationInbox.length} registros</span></div>
+      <div className="space-y-3 rounded-lg border border-white/10 bg-slate-950/35 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-xs font-bold text-slate-200">Resumen de rendimiento del ciclo</h4><span className="text-[10px] text-slate-500">{privilegeLifecycleSummary.total} solicitudes del listado cargado</span></div>
+        <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">
+          {([{key:"pending",label:"Pendientes",value:privilegeLifecycleSummary.counts.pending,tone:"text-amber-200"},{key:"completed",label:"Completadas",value:privilegeLifecycleSummary.counts.completed,tone:"text-emerald-200"},{key:"rejected",label:"Rechazadas",value:privilegeLifecycleSummary.counts.rejected,tone:"text-slate-300"},{key:"failed",label:"Fallidas",value:privilegeLifecycleSummary.counts.failed,tone:"text-rose-200"},{key:"other",label:"Otros estados",value:privilegeLifecycleSummary.counts.other,tone:"text-slate-400"}] as const).map(item=><div key={item.key} className="rounded-md border border-white/10 bg-black/20 p-2"><p className="text-[10px] text-slate-500">{item.label}</p><p className={"mt-1 text-xl font-semibold tabular-nums "+item.tone}>{item.value}</p></div>)}
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          {([{key:"approval",label:"Creación → aprobación",value:privilegeLifecycleSummary.approval,samples:privilegeLifecycleSummary.approvalSamples},{key:"claim",label:"Aprobación → toma",value:privilegeLifecycleSummary.claim,samples:privilegeLifecycleSummary.claimSamples},{key:"completion",label:"Toma → finalización",value:privilegeLifecycleSummary.completion,samples:privilegeLifecycleSummary.completionSamples},{key:"total",label:"Ciclo completo",value:privilegeLifecycleSummary.totalDuration,samples:privilegeLifecycleSummary.totalSamples}] as const).map(item=><div key={item.key} className="rounded-md border border-cyan-200/10 bg-cyan-200/[.025] p-2"><p className="text-[10px] text-slate-500">{item.label}</p><p className="mt-1 text-sm font-semibold text-cyan-100">{durationLabel(item.value)}</p><p className="mt-1 text-[9px] text-slate-500">Promedio · {item.samples} pares de fechas válidos</p></div>)}
+        </div>
+        <p className="text-[10px] leading-5 text-slate-500">Los promedios se calculan solo cuando existen ambas marcas temporales y el orden cronológico es válido. Las aprobadas/en ejecución sin cierre se cuentan como pendientes; estados no reconocidos quedan separados. El endpoint actual entrega hasta 100 solicitudes recientes, por lo que el resumen representa ese conjunto cargado, no el histórico completo.</p>
+      </div>
       <div className="grid gap-2 md:grid-cols-[1fr_220px]">
         <label className="space-y-1 text-[11px] text-slate-400">Buscar delegación, institución o destinatario<input value={delegationSearch} onChange={event=>setDelegationSearch(event.target.value)} placeholder="UUID, institución, correo o motivo" className="w-full rounded-md border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"/></label>
         <label className="space-y-1 text-[11px] text-slate-400">Estado operativo<select value={delegationStatusFilter} onChange={event=>setDelegationStatusFilter(event.target.value)} className="w-full rounded-md border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"><option value="all">Todos</option><option value="active">Activas</option><option value="pending">Pendientes</option><option value="expired">Vencidas</option><option value="revoked">Revocadas / cerradas</option></select></label>
