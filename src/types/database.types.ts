@@ -1498,6 +1498,7 @@ export type Database = {
           created_by: string | null
           id: string
           institution_id: string
+          student_id: string | null
           subject: string | null
         }
         Insert: {
@@ -1505,6 +1506,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           institution_id: string
+          student_id?: string | null
           subject?: string | null
         }
         Update: {
@@ -1512,6 +1514,7 @@ export type Database = {
           created_by?: string | null
           id?: string
           institution_id?: string
+          student_id?: string | null
           subject?: string | null
         }
         Relationships: [
@@ -1520,6 +1523,13 @@ export type Database = {
             columns: ["institution_id"]
             isOneToOne: false
             referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conversations_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
             referencedColumns: ["id"]
           },
         ]
@@ -5026,6 +5036,15 @@ export type Database = {
         }
         Returns: string
       }
+      create_student_direct_conversation: {
+        Args: {
+          p_institution_id: string
+          p_recipient_membership_id: string
+          p_student_id: string
+          p_subject?: string
+        }
+        Returns: string
+      }
       create_student_enrollment: {
         Args: {
           p_division_id: string
@@ -5161,6 +5180,18 @@ export type Database = {
       get_classroom_submission_history: {
         Args: { p_submission_id: string }
         Returns: Json
+      }
+      get_conversation_student_context: {
+        Args: { p_conversation_id: string; p_institution_id: string }
+        Returns: {
+          academic_year_name: string
+          course_name: string
+          division_name: string
+          first_name: string
+          last_name: string
+          student_id: string
+          student_number: string
+        }[]
       }
       get_my_student_assignment_draft: {
         Args: { p_assignment_id: string }
@@ -5446,6 +5477,14 @@ export type Database = {
           role_keys: string[]
         }[]
       }
+      list_messageable_contacts_for_student: {
+        Args: { p_institution_id: string; p_student_id: string }
+        Returns: {
+          display_name: string
+          membership_id: string
+          role_keys: string[]
+        }[]
+      }
       list_my_conversations: {
         Args: { p_institution_id: string }
         Returns: {
@@ -5498,6 +5537,14 @@ export type Database = {
           held_on: string
           period_label: string
           session_id: string
+        }[]
+      }
+      list_my_student_conversations: {
+        Args: { p_institution_id: string; p_student_id: string }
+        Returns: {
+          conversation_id: string
+          student_id: string
+          student_name: string
         }[]
       }
       list_my_teacher_guardian_appointment_commitments: {
