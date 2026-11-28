@@ -90,6 +90,11 @@ export default function PlatformOperationsOverview() {
   const [auditExporting,setAuditExporting] = useState(false);
   const [auditExportMessage,setAuditExportMessage] = useState("");
   const [selectedInstitutionId,setSelectedInstitutionId] = useState("");
+  const [institutionHistoryEvents,setInstitutionHistoryEvents] = useState<AuditEvent[]>([]);
+  const [institutionHistoryId,setInstitutionHistoryId] = useState("");
+  const [institutionHistoryLoading,setInstitutionHistoryLoading] = useState(false);
+  const [institutionHistoryError,setInstitutionHistoryError] = useState("");
+
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState("");
   const [filter,setFilter] = useState<"all"|"pending"|"running"|"attention">("all");
@@ -702,9 +707,50 @@ export default function PlatformOperationsOverview() {
     .sort((a,b) => a.localeCompare(b)), [periodEvents]);
   const activeInstitutionId = institutionOptions.includes(selectedInstitutionId)
     ? selectedInstitutionId : institutionOptions[0] || "";
+  const loadCompleteInstitutionHistory = useCallback(async () => {
+    if(!activeInstitutionId || institutionHistoryLoading)return;
+    setInstitutionHistoryLoading(true);
+    setInstitutionHistoryError("");
+    setInstitutionHistoryEvents([]);
+    setInstitutionHistoryId("");
+    try {
+      const rows:AuditEvent[]=[];
+      const seen=new Set<string>();
+      let cursor:AuditEvent|null=null;
+      while(true) {
+        const params=new URLSearchParams({limit:"100",institutionId:activeInstitutionId});
+        if(cursor){params.set("before",cursor.occurred_at);params.set("beforeId",cursor.id);}
+        const response=await fetch("/api/platform/audit?"+params.toString(),{cache:"no-store"});
+        const payload=await response.json().catch(()=>({}));
+        if(!response.ok)throw new Error(typeof payload.error==="string"?payload.error:"No se pudo recuperar el historial institucional.");
+        const batch=Array.isArray(payload.events)?payload.events as AuditEvent[]:[];
+        for(const event of batch) {
+          if(event.institution_id===activeInstitutionId&&!seen.has(event.id)){seen.add(event.id);rows.push(event);}
+        }
+        if(batch.length<100)break;
+        const next=batch[batch.length-1];
+        if(cursor&&next.id===cursor.id&&next.occurred_at===cursor.occurred_at)throw new Error("La paginación no avanzó; se detuvo la recuperación para evitar un historial incompleto.");
+        cursor=next;
+      }
+      rows.sort((a,b)=>new Date(a.occurred_at).getTime()-new Date(b.occurred_at).getTime()||a.id.localeCompare(b.id));
+      setInstitutionHistoryEvents(rows);
+      setInstitutionHistoryId(activeInstitutionId);
+    } catch(cause) {
+      setInstitutionHistoryEvents([]);
+      setInstitutionHistoryId("");
+      setInstitutionHistoryError(cause instanceof Error?cause.message:"No se pudo recuperar el historial institucional.");
+    } finally {setInstitutionHistoryLoading(false);}
+  },[activeInstitutionId,institutionHistoryLoading]);
   const institutionProfile = useMemo(() => {
-    const events = periodEvents.filter(event => event.institution_id === activeInstitutionId)
-      .sort((a,b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime());
+    const sourceEvents=institutionHistoryId===activeInstitutionId
+      ? institutionHistoryEvents
+      : periodEvents.filter(event=>event.institution_id===activeInstitutionId);
+    const events = sourceEvents.filter(event=>{
+      const time=new Date(event.occurred_at).getTime();
+      if(auditFrom&&time<new Date(auditFrom+"T00:00:00").getTime())return false;
+      if(auditTo&&time>new Date(auditTo+"T23:59:59.999").getTime())return false;
+      return true;
+    }).sort((a,b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime());
     const failures = events.filter(event => event.outcome === "failed");
     const actions = new Map<string, { total: number; failures: number; latest: string }>();
     for (const event of events) {
@@ -733,7 +779,7 @@ export default function PlatformOperationsOverview() {
         .sort((a,b) => b.failures - a.failures || b.total - a.total || a.action.localeCompare(b.action)),
       days: [...days.entries()].slice(-14).map(([day, counts]) => ({ day, ...counts })),
     };
-  }, [periodEvents, activeInstitutionId]);
+  }, [periodEvents, activeInstitutionId, institutionHistoryEvents, institutionHistoryId, auditFrom, auditTo]);
   const institutionComparison = useMemo(() => {
     const groups = new Map<string, AuditEvent[]>();
     for (const event of periodEvents) {
@@ -1075,7 +1121,12 @@ export default function PlatformOperationsOverview() {
             {institutionOptions.length===0?<option value="">Sin instituciones en los registros cargados</option>:institutionOptions.map(id=><option key={id} value={id}>{id}</option>)}
           </select>
         </label>
+        <button type="button" onClick={()=>void loadCompleteInstitutionHistory()} disabled={!activeInstitutionId||institutionHistoryLoading} className="rounded-md border border-cyan-300/25 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-40">
+          {institutionHistoryLoading?"Recuperando historial…":"Recuperar historial completo"}
+        </button>
       </div>
+      {institutionHistoryError&&<p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/[.06] px-3 py-2 text-xs text-rose-100">{institutionHistoryError}</p>}
+      {institutionHistoryId===activeInstitutionId&&activeInstitutionId&&<p className="text-[10px] text-emerald-200">Historial institucional completo recuperado: {institutionHistoryEvents.length.toLocaleString("es-AR")} eventos. La ficha respeta el período seleccionado.</p>}
       {!activeInstitutionId
         ? <p className="rounded-lg border border-white/10 p-4 text-center text-xs text-slate-400">No hay eventos asociados a una institución en las páginas de auditoría cargadas.</p>
         : <>
@@ -1112,7 +1163,7 @@ export default function PlatformOperationsOverview() {
           </div>
           {institutionProfile.latestEvent&&<p className="text-[10px] text-slate-500">Último evento de la institución: {date(institutionProfile.latestEvent.occurred_at)} · {institutionProfile.latestEvent.action} · {institutionProfile.latestEvent.outcome}</p>}
         </>}
-      <p className="text-[10px] leading-5 text-slate-500">La ficha se calcula exclusivamente con los eventos y el período actualmente cargados; no representa un historial completo si quedan páginas de auditoría pendientes. Usá «Cargar más eventos» para ampliar el análisis. Las instituciones se identifican mediante su UUID porque la auditoría consultada no proporciona un nombre institucional.</p>
+      <p className="text-[10px] leading-5 text-slate-500">{institutionHistoryId===activeInstitutionId&&activeInstitutionId?"La ficha usa todas las páginas recuperadas de la institución y aplica el período seleccionado.":"La ficha usa los eventos globales actualmente cargados y puede ser parcial. Recuperá el historial completo de la institución para reconstruir su actividad sin depender de las páginas globales."} Las instituciones se identifican mediante su UUID porque la auditoría consultada no proporciona un nombre institucional.</p>
     </section>
 
     <section className="space-y-3 rounded-xl border border-rose-200/15 bg-rose-950/10 p-4">
