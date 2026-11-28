@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import PlatformOperationsPanel from "@/components/admin/platform-operations-panel";
 import PlatformOperationsOverview from "@/components/admin/platform-operations-overview";
@@ -98,6 +98,37 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
   const [editForm, setEditForm] = useState<InstitutionEditForm>(emptyEdit);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [removeLogo, setRemoveLogo] = useState(false);
+  const [managedInstitutions, setManagedInstitutions] = useState(institutions);
+  const [directorySearch, setDirectorySearch] = useState("");
+  const [directoryStatus, setDirectoryStatus] = useState("all");
+  const [directoryLoading, setDirectoryLoading] = useState(false);
+  const [directoryError, setDirectoryError] = useState("");
+
+  useEffect(() => { setManagedInstitutions(institutions); }, [institutions]);
+
+  async function loadInstitutionDirectory(append = false) {
+    setDirectoryLoading(true); setDirectoryError("");
+    try {
+      const params = new URLSearchParams({ limit: "100" });
+      if (directorySearch.trim()) params.set("search", directorySearch.trim());
+      if (directoryStatus !== "all") params.set("status", directoryStatus);
+      if (append) {
+        const last = managedInstitutions[managedInstitutions.length - 1];
+        if (!last?.created_at) throw new Error("No se pudo determinar el cursor de la página actual.");
+        params.set("before", last.created_at);
+      }
+      const response = await fetch("/api/platform/institutions?" + params.toString(), { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo consultar el inventario institucional.");
+      const rows = Array.isArray(data.institutions) ? data.institutions : [];
+      setManagedInstitutions(current => {
+        if (!append) return rows;
+        const known = new Set(current.map(item => item.id));
+        return [...current, ...rows.filter(item => !known.has(item.id))];
+      });
+    } catch (error) { setDirectoryError(error instanceof Error ? error.message : "No se pudo actualizar el inventario."); }
+    finally { setDirectoryLoading(false); }
+  }
 
   async function createInstitution(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy("create"); setMessage("");
@@ -194,8 +225,17 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
         <input value={reason} onChange={e=>setReason(e.target.value)} minLength={12} maxLength={1000} required placeholder="Motivo del alta (mínimo 12 caracteres)" aria-label="Motivo del alta" className={fieldClass}/>
         <div className="md:col-span-2"><button disabled={!!busy} className="rounded-lg bg-cyan-500 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">{busy==="create"?"Registrando…":"Registrar institución"}</button></div>
       </form>
+      <form onSubmit={event => { event.preventDefault(); void loadInstitutionDirectory(false); }} className="grid gap-2 rounded-xl border border-white/10 bg-slate-950/40 p-3 sm:grid-cols-[minmax(0,1fr)_190px_auto]">
+        <input value={directorySearch} onChange={event => setDirectorySearch(event.target.value)} placeholder="Buscar por nombre, razón social o slug" aria-label="Buscar instituciones" className={fieldClass}/>
+        <select value={directoryStatus} onChange={event => setDirectoryStatus(event.target.value)} aria-label="Filtrar instituciones por estado" className={fieldClass}>
+          <option value="all">Todos los estados</option><option value="active">Activas</option><option value="suspended">Suspendidas</option><option value="pending">Pendientes</option><option value="inactive">Inactivas</option>
+        </select>
+        <button type="submit" disabled={directoryLoading} className="rounded-lg border border-cyan-300/25 px-4 py-2.5 text-sm font-semibold text-cyan-100 disabled:opacity-50">{directoryLoading ? "Buscando…" : "Buscar instituciones"}</button>
+      </form>
+      {directoryError && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/[0.06] px-3 py-2 text-sm text-rose-100">{directoryError}</p>}
       <div className="space-y-2">
-        {institutions.map(institution=><div key={institution.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/50 p-3">
+        <p className="text-xs text-slate-500">{managedInstitutions.length} instituciones cargadas para administrar</p>
+        {managedInstitutions.map(institution=><div key={institution.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/50 p-3">
           <div className="flex items-center gap-3">
             {institution.logo_path?<div aria-label="Logo institucional" className="h-12 w-12 shrink-0 rounded-lg border border-white/10 bg-contain bg-center bg-no-repeat" style={{backgroundImage:`url("${logoUrl(institution.logo_path)}")`}}/>:<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-xs font-bold text-cyan-200">{institution.display_name.slice(0,2).toUpperCase()}</div>}
             <div><p className="text-sm font-semibold text-white">{institution.display_name}</p><p className="text-xs text-slate-500">{institution.slug} · {statusLabel[institution.status]??institution.status}</p></div>
@@ -204,6 +244,8 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
             {institution.status==="active"?<button type="button" disabled={!!busy} onClick={()=>void changeStatus(institution,"suspended")} className="rounded-lg border border-rose-300/20 px-3 py-2 text-xs font-semibold text-rose-200 disabled:opacity-50">Suspender</button>:institution.status==="suspended"?<button type="button" disabled={!!busy} onClick={()=>void changeStatus(institution,"active")} className="rounded-lg border border-emerald-300/20 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50">Activar</button>:<span className="text-xs text-slate-500">Pendiente de activación</span>}
           </div>
         </div>)}
+        {managedInstitutions.length === 0 && <p className="rounded-xl border border-white/10 p-5 text-center text-sm text-slate-500">No hay instituciones que coincidan con los filtros.</p>}
+        {managedInstitutions.length >= 100 && <button type="button" onClick={() => void loadInstitutionDirectory(true)} disabled={directoryLoading} className="w-full rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-200 hover:bg-white/5 disabled:opacity-50">{directoryLoading ? "Cargando…" : "Cargar siguientes 100 instituciones"}</button>}
       </div>
       {editing&&<div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/80 p-4 py-8" role="dialog" aria-modal="true" aria-labelledby="institution-edit-title">
         <form onSubmit={saveInstitution} className="w-full max-w-4xl space-y-5 rounded-2xl border border-cyan-200/20 bg-slate-900 p-5 shadow-2xl">
