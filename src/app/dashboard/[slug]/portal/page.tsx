@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, Bell, BookOpen, CalendarCheck, FileText, GraduationCap, Plus, Megaphone, MessageCircle, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 
-function currentTimestamp() { return currentTimestamp(); }
+function currentTimestamp() { return Date.now(); }
 
 type PublishedReportCard = {
   workflow_id: string;

@@ -20,7 +20,7 @@ type AuditEvent = {
   reason: string; request_id: string; outcome: string;
   metadata_redacted: Record<string, unknown>;
 };
-function currentTimestamp() { return currentTimestamp(); }
+function currentTimestamp() { return Date.now(); }
 const str = (value: unknown) => typeof value === "string" ? value : "";
 const csvCell = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
 const date = (value: string) => {
