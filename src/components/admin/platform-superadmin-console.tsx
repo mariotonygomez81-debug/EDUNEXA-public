@@ -86,6 +86,26 @@ const emptyEdit: InstitutionEditForm = {
   country:"Argentina",websiteUrl:"",reason:"",
 };
 
+type InstitutionConflict = { latest: PlatformInstitution; original: PlatformInstitution };
+
+const conflictFields: Array<{ key: keyof PlatformInstitution; label: string }> = [
+  { key: "display_name", label: "Nombre institucional" },
+  { key: "legal_name", label: "Razón social" },
+  { key: "tax_id", label: "Identificador fiscal" },
+  { key: "contact_email", label: "Correo" },
+  { key: "contact_phone", label: "Teléfono" },
+  { key: "address_line", label: "Domicilio" },
+  { key: "city", label: "Localidad" },
+  { key: "province", label: "Provincia" },
+  { key: "country", label: "País" },
+  { key: "locale", label: "Idioma" },
+  { key: "timezone", label: "Zona horaria" },
+  { key: "website_url", label: "Sitio web" },
+  { key: "logo_path", label: "Logo" },
+];
+
+const displayConflictValue = (value: unknown) => value == null || value === "" ? "—" : String(value);
+
 export function InstitutionLifecyclePanel({ institutions }: { institutions: PlatformInstitution[] }) {
   const router = useRouter();
   const [displayName, setDisplayName] = useState("");
@@ -98,6 +118,9 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
   const [editForm, setEditForm] = useState<InstitutionEditForm>(emptyEdit);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [removeLogo, setRemoveLogo] = useState(false);
+  const [institutionConflict, setInstitutionConflict] = useState<InstitutionConflict | null>(null);
+  const [conflictLoading, setConflictLoading] = useState(false);
+  const [conflictError, setConflictError] = useState("");
   const [managedInstitutions, setManagedInstitutions] = useState(institutions);
   const [directorySearch, setDirectorySearch] = useState("");
   const [directoryStatus, setDirectoryStatus] = useState("all");
@@ -147,6 +170,7 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
 
   function beginEdit(institution: PlatformInstitution) {
     setEditing(institution); setLogoFile(null); setRemoveLogo(false);
+    setInstitutionConflict(null); setConflictError("");
     setEditForm({
       displayName:institution.display_name,legalName:institution.legal_name,locale:institution.locale,
       timezone:institution.timezone,taxId:institution.tax_id??"",contactEmail:institution.contact_email??"",
@@ -155,6 +179,25 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
       websiteUrl:institution.website_url??"",reason:"",
     });
     setMessage("");
+  }
+
+  async function loadLatestInstitutionConflict(institution: PlatformInstitution) {
+    setConflictLoading(true);
+    setConflictError("");
+    try {
+      const params = new URLSearchParams({ limit: "100", search: institution.slug });
+      const response = await fetch("/api/platform/institutions?" + params.toString(), { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo recuperar la ficha vigente.");
+      const rows = Array.isArray(data.institutions) ? data.institutions as PlatformInstitution[] : [];
+      const latest = rows.find(item => item.id === institution.id);
+      if (!latest) throw new Error("La institución no apareció en la consulta vigente. Conservamos tu edición; no se modificó nada.");
+      setInstitutionConflict({ original: institution, latest });
+    } catch (error) {
+      setConflictError(error instanceof Error ? error.message : "No se pudo recuperar la ficha vigente.");
+    } finally {
+      setConflictLoading(false);
+    }
   }
 
   async function saveInstitution(event: React.FormEvent<HTMLFormElement>) {
@@ -180,8 +223,13 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
         window.clearTimeout(timeout);
       }
       const data=await response.json().catch(()=>({}));
+      if (response.status === 409) {
+        setMessage(typeof data.error === "string" ? data.error : "La ficha cambió desde que comenzaste a editarla.");
+        await loadLatestInstitutionConflict(editing);
+        return;
+      }
       if(!response.ok) throw new Error(typeof data.error==="string"?data.error:"No se pudo actualizar la institución.");
-      setEditing(null);setLogoFile(null);setRemoveLogo(false);
+      setEditing(null);setLogoFile(null);setRemoveLogo(false);setInstitutionConflict(null);
       setMessage("Ficha institucional actualizada correctamente.");router.refresh();
     } catch(error) {
       const timedOut = error instanceof DOMException && error.name === "AbortError";
@@ -291,6 +339,24 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
               <p className="mt-1 text-xs text-slate-500">PNG, JPG o WEBP · máximo 2 MB.</p>{logoFile&&<p className="mt-1 text-xs text-cyan-200">Nuevo archivo: {logoFile.name}</p>}
               {editing.logo_path&&<label className="mt-2 flex items-center gap-2 text-xs text-rose-200"><input type="checkbox" checked={removeLogo} onChange={e=>setRemoveLogo(e.target.checked)}/> Quitar logo actual</label>}</div>
           </div></div>
+          {institutionConflict && <section className="space-y-3 rounded-xl border border-amber-300/30 bg-amber-300/[0.07] p-4" aria-live="polite">
+            <div><h4 className="font-bold text-amber-100">Conflicto de versión: la ficha cambió en otra sesión</h4>
+              <p className="mt-1 text-xs leading-5 text-slate-300">Tus campos editados se conservaron. Compará la versión con la que empezaste y la ficha vigente antes de actualizar la versión base.</p></div>
+            <div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-xs">
+              <thead><tr className="border-b border-white/10 text-slate-400"><th className="py-2 pr-3">Campo</th><th className="py-2 pr-3">Versión inicial</th><th className="py-2">Versión vigente</th></tr></thead>
+              <tbody>{conflictFields.filter(field => displayConflictValue(institutionConflict.original[field.key]) !== displayConflictValue(institutionConflict.latest[field.key])).map(field =>
+                <tr key={field.key} className="border-b border-white/5 align-top"><th className="py-2 pr-3 font-semibold text-slate-200">{field.label}</th>
+                  <td className="max-w-[220px] break-words py-2 pr-3 text-slate-400">{displayConflictValue(institutionConflict.original[field.key])}</td>
+                  <td className="max-w-[220px] break-words py-2 text-amber-100">{displayConflictValue(institutionConflict.latest[field.key])}</td></tr>
+              )}</tbody>
+            </table></div>
+            <p className="text-xs text-slate-300">Los valores que estás editando siguen en el formulario. Al aceptar la versión vigente solo se actualizará el control de concurrencia; no se reemplazarán tus campos ni el archivo de logo seleccionado.</p>
+            {conflictError && <p role="alert" className="text-xs text-rose-200">{conflictError}</p>}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={conflictLoading} onClick={() => void loadLatestInstitutionConflict(editing)} className="rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{conflictLoading ? "Actualizando…" : "Volver a consultar versión vigente"}</button>
+              <button type="button" disabled={conflictLoading} onClick={() => { setEditing(institutionConflict.latest); setInstitutionConflict(null); setConflictError(""); setMessage("Versión vigente aceptada como base. Tus cambios siguen intactos; revisá los campos y guardá nuevamente."); }} className="rounded-lg bg-amber-300 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">Aceptar versión vigente y revisar cambios</button>
+            </div>
+          </section>}
           {message&&<p role="status" aria-live="polite" className="rounded-lg border border-amber-300/30 bg-amber-300/10 px-3 py-2 text-sm text-amber-100">{message}</p>}
           <div><label className="mb-1 block text-sm font-semibold text-cyan-100">Motivo del cambio (obligatorio)</label><textarea className={fieldClass} rows={2} minLength={12} maxLength={1000} required value={editForm.reason} onChange={e=>setField("reason",e.target.value)} placeholder="Describí por qué se actualiza la ficha institucional."/></div>
           <div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={()=>setEditing(null)} className="rounded-lg border border-white/15 px-4 py-2.5 text-sm">Cancelar</button><button type="submit" disabled={!!busy} className="rounded-lg bg-cyan-500 px-5 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">{busy===editing.id?"Guardando ficha…":"Guardar ficha completa"}</button></div>
