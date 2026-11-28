@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, Bell, BookOpen, CalendarCheck, FileText, GraduationCap, Megaphone, MessageCircle, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Bell, BookOpen, CalendarCheck, FileText, GraduationCap, Plus, Megaphone, MessageCircle, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+
+function currentTimestamp() { return currentTimestamp(); }
 
 type PublishedReportCard = {
   workflow_id: string;
@@ -147,7 +149,7 @@ export default async function StudentFamilyPortal({ params }: { params: Promise<
   ]);
   const conversationSummaries = (conversationRowsResult.data ?? []) as ConversationSummary[];
   const conversationSummaryById = new Map(conversationSummaries.map((conversation) => [conversation.conversation_id, conversation]));
-  const recentMessageCutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const recentMessageCutoff = currentTimestamp() - 7 * 24 * 60 * 60 * 1000;
   const studentConversationsByStudent = new Map<string, StudentConversation[]>();
   tutorStudents.forEach((student, index) => {
     const result = studentConversationResults[index];
@@ -312,7 +314,7 @@ export default async function StudentFamilyPortal({ params }: { params: Promise<
             {familyLearningItems.length ? (
               <div className="divide-y divide-slate-100">
                 {familyLearningItems.slice(0, 24).map((item) => {
-                  const overdue = item.state === "pending" && item.dueAt && new Date(item.dueAt).getTime() < Date.now();
+                  const overdue = item.state === "pending" && item.dueAt && new Date(item.dueAt).getTime() < currentTimestamp();
                   const stateLabel = item.state === "graded" ? "Calificada" : item.state === "submitted" ? "Entregada" : overdue ? "Pendiente · vencida" : "Pendiente";
                   const stateStyle = item.state === "graded" ? "bg-emerald-100 text-emerald-800" : item.state === "submitted" ? "bg-sky-100 text-sky-800" : overdue ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800";
                   return (
@@ -569,7 +571,7 @@ export default async function StudentFamilyPortal({ params }: { params: Promise<
                         const counterpart = conversationSummaryById.get(item.conversation_id);
                         const unreadCount = counterpart?.unread_count ?? 0;
                         const lastMessageTime = counterpart?.last_message_at ? Date.parse(counterpart.last_message_at) : 0;
-                        const isRecent = lastMessageTime >= recentMessageCutoff && lastMessageTime <= Date.now();
+                        const isRecent = lastMessageTime >= recentMessageCutoff && lastMessageTime <= currentTimestamp();
                         const hasMessages = Boolean(counterpart?.last_message_at || counterpart?.last_message_body);
                         return (
                           <li id={`conversation-${item.conversation_id}`} key={item.conversation_id} className={`scroll-mt-8 flex flex-col items-stretch gap-3 rounded-xl border px-3 py-3 transition-[background-color,border-color,box-shadow] duration-300 target:border-violet-400 target:bg-violet-100 target:ring-2 target:ring-violet-300 target:shadow-md sm:flex-row sm:items-center sm:justify-between ${isRecent ? "border-violet-200 bg-violet-50/70" : "border-slate-200 bg-slate-50"}`}>

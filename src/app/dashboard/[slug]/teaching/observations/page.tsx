@@ -5,6 +5,11 @@ import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
 import { saveStudentPeriodObservation } from "./actions";
 
+type DivisionRow = { id: string; name: string; course_id: string; academic_year_id: string };
+type SubjectCourseRow = { course_id: string };
+type StudentRow = { id: string; first_name: string; last_name: string; student_number: string | null };
+type ObservationRow = { id: string; student_id: string; author_membership_id: string; observation: string; updated_at: string };
+
 export default async function TeacherObservationsPage({params,searchParams}:{params:Promise<{slug:string}>;searchParams:Promise<{division?:string;period?:string;saved?:string;error?:string}>}) {
  const {slug}=await params; const q=await searchParams; const supabase=await createClient();
  const {data:{user}}=await supabase.auth.getUser(); if(!user) redirect("/login");
@@ -21,22 +26,22 @@ export default async function TeacherObservationsPage({params,searchParams}:{par
  const direct=active.map(x=>x.division_id).filter((x):x is string=>Boolean(x));
  const subjectIds=active.map(x=>x.course_subject_id).filter((x):x is string=>Boolean(x));
  const [{data:d1},{data:s1}]=await Promise.all([
-  direct.length?supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",institution.id).in("id",direct):Promise.resolve({data:[] as any[]}),
-  subjectIds.length?supabase.from("course_subjects").select("course_id").eq("institution_id",institution.id).in("id",subjectIds):Promise.resolve({data:[] as any[]})
+  direct.length?supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",institution.id).in("id",direct):Promise.resolve({data:[] as DivisionRow[]}),
+  subjectIds.length?supabase.from("course_subjects").select("course_id").eq("institution_id",institution.id).in("id",subjectIds):Promise.resolve({data:[] as SubjectCourseRow[]})
  ]);
  const courseIds=[...new Set((s1??[]).map(x=>x.course_id))];
- const {data:d2}=courseIds.length?await supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",institution.id).in("course_id",courseIds):{data:[] as any[]};
+ const {data:d2}=courseIds.length?await supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",institution.id).in("course_id",courseIds):{data:[] as DivisionRow[]};
  const divisions=[...new Map([...(d1??[]),...(d2??[])].map(x=>[x.id,x])).values()].sort((a,b)=>a.name.localeCompare(b.name,"es"));
  const division=divisions.find(x=>x.id===q.division)??divisions[0]??null;
- const {data:periods}=division?await supabase.from("grading_periods").select("id,name,starts_on,ends_on,status").eq("institution_id",institution.id).eq("academic_year_id",division.academic_year_id).order("sort_order"):{data:[] as any[]};
+ const {data:periods}=division?await supabase.from("grading_periods").select("id,name,starts_on,ends_on,status").eq("institution_id",institution.id).eq("academic_year_id",division.academic_year_id).order("sort_order"):{data:[] as {id:string;name:string;starts_on:string;ends_on:string;status:string}[]};
  const period=(periods??[]).find(x=>x.id===q.period)??(periods??[]).find(x=>x.status==="open")??(periods??[])[0]??null;
- let students:any[]=[]; let observations:any[]=[];
+ let students: StudentRow[] = []; let observations: ObservationRow[] = [];
  if(division&&period){
   const {data:enrollments}=await supabase.from("enrollments").select("student_id").eq("institution_id",institution.id).eq("division_id",division.id).eq("status","active");
   const ids=[...new Set((enrollments??[]).map(x=>x.student_id))];
   const [st,ob]=await Promise.all([
-   ids.length?supabase.from("students").select("id,first_name,last_name,student_number").eq("institution_id",institution.id).in("id",ids).order("last_name").order("first_name"):Promise.resolve({data:[] as any[]}),
-   ids.length?supabase.from("student_period_observations").select("id,student_id,author_membership_id,observation,updated_at").eq("institution_id",institution.id).eq("grading_period_id",period.id).in("student_id",ids):Promise.resolve({data:[] as any[]})
+   ids.length?supabase.from("students").select("id,first_name,last_name,student_number").eq("institution_id",institution.id).in("id",ids).order("last_name").order("first_name"):Promise.resolve({data:[] as StudentRow[]}),
+   ids.length?supabase.from("student_period_observations").select("id,student_id,author_membership_id,observation,updated_at").eq("institution_id",institution.id).eq("grading_period_id",period.id).in("student_id",ids):Promise.resolve({data:[] as ObservationRow[]})
   ]);
   students=st.data??[]; observations=ob.data??[];
  }

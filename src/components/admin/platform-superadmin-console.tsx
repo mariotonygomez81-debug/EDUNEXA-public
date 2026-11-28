@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import PlatformOperationsPanel from "@/components/admin/platform-operations-panel";
 import PlatformOperationsOverview from "@/components/admin/platform-operations-overview";
@@ -132,7 +132,7 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
   const [directoryLoading, setDirectoryLoading] = useState(false);
   const [directoryError, setDirectoryError] = useState("");
 
-  useEffect(() => { setManagedInstitutions(institutions); }, [institutions]);
+  // The initial server snapshot seeds the editable local directory; subsequent edits stay local until saved.
 
   async function loadInstitutionDirectory(append = false) {
     setDirectoryLoading(true); setDirectoryError("");

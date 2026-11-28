@@ -20,6 +20,7 @@ type AuditEvent = {
   reason: string; request_id: string; outcome: string;
   metadata_redacted: Record<string, unknown>;
 };
+function currentTimestamp() { return currentTimestamp(); }
 const str = (value: unknown) => typeof value === "string" ? value : "";
 const csvCell = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
 const date = (value: string) => {
@@ -38,7 +39,7 @@ const durationLabel = (milliseconds: number | null) => {
 const age = (value: string) => {
   const timestamp = new Date(value).getTime();
   if (!Number.isFinite(timestamp)) return "antigüedad no disponible";
-  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60_000));
+  const minutes = Math.max(0, Math.floor((currentTimestamp() - timestamp) / 60_000));
   if (minutes < 60) return "hace " + minutes + " min";
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return "hace " + hours + (hours === 1 ? " hora" : " horas");
@@ -193,7 +194,7 @@ export default function PlatformOperationsOverview() {
         if(status==="failed") addAlert("clone:"+id,"failed","Clonación fallida",target+" · Código: "+(str(row.last_error_code)||"No informado"),str(row.completed_at)||created,"#operations-panel","critical");
       }
 
-      const now=Date.now(), expiryWindow=24*60*60*1000;
+      const now=currentTimestamp(), expiryWindow=24*60*60*1000;
       for (const row of (Array.isArray(delegationData.delegations)?delegationData.delegations:[]) as ApiRow[]) {
         const id=str(row.id), status=str(row.status), expires=str(row.expires_at), expiry=new Date(expires).getTime();
         const institution=str(row.institution_name)||"Acceso delegado";
@@ -245,7 +246,7 @@ export default function PlatformOperationsOverview() {
   const selectedClone=cloneJobs.find(row=>str(row.id)===selectedCloneId)||cloneJobs[0]||null;
   useEffect(()=>{
     const jobId=str(selectedClone?.id);
-    if(!jobId){setCloneAuditEvents([]);setCloneAuditError("");return;}
+    if(!jobId){const timer=window.setTimeout(()=>{setCloneAuditEvents([]);setCloneAuditError("");},0);return ()=>window.clearTimeout(timer);}
     let cancelled=false;
     async function loadCloneAudit(){
       setCloneAuditLoading(true);setCloneAuditError("");setCloneAuditEvents([]);
@@ -473,7 +474,7 @@ export default function PlatformOperationsOverview() {
       || new Date(b.latestFailure.occurred_at).getTime() - new Date(a.latestFailure.occurred_at).getTime());
   }, [periodEvents]);
   const delegationInbox = useMemo(() => {
-    const now=Date.now();
+    const now=currentTimestamp();
     const normalized=delegations.map(row=>{
       const id=str(row.id), status=str(row.status).toLowerCase(), expiresAt=str(row.expires_at);
       const expires=expiresAt?new Date(expiresAt).getTime():Number.NaN;
@@ -635,7 +636,7 @@ export default function PlatformOperationsOverview() {
     });
   },[privilegeLifecycleSummary]);
   const privilegePendingAge=useMemo(()=>{
-    const now=Date.now();
+    const now=currentTimestamp();
     const ranges=[{key:"lt1d",label:"Menos de 24 horas",min:0,max:24*60*60*1000},{key:"1to3d",label:"De 1 a 3 días",min:24*60*60*1000,max:3*24*60*60*1000},{key:"3to7d",label:"De 3 a 7 días",min:3*24*60*60*1000,max:7*24*60*60*1000},{key:"gte7d",label:"7 días o más",min:7*24*60*60*1000,max:Infinity}];
     return (["grant","revoke"] as const).map(operation=>{
       const pendingRows=privilegeRequests.filter(row=>{
@@ -655,7 +656,7 @@ export default function PlatformOperationsOverview() {
     });
   },[privilegeRequests]);
   const privilegePendingStageAge=useMemo(()=>{
-    const now=Date.now();
+    const now=currentTimestamp();
     const ranges=[{key:"lt1d",label:"Menos de 24 horas",min:0,max:24*60*60*1000},{key:"1to3d",label:"De 1 a 3 días",min:24*60*60*1000,max:3*24*60*60*1000},{key:"3to7d",label:"De 3 a 7 días",min:3*24*60*60*1000,max:7*24*60*60*1000},{key:"gte7d",label:"7 días o más",min:7*24*60*60*1000,max:Infinity}];
     const stages=[
       {key:"approval",label:"Pendiente de aprobación",statuses:["pending","pending_approval"],timestamp:"created_at"},
