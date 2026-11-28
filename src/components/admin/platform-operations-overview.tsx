@@ -55,6 +55,10 @@ export default function PlatformOperationsOverview() {
   const [alerts,setAlerts] = useState<AlertItem[]>([]);
   const [auditEvents,setAuditEvents] = useState<AuditEvent[]>([]);
   const [delegations,setDelegations] = useState<ApiRow[]>([]);
+  const [cloneJobs,setCloneJobs] = useState<ApiRow[]>([]);
+  const [selectedCloneId,setSelectedCloneId] = useState("");
+  const [cloneActionBusy,setCloneActionBusy] = useState(false);
+  const [cloneActionMessage,setCloneActionMessage] = useState("");
   const [privilegeRequests,setPrivilegeRequests] = useState<ApiRow[]>([]);
   const [selectedPrivilegeRequestId,setSelectedPrivilegeRequestId] = useState("");
   const [privilegeRequestFilter,setPrivilegeRequestFilter] = useState("all");
@@ -168,12 +172,32 @@ export default function PlatformOperationsOverview() {
         const rank=(item:AlertItem)=>item.tone==="critical"?0:item.group==="expiry"?1:item.group==="action"?2:3;
         return rank(a)-rank(b) || new Date(a.timestamp).getTime()-new Date(b.timestamp).getTime();
       });
-      setItems(next); setAlerts(nextAlerts); setDelegations(delegationRows); setPrivilegeRequests(privilegeRows); setAuditEvents(auditRows); setAuditHasMore(auditRows.length===100); setAuditPageError(""); setSelectedIncident(null);
+      setItems(next); setAlerts(nextAlerts); setCloneJobs(Array.isArray(cloneData.clones)?cloneData.clones as ApiRow[]:[]); setDelegations(delegationRows); setPrivilegeRequests(privilegeRows); setAuditEvents(auditRows); setAuditHasMore(auditRows.length===100); setAuditPageError(""); setSelectedIncident(null);
     } catch (cause) {
       setError(cause instanceof Error?cause.message:"No se pudo actualizar el seguimiento.");
       setItems([]); setAlerts([]); setAuditEvents([]);
     } finally { setLoading(false); }
   },[appliedAuditFilters]);
+
+  const selectedClone=cloneJobs.find(row=>str(row.id)===selectedCloneId)||cloneJobs[0]||null;
+  async function approveCloneJob() {
+    if(!selectedClone||cloneActionBusy||str(selectedClone.status)!=="pending_approval")return;
+    if(str(selectedClone.copy_mode)!=="configuration_only") {
+      setCloneActionMessage("La solicitud no declara el modo configuration-only permitido; no puede aprobarse desde esta vista.");
+      return;
+    }
+    if(!window.confirm("¿Aprobar esta clonación? La aprobación requiere un segundo Superadministrador y autoriza únicamente la copia de configuración permitida. No copia datos personales ni expedientes."))return;
+    setCloneActionBusy(true);setCloneActionMessage("");
+    try {
+      const response=await fetch("/api/platform/clones/"+str(selectedClone.id)+"/approve",{method:"POST",headers:{"Content-Type":"application/json"}});
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(typeof payload.error==="string"?payload.error:"La aprobación fue rechazada.");
+      setCloneActionMessage("Aprobación registrada. El trabajo queda sujeto al trabajador autorizado; esta pantalla no ejecuta la clonación.");
+      await refresh();
+    } catch(cause) {
+      setCloneActionMessage(cause instanceof Error?cause.message:"No se pudo aprobar la clonación.");
+    } finally {setCloneActionBusy(false);}
+  }
 
   const loadMoreAudit = useCallback(async () => {
     const last=auditEvents[auditEvents.length-1]; if(!last||!auditHasMore||auditLoadingMore)return;
@@ -814,6 +838,37 @@ export default function PlatformOperationsOverview() {
       <button type="button" onClick={()=>void refresh()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{loading?<Loader2 size={14} className="animate-spin"/>:<RefreshCw size={14}/>}Actualizar</button>
     </header>
     {error&&<p role="alert" className="rounded-lg border border-rose-200/20 bg-rose-200/5 p-3 text-sm text-rose-100">{error}</p>}
+
+    <section className="space-y-3 rounded-xl border border-cyan-200/15 bg-cyan-950/10 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-white">Ciclo de clonación institucional</h3><p className="mt-1 text-xs text-slate-400">Seguimiento y segunda aprobación de trabajos configuration-only. La ejecución corresponde al trabajador protegido, no a una acción manual desde el navegador.</p></div><span className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-slate-400">{cloneJobs.length} trabajos</span></div>
+      {cloneJobs.length===0?<p className="rounded-lg border border-white/10 p-4 text-center text-xs text-slate-400">{error?"Clonaciones no disponibles":"No hay trabajos de clonación registrados."}</p>
+      :<div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+        <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">{cloneJobs.map(row=>{
+          const id=str(row.id),status=str(row.status),label=status==="pending_approval"?"Pendiente de segunda aprobación":status==="queued"?"Aprobada · en cola":status==="running"?"En ejecución":status==="completed"?"Completada":status==="failed"?"Fallida":status||"Estado no informado";
+          const tone=status==="failed"?"border-rose-200/20 text-rose-100":status==="pending_approval"?"border-amber-200/20 text-amber-100":status==="completed"?"border-emerald-200/20 text-emerald-100":"border-white/10 text-slate-300";
+          return <button type="button" key={id} onClick={()=>setSelectedCloneId(id)} className={"w-full rounded-lg border p-3 text-left "+(selectedClone?.id===id?"border-cyan-200/40 bg-cyan-200/[.06]":"border-white/10 bg-black/20 hover:bg-white/[.04]")}>
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className="break-all font-mono text-[10px] text-slate-400">{id||"Sin ID"}</span><span className={"rounded-full border px-2 py-1 text-[10px] "+tone}>{label}</span></div>
+            <p className="mt-2 text-xs font-semibold text-white">{str(row.target_name)||"Institución destino no informada"}</p>
+            <p className="mt-1 text-[10px] text-slate-400">Origen: {str(row.source_name)||str(row.source_institution_id)||"No informado"} · Intentos: {typeof row.attempt_count==="number"?row.attempt_count:"—"}</p>
+          </button>;
+        })}</div>
+        {selectedClone&&<article className="space-y-3 rounded-lg border border-white/10 bg-black/20 p-3">
+          <div><h4 className="text-xs font-bold text-cyan-100">Detalle del trabajo</h4><p className="mt-1 break-all font-mono text-[10px] text-slate-500">{str(selectedClone.id)}</p></div>
+          <dl className="grid gap-2 text-xs sm:grid-cols-2">
+            <div><dt className="text-slate-500">Institución origen</dt><dd className="mt-0.5 break-words text-slate-200">{str(selectedClone.source_name)||str(selectedClone.source_institution_id)||"No informada"}</dd></div>
+            <div><dt className="text-slate-500">Institución destino</dt><dd className="mt-0.5 break-words text-slate-200">{str(selectedClone.target_name)||str(selectedClone.target_institution_id)||"No informada"}</dd></div>
+            <div><dt className="text-slate-500">Estado persistido</dt><dd className="mt-0.5 text-slate-200">{str(selectedClone.status)||"No informado"}</dd></div>
+            <div><dt className="text-slate-500">Modo de copia</dt><dd className="mt-0.5 text-slate-200">{str(selectedClone.copy_mode)||"No informado"}</dd></div>
+            <div><dt className="text-slate-500">Creación</dt><dd className="mt-0.5 text-slate-200">{str(selectedClone.created_at)?date(str(selectedClone.created_at)):"No informada"}</dd></div>
+            <div><dt className="text-slate-500">Intentos</dt><dd className="mt-0.5 text-slate-200">{typeof selectedClone.attempt_count==="number"?selectedClone.attempt_count:"No informado"}</dd></div>
+            <div className="sm:col-span-2"><dt className="text-slate-500">Último código de error</dt><dd className="mt-0.5 break-all text-slate-200">{str(selectedClone.last_error_code)||"Sin fallo registrado"}</dd></div>
+          </dl>
+          {str(selectedClone.status)==="pending_approval"&&<button type="button" disabled={cloneActionBusy||str(selectedClone.copy_mode)!=="configuration_only"} onClick={()=>void approveCloneJob()} className="rounded-md border border-emerald-300/30 bg-emerald-300/10 px-3 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-50">{cloneActionBusy?"Procesando…":"Aprobar clonación"}</button>}
+          {cloneActionMessage&&<p role="status" className="rounded-md border border-white/10 bg-slate-900/70 p-2 text-xs text-slate-300">{cloneActionMessage}</p>}
+          <p className="text-[10px] leading-5 text-slate-500">La RPC de aprobación aplica la segunda aprobación independiente. El trabajador procesa exclusivamente el registro de configuración permitido y mantiene fuera claves, datos personales, membresías y expedientes. La interfaz no reclama trabajos ni suplanta el secreto del trabajador.</p>
+        </article>}
+      </div>}
+    </section>
 
     <section className="space-y-3 rounded-xl border border-amber-200/15 bg-amber-950/10 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
