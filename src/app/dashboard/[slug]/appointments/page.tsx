@@ -9,7 +9,7 @@ type Commitment = {
   appointment_id: string;
   title: string;
   details: string | null;
-  responsible: "teacher" | "guardian" | "student" | "family";
+  responsible: "teacher" | "prefect" | "guardian" | "student" | "family";
   due_date: string | null;
   status: "pending" | "in_progress" | "completed" | "cancelled";
   created_at: string;
@@ -54,6 +54,7 @@ function appointmentEventLabel(eventType: string) {
     teacher_accepted_proposal: "Horario alternativo aceptado",
     interview_completed: "Entrevista realizada",
     appointment_cancelled: "Citación cancelada",
+    teacher_final_observation: "Observación final registrada",
   };
   return labels[eventType] ?? "Actualización de la citación";
 }
@@ -103,7 +104,7 @@ export default async function AppointmentsPage({
   const activeAppointments = scopedAppointments.filter((item) => ["requested", "confirmed", "rejected", "declined"].includes(item.status));
   const historyAppointments = scopedAppointments.filter((item) => ["completed", "cancelled"].includes(item.status));
   const displayAppointments = [...activeAppointments, ...historyAppointments];
-  const { data: commitmentRows, error: commitmentError } = isTeacher || isGuardian
+  const { data: commitmentRows, error: commitmentError } = isTeacher || isPrefect || isGuardian
     ? await supabase.rpc("list_my_teacher_guardian_appointment_commitments")
     : { data: [], error: null };
   if (commitmentError) throw new Error("No se pudieron cargar los acuerdos de las entrevistas.");
@@ -446,7 +447,7 @@ export default async function AppointmentsPage({
                 ) : null}
                 {appointment.status === "completed" ? (
                   <section className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-                    <h3 className="text-sm font-semibold text-emerald-900">Observación final del docente</h3>
+                    <h3 className="text-sm font-semibold text-emerald-900">Observación final del equipo institucional</h3>
                     {(() => {
                       const finalObservation = [...(appointment.conversation ?? [])].reverse().find((event) => event.event_type === "teacher_final_observation");
                       return finalObservation ? (
@@ -454,14 +455,14 @@ export default async function AppointmentsPage({
                           <p className="whitespace-pre-wrap text-sm leading-6 text-emerald-950">{finalObservation.body}</p>
                           <p className="mt-2 text-xs text-emerald-700">{finalObservation.actor_name} · {dateLabel(finalObservation.created_at)}</p>
                         </div>
-                      ) : isTeacher ? (
+                      ) : isTeacher || isPrefect ? (
                         <form action={saveAppointmentObservation} className="mt-3 space-y-2">
                           <input type="hidden" name="slug" value={slug}/>
                           <input type="hidden" name="appointment_id" value={appointment.appointment_id}/>
                           <textarea name="observation" required minLength={3} maxLength={1500} rows={3} placeholder="Registrá los acuerdos, orientaciones o próximos pasos de la entrevista..." className="w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm text-slate-800"/>
                           <button className="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">Guardar observación final</button>
                         </form>
-                      ) : <p className="mt-2 text-sm text-emerald-800">El docente todavía no registró una observación final.</p>;
+                      ) : <p className="mt-2 text-sm text-emerald-800">El equipo institucional todavía no registró una observación final.</p>;
                     })()}
                   </section>
                 ) : null}
@@ -488,7 +489,7 @@ export default async function AppointmentsPage({
                               </span>
                             </div>
                             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
-                              <span>Responsable: {commitment.responsible === "teacher" ? "Docente" : commitment.responsible === "guardian" ? "Tutor" : commitment.responsible === "student" ? "Alumno" : "Familia"}</span>
+                              <span>Responsable: {commitment.responsible === "teacher" ? "Docente" : commitment.responsible === "prefect" ? "Preceptoría" : commitment.responsible === "guardian" ? "Tutor" : commitment.responsible === "student" ? "Alumno" : "Familia"}</span>
                               <span>Fecha de seguimiento: {commitment.due_date ? new Intl.DateTimeFormat("es-AR",{dateStyle:"medium",timeZone:"America/Argentina/Buenos_Aires"}).format(new Date(`${commitment.due_date}T12:00:00-03:00`)) : "Sin fecha"}</span>
                             </div>
                             {(commitment.status === "pending" || commitment.status === "in_progress") ? (
@@ -496,7 +497,7 @@ export default async function AppointmentsPage({
                                 <input type="hidden" name="slug" value={slug}/>
                                 <input type="hidden" name="commitment_id" value={commitment.commitment_id}/>
                                 <select name="status" defaultValue={commitment.status} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700">
-                                  <option value="pending">Pendiente</option><option value="in_progress">En seguimiento</option><option value="completed">Cumplido</option><option value="cancelled">Cancelado</option>
+                                  <option value="pending">Pendiente</option><option value="in_progress">En seguimiento</option>{(!isPrefect || isTeacher) ? <option value="completed">Cumplido</option> : null}<option value="cancelled">Cancelado</option>
                                 </select>
                                 <button className="rounded-lg bg-violet-700 px-3 py-2 text-xs font-semibold text-white hover:bg-violet-800">Actualizar estado</button>
                               </form>
@@ -505,7 +506,7 @@ export default async function AppointmentsPage({
                         ))}
                       </div>
                     ) : <p className="mt-3 rounded-lg bg-white p-3 text-sm text-slate-500">Todavía no hay compromisos registrados para esta entrevista.</p>}
-                    {isTeacher ? (
+                    {isTeacher || isPrefect ? (
                       <form action={createAppointmentCommitment} className="mt-4 space-y-3 rounded-xl border border-violet-200 bg-white p-3">
                         <input type="hidden" name="slug" value={slug}/>
                         <input type="hidden" name="appointment_id" value={appointment.appointment_id}/>
@@ -519,7 +520,7 @@ export default async function AppointmentsPage({
                         <div className="grid gap-3 sm:grid-cols-2">
                           <label className="block text-xs font-semibold text-slate-600">Responsable
                             <select name="responsible" defaultValue="guardian" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
-                              <option value="guardian">Tutor</option><option value="family">Familia</option><option value="student">Alumno</option><option value="teacher">Docente</option>
+                              <option value="guardian">Tutor</option><option value="family">Familia</option><option value="student">Alumno</option><option value="teacher">Docente</option>{isPrefect && !isTeacher ? <option value="prefect">Preceptoría</option> : null}
                             </select>
                           </label>
                           <label className="block text-xs font-semibold text-slate-600">Fecha de seguimiento
