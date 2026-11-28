@@ -378,7 +378,14 @@ export default function PlatformOperationsOverview() {
     };
     const durations:{approval:number[];claim:number[];completion:number[];total:number[]}={approval:[],claim:[],completion:[],total:[]};
     const counts={pending:0,completed:0,rejected:0,failed:0,other:0};
+    const operations={
+      grant:{label:"Alta de Superadministrador",counts:{pending:0,completed:0,rejected:0,failed:0,other:0},durations:{approval:[] as number[],claim:[] as number[],completion:[] as number[],total:[] as number[]}},
+      revoke:{label:"Revocación de privilegio",counts:{pending:0,completed:0,rejected:0,failed:0,other:0},durations:{approval:[] as number[],claim:[] as number[],completion:[] as number[],total:[] as number[]}},
+    };
+
     for(const row of privilegeRequests){
+      const operation=str(row.requested_action).toLowerCase();
+      const operationBucket=operation==="grant"?operations.grant:operation==="revoke"?operations.revoke:null;
       const status=str(row.status).toLowerCase();
       const rejected=["rejected","denied"].includes(status);
       const failed=status==="failed";
@@ -390,6 +397,14 @@ export default function PlatformOperationsOverview() {
       else if(completed)counts.completed++;
       else if(pending)counts.pending++;
       else counts.other++;
+      if(operationBucket){
+        if(rejected)operationBucket.counts.rejected++;
+        else if(failed)operationBucket.counts.failed++;
+        else if(completed)operationBucket.counts.completed++;
+        else if(pending)operationBucket.counts.pending++;
+        else operationBucket.counts.other++;
+      }
+
       const created=validTime(row.created_at),approved=validTime(row.approved_at);
       const claimed=validTime(row.claimed_at),finished=validTime(row.completed_at);
       const add=(bucket:number[],from:number|null,to:number|null)=>{
@@ -399,12 +414,23 @@ export default function PlatformOperationsOverview() {
       add(durations.claim,approved,claimed);
       add(durations.completion,claimed,finished);
       add(durations.total,created,finished);
+      if(operationBucket){
+        add(operationBucket.durations.approval,created,approved);
+        add(operationBucket.durations.claim,approved,claimed);
+        add(operationBucket.durations.completion,claimed,finished);
+        add(operationBucket.durations.total,created,finished);
+      }
+
     }
     const average=(values:number[])=>values.length?values.reduce((sum,value)=>sum+value,0)/values.length:null;
     return {counts,total:privilegeRequests.length,approval:average(durations.approval),approvalSamples:durations.approval.length,
       claim:average(durations.claim),claimSamples:durations.claim.length,
       completion:average(durations.completion),completionSamples:durations.completion.length,
-      totalDuration:average(durations.total),totalSamples:durations.total.length};
+      totalDuration:average(durations.total),totalSamples:durations.total.length,
+      operations:Object.fromEntries(Object.entries(operations).map(([key,operation])=>[key,{
+        label:operation.label,counts:operation.counts,total:Object.values(operation.counts).reduce((sum,value)=>sum+value,0),
+        metrics:Object.fromEntries(Object.entries(operation.durations).map(([metric,values])=>[metric,{average:average(values),samples:values.length}]))
+      }])) as Record<"grant"|"revoke",{label:string;counts:typeof operations.grant.counts;total:number;metrics:Record<"approval"|"claim"|"completion"|"total",{average:number|null;samples:number}>}>};
   },[privilegeRequests]);
   const selectedPrivilegeRequest=privilegeRequestInbox.find(row=>str(row.request_id)===selectedPrivilegeRequestId)||privilegeRequestInbox[0]||null;
   const privilegeRequestAudit=useMemo(()=>{
@@ -886,6 +912,30 @@ export default function PlatformOperationsOverview() {
         </div>
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {([{key:"approval",label:"Creación → aprobación",value:privilegeLifecycleSummary.approval,samples:privilegeLifecycleSummary.approvalSamples},{key:"claim",label:"Aprobación → toma",value:privilegeLifecycleSummary.claim,samples:privilegeLifecycleSummary.claimSamples},{key:"completion",label:"Toma → finalización",value:privilegeLifecycleSummary.completion,samples:privilegeLifecycleSummary.completionSamples},{key:"total",label:"Ciclo completo",value:privilegeLifecycleSummary.totalDuration,samples:privilegeLifecycleSummary.totalSamples}] as const).map(item=><div key={item.key} className="rounded-md border border-cyan-200/10 bg-cyan-200/[.025] p-2"><p className="text-[10px] text-slate-500">{item.label}</p><p className="mt-1 text-sm font-semibold text-cyan-100">{durationLabel(item.value)}</p><p className="mt-1 text-[9px] text-slate-500">Promedio · {item.samples} pares de fechas válidos</p></div>)}
+        </div>
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <div><h5 className="text-xs font-bold text-slate-200">Comparación por tipo de operación</h5><p className="mt-1 text-[10px] text-slate-500">Alta frente a revocación · comparación temporal solo con al menos 2 pares válidos por grupo.</p></div>
+          <div className="grid gap-2 lg:grid-cols-2">
+            {(["grant","revoke"] as const).map(key=>{
+              const operation=privilegeLifecycleSummary.operations[key];
+              return <div key={key} className="rounded-md border border-white/10 bg-black/20 p-3">
+                <div className="flex items-center justify-between gap-2"><h6 className="text-xs font-semibold text-slate-200">{operation.label}</h6><span className="text-[10px] text-slate-500">{operation.total} solicitudes</span></div>
+                <div className="mt-2 grid grid-cols-5 gap-1">{([{key:"pending",label:"Pend.",value:operation.counts.pending},{key:"completed",label:"Comp.",value:operation.counts.completed},{key:"rejected",label:"Rech.",value:operation.counts.rejected},{key:"failed",label:"Fall.",value:operation.counts.failed},{key:"other",label:"Otros",value:operation.counts.other}] as const).map(item=><div key={item.key} className="rounded bg-slate-900/80 p-1 text-center"><p className="text-[9px] text-slate-500">{item.label}</p><p className="text-sm font-semibold tabular-nums text-slate-200">{item.value}</p></div>)}</div>
+                <div className="mt-3 space-y-1.5">{([{key:"approval",label:"Creación → aprobación"},{key:"claim",label:"Aprobación → toma"},{key:"completion",label:"Toma → finalización"},{key:"total",label:"Ciclo completo"}] as const).map(metric=><div key={metric.key} className="flex items-center justify-between gap-2 text-[10px]"><span className="text-slate-400">{metric.label}</span><span className="text-right text-slate-200">{durationLabel(operation.metrics[metric.key].average)} <span className="text-slate-500">({operation.metrics[metric.key].samples})</span></span></div>)}</div>
+              </div>;
+            })}
+          </div>
+          <div className="rounded-md border border-cyan-200/10 bg-cyan-200/[.025] p-3">
+            <h6 className="text-[11px] font-semibold text-cyan-100">Diferencias entre operaciones</h6>
+            <div className="mt-2 space-y-2">{([{key:"approval",label:"Creación → aprobación"},{key:"claim",label:"Aprobación → toma"},{key:"completion",label:"Toma → finalización"},{key:"total",label:"Ciclo completo"}] as const).map(metric=>{
+              const grant=privilegeLifecycleSummary.operations.grant.metrics[metric.key];
+              const revoke=privilegeLifecycleSummary.operations.revoke.metrics[metric.key];
+              const enough=grant.samples>=2&&revoke.samples>=2&&grant.average!==null&&revoke.average!==null;
+              const delta=enough?revoke.average!-grant.average!:null;
+              return <div key={metric.key} className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-1.5 last:border-0"><span className="text-[10px] text-slate-400">{metric.label}</span><span className="text-[10px] text-slate-200">{!enough?"Muestras insuficientes":(delta===0?"Sin diferencia":(delta>0?"Revocación más lenta por ":"Alta más lenta por ")+durationLabel(Math.abs(delta)))+" · Alta "+durationLabel(grant.average)+" / Revocación "+durationLabel(revoke.average)}</span></div>;
+            })}</div>
+            <p className="mt-2 text-[9px] leading-4 text-slate-500">Una diferencia positiva indica mayor duración promedio en revocaciones; una negativa, mayor duración en altas. Solo se informa cuando ambos grupos aportan al menos dos intervalos válidos. Las solicitudes con acción distinta de grant/revoke quedan fuera de esta comparación.</p>
+          </div>
         </div>
         <p className="text-[10px] leading-5 text-slate-500">Los promedios se calculan solo cuando existen ambas marcas temporales y el orden cronológico es válido. Las aprobadas/en ejecución sin cierre se cuentan como pendientes; estados no reconocidos quedan separados. El endpoint actual entrega hasta 100 solicitudes recientes, por lo que el resumen representa ese conjunto cargado, no el histórico completo.</p>
       </div>
