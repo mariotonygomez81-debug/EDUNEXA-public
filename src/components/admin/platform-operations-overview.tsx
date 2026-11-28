@@ -60,6 +60,8 @@ export default function PlatformOperationsOverview() {
   const [privilegeRequestFilter,setPrivilegeRequestFilter] = useState("all");
   const [privilegeRequestSearch,setPrivilegeRequestSearch] = useState("");
   const [selectedDelegationId,setSelectedDelegationId] = useState("");
+  const [delegationActionBusy,setDelegationActionBusy] = useState(false);
+  const [delegationActionMessage,setDelegationActionMessage] = useState("");
   const [delegationStatusFilter,setDelegationStatusFilter] = useState("all");
   const [delegationSearch,setDelegationSearch] = useState("");
   const [selectedIncident,setSelectedIncident] = useState<AuditEvent|null>(null);
@@ -347,6 +349,45 @@ export default function PlatformOperationsOverview() {
     });
   },[delegations,delegationSearch,delegationStatusFilter]);
   const selectedDelegation = delegationInbox.find(item=>item.id===selectedDelegationId)||delegationInbox[0]||null;
+  async function actOnDelegation(action:"approve"|"revoke") {
+    if(!selectedDelegation||delegationActionBusy)return;
+    if(action==="approve") {
+      if(selectedDelegation.lifecycle!=="pending")return;
+      if(!window.confirm("La aprobación requiere un segundo Superadministrador distinto del solicitante. ¿Confirmás la aprobación de esta delegación?"))return;
+    } else {
+      if(!["pending","active"].includes(selectedDelegation.status))return;
+      const reason=window.prompt("Motivo de la revocación (mínimo 12 caracteres):");
+      if(!reason||reason.trim().length<12) {
+        setDelegationActionMessage("La revocación requiere un motivo de al menos 12 caracteres.");
+        return;
+      }
+      if(!window.confirm("¿Confirmás la revocación del acceso delegado? La acción quedará registrada en auditoría."))return;
+      await submitDelegationAction(action,reason.trim());
+      return;
+    }
+    await submitDelegationAction(action);
+  }
+  async function submitDelegationAction(action:"approve"|"revoke",reason?:string) {
+    if(!selectedDelegation)return;
+    setDelegationActionBusy(true);setDelegationActionMessage("");
+    try {
+      const response=await fetch("/api/platform/delegations/"+selectedDelegation.id+"/"+action,{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        ...(reason?{body:JSON.stringify({reason})}:{})
+      });
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(typeof payload.error==="string"?payload.error:"La operación fue rechazada.");
+      setDelegationActionMessage(action==="approve"
+        ?"Delegación aprobada. El acceso queda activo hasta su vencimiento."
+        :"Delegación revocada y registrada en auditoría.");
+      await refresh();
+    } catch(cause) {
+      setDelegationActionMessage(cause instanceof Error?cause.message:"No se pudo completar la operación.");
+    } finally {
+      setDelegationActionBusy(false);
+    }
+  }
   const delegationAudit = useMemo(()=>{
     if(!selectedDelegation)return [];
     const requestId=str(selectedDelegation.row.request_id);
@@ -1181,6 +1222,11 @@ export default function PlatformOperationsOverview() {
             <div className="sm:col-span-2"><dt className="text-slate-500">Motivo</dt><dd className="mt-0.5 whitespace-pre-wrap break-words text-slate-200">{str(selectedDelegation.row.reason)||"Sin motivo registrado"}</dd></div>
             <div className="sm:col-span-2"><dt className="text-slate-500">Request ID</dt><dd className="mt-0.5 break-all font-mono text-slate-300">{str(selectedDelegation.row.request_id)||"No informado"}</dd></div>
           </dl>
+          {(["pending","active"].includes(selectedDelegation.status))&&<div className="flex flex-wrap gap-2 border-t border-white/10 pt-3">
+            {selectedDelegation.lifecycle==="pending"&&<button type="button" disabled={delegationActionBusy} onClick={()=>void actOnDelegation("approve")} className="rounded-md border border-emerald-300/30 bg-emerald-300/10 px-3 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-50">{delegationActionBusy?"Procesando…":"Aprobar delegación"}</button>}
+            <button type="button" disabled={delegationActionBusy} onClick={()=>void actOnDelegation("revoke")} className="rounded-md border border-rose-300/30 bg-rose-300/10 px-3 py-2 text-xs font-semibold text-rose-100 disabled:opacity-50">Revocar acceso</button>
+          </div>}
+          {delegationActionMessage&&<p role="status" className="rounded-md border border-white/10 bg-slate-900/70 p-2 text-xs text-slate-300">{delegationActionMessage}</p>}
           <div className="border-t border-white/10 pt-3"><div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-semibold text-slate-200">Antecedentes en auditoría</h5><span className="text-[10px] text-slate-500">{delegationAudit.length} eventos coincidentes</span></div>
             {delegationAudit.length===0?<p className="mt-2 text-xs text-slate-500">No se encontraron eventos coincidentes por ID de objetivo o request ID entre las páginas de auditoría cargadas. No se infieren antecedentes ausentes.</p>
             :<ol className="mt-2 max-h-64 space-y-2 overflow-y-auto">{delegationAudit.map(event=><li key={event.id} className="rounded-md border border-white/5 p-2">
@@ -1191,7 +1237,7 @@ export default function PlatformOperationsOverview() {
           </div>
         </article>}
       </div>}
-      <p className="text-[10px] leading-5 text-slate-500">Fuente: listado existente de delegaciones y páginas de auditoría ya cargadas. El estado «vencida» se deriva solo cuando una delegación activa tiene expires_at anterior al momento actual. No se ejecutan acciones administrativas desde esta bandeja.</p>
+      <p className="text-[10px] leading-5 text-slate-500">Fuente: listado existente de delegaciones y páginas de auditoría ya cargadas. La aprobación exige un segundo Superadministrador distinto del solicitante; la revocación requiere motivo y queda auditada. El estado «vencida» se deriva solo cuando una delegación activa tiene expires_at anterior al momento actual.</p>
     </section>
 
     <section className="space-y-3 rounded-xl border border-violet-200/15 bg-violet-950/10 p-4">
