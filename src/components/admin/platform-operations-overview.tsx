@@ -446,6 +446,26 @@ export default function PlatformOperationsOverview() {
         sufficient:denominator>=5,statuses:statuses.map(status=>({...status,share:denominator>=5?status.count/denominator*100:null}))};
     });
   },[privilegeLifecycleSummary]);
+  const privilegePendingAge=useMemo(()=>{
+    const now=Date.parse("2026-11-28T20:07:58-03:00");
+    const ranges=[{key:"lt1d",label:"Menos de 24 horas",min:0,max:24*60*60*1000},{key:"1to3d",label:"De 1 a 3 días",min:24*60*60*1000,max:3*24*60*60*1000},{key:"3to7d",label:"De 3 a 7 días",min:3*24*60*60*1000,max:7*24*60*60*1000},{key:"gte7d",label:"7 días o más",min:7*24*60*60*1000,max:Infinity}];
+    return (["grant","revoke"] as const).map(operation=>{
+      const pendingRows=privilegeRequests.filter(row=>{
+        const action=str(row.requested_action).toLowerCase(),status=str(row.status).toLowerCase();
+        return action===operation&&["pending","pending_approval","approved","queued","running","executing"].includes(status);
+      });
+      const validRows=pendingRows.map(row=>({created:typeof row.created_at==="string"?Date.parse(row.created_at):NaN}))
+        .filter(item=>Number.isFinite(item.created)&&item.created<=now);
+      const buckets=ranges.map(range=>({key:range.key,label:range.label,count:validRows.filter(item=>{
+        const age=now-item.created;
+        return age>=range.min&&age<range.max;
+      }).length}));
+      const denominator=validRows.length;
+      return {operation,label:operation==="grant"?"Alta de Superadministrador":"Revocación de privilegio",
+        pendingTotal:pendingRows.length,denominator,missingOrInvalid:pendingRows.length-denominator,
+        sufficient:denominator>=5,ranges:buckets.map(range=>({...range,share:denominator>=5?range.count/denominator*100:null}))};
+    });
+  },[privilegeRequests]);
   const privilegePerformanceTimeline=useMemo(()=>{
     const periods=new Map<string,{grant:Record<"approval"|"claim"|"completion"|"total",number[]>;revoke:Record<"approval"|"claim"|"completion"|"total",number[]>;requests:{grant:number;revoke:number}}>();
     const validTime=(value:unknown)=>{
@@ -1019,6 +1039,19 @@ export default function PlatformOperationsOverview() {
             <p className="mt-2 text-[9px] leading-4 text-slate-500">{operation.sufficient?"Porcentajes sobre "+operation.denominator+" solicitudes clasificadas (pendientes, completadas, rechazadas y fallidas).":"Muestras insuficientes: se requieren al menos 5 solicitudes clasificadas para publicar proporciones."} Las solicitudes sin clasificar se informan aparte y no integran el denominador.</p>
           </div>)}</div>
           <p className="text-[9px] leading-4 text-slate-500">El indicador describe la distribución de estados observada en las solicitudes recientes cargadas (máximo 100); no mide causas, calidad del proceso ni estabilidad histórica.</p>
+        </div>
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <div><h5 className="text-xs font-bold text-slate-200">Antigüedad de solicitudes pendientes</h5><p className="mt-1 text-[10px] text-slate-500">Rangos calculados desde created_at hasta el momento de consulta, separados por tipo de operación.</p></div>
+          <div className="grid gap-2 lg:grid-cols-2">{privilegePendingAge.map(operation=><div key={operation.operation} className="rounded-md border border-white/10 bg-black/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h6 className="text-xs font-semibold text-slate-200">{operation.label}</h6><span className="text-[10px] text-slate-500">{operation.pendingTotal} pendientes por estado</span></div>
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-slate-400"><span>Denominador: <strong className="text-slate-200">{operation.denominator}</strong> con fecha válida</span><span>Sin fecha válida/futura: <strong className="text-slate-200">{operation.missingOrInvalid}</strong></span></div>
+            <div className="mt-3 grid grid-cols-2 gap-2">{operation.ranges.map(range=><div key={range.key} className="rounded bg-slate-900/80 p-2">
+              <p className="text-[9px] text-slate-500">{range.label}</p><p className="mt-0.5 text-sm font-semibold tabular-nums text-slate-100">{range.count}</p>
+              <p className="mt-0.5 text-[10px] text-slate-400">{operation.sufficient&&range.share!==null?range.share.toFixed(1)+"% del denominador":"Porcentaje no disponible"}</p>
+            </div>)}</div>
+            <p className="mt-2 text-[9px] leading-4 text-slate-500">{operation.sufficient?"Proporciones sobre "+operation.denominator+" solicitudes pendientes con fecha válida.":"Muestras insuficientes: se requieren al menos 5 pendientes con fecha válida para publicar proporciones."} Los registros sin fecha válida se excluyen del denominador y se informan aparte.</p>
+          </div>)}</div>
+          <p className="text-[9px] leading-4 text-slate-500">Se consideran pendientes únicamente los estados pending, pending_approval, approved, queued, running y executing. Los rangos describen antigüedad observada; no representan vencimientos, incumplimientos ni causas. Fuente limitada a las solicitudes cargadas (máximo 100) y sus campos created_at/status.</p>
         </div>
           <div><h5 className="text-xs font-bold text-slate-200">Evolución temporal del rendimiento</h5><p className="mt-1 text-[10px] text-slate-500">Agrupación mensual según la fecha real de creación. Solo aparecen meses presentes en las solicitudes cargadas.</p></div>
           {privilegePerformanceTimeline.length===0?<p className="rounded-md border border-white/10 p-3 text-[10px] text-slate-500">No hay solicitudes grant/revoke con fecha de creación válida para construir la evolución.</p>
