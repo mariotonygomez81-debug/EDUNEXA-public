@@ -171,11 +171,13 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       if (!assignedMembershipId || assignedData.administrator?.user_id?.toLowerCase() !== targetUserId.toLowerCase()) {
         await loadAdministrators();
         setMessage("La respuesta de asignación no permitió identificar al nuevo responsable. No se revocó al anterior; revisá el listado antes de continuar.");
+        setBusy("");
         return;
       }
     } catch (error) {
       await loadAdministrators();
       setMessage(`${error instanceof Error ? error.message : "No se pudo confirmar la asignación."} No se intentó revocar al responsable actual.`);
+      setBusy("");
       return;
     }
     try {
