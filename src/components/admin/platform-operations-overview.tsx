@@ -123,6 +123,7 @@ export default function PlatformOperationsOverview() {
   const [delegationSearch,setDelegationSearch] = useState("");
   const [selectedIncident,setSelectedIncident] = useState<AuditEvent|null>(null);
   const [incidentTimeline,setIncidentTimeline] = useState<AuditEvent[]>([]);
+  const [selectedIncidentRequestId,setSelectedIncidentRequestId] = useState("");
   const [incidentLoading,setIncidentLoading] = useState(false);
   const [incidentError,setIncidentError] = useState("");
   const [auditAction,setAuditAction] = useState("");
@@ -894,6 +895,7 @@ export default function PlatformOperationsOverview() {
     return { institutions, actions, days, trendInstitutions, hotspots };
   }, [periodEvents]);
   const openIncident = useCallback(async (eventId: string) => {
+    setSelectedIncidentRequestId("");
     setIncidentLoading(true); setIncidentError(""); setSelectedIncident(null); setIncidentTimeline([]);
     try {
       const detailResponse = await fetch("/api/platform/audit/"+encodeURIComponent(eventId),{cache:"no-store"});
@@ -951,8 +953,11 @@ export default function PlatformOperationsOverview() {
       setIncidentError(cause instanceof Error?cause.message:"No se pudo construir la comparación del incidente.");
     } finally { setIncidentLoading(false); }
   },[]);
+  const selectedRequestEvents=selectedIncidentRequestId
+    ?incidentTimeline.filter(event=>event.request_id===selectedIncidentRequestId)
+    :incidentTimeline;
   const exportIncidentComparison = useCallback(() => {
-    if(!selectedIncident || incidentTimeline.length===0) return;
+    if(!selectedIncident || selectedRequestEvents.length===0) return;
     const columns=[
       "incidente_evento_inicial_id","secuencia","evento_id","clasificacion_tipo",
       "clasificacion","justificacion_clasificacion","request_id","request_id_anterior",
@@ -967,7 +972,8 @@ export default function PlatformOperationsOverview() {
       if(/^[=+\\-@\\t\\r]/.test(content)) content="'"+content;
       return '"'+content.replace(/"/g,'""')+'"';
     };
-    const rows=incidentTimeline.map((entry,index)=>{
+    const rows=selectedRequestEvents.map(entry=>{
+      const index=incidentTimeline.findIndex(candidate=>candidate.id===entry.id);
       const previous=index>0?incidentTimeline[index-1]:null;
       const relation=classifyAuditRelation(previous,entry);
       const sameRequest=Boolean(previous?.request_id)&&previous?.request_id===entry.request_id;
@@ -992,7 +998,7 @@ export default function PlatformOperationsOverview() {
     anchor.href=url;
     anchor.download="edunexa-comparacion-incidente-"+selectedIncident.id+".csv";
     document.body.appendChild(anchor);anchor.click();anchor.remove();URL.revokeObjectURL(url);
-  },[selectedIncident,incidentTimeline]);
+  },[selectedIncident,incidentTimeline,selectedRequestEvents]);
   const visible = filter==="all"?items:items.filter(item=>item.lane===filter);
   const laneLabel = (lane: Item["lane"]) => lane==="pending"?"Pendiente":lane==="running"?"En curso":"Requiere acción";
   const kindLabel = (kind: Item["kind"]) => ({clone:"Clonación",delegation:"Acceso delegado",copilot:"Copiloto EDUNEXA",superadmin:"Privilegios globales"}[kind]);
@@ -1270,7 +1276,7 @@ export default function PlatformOperationsOverview() {
             {incidentError&&selectedIncident===null&&<p role="alert" className="text-xs text-rose-200">{incidentError}</p>}
           </div>
           {selectedIncident?.id===event.id&&<div className="mt-3 space-y-3 rounded-lg border border-cyan-200/15 bg-cyan-950/20 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-xs font-bold text-cyan-100">Detalle del incidente · evento {selectedIncident.id}</h4><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={exportIncidentComparison} disabled={incidentTimeline.length===0} className="inline-flex items-center gap-1 rounded-md border border-emerald-200/20 px-2.5 py-1.5 text-[10px] font-semibold text-emerald-100 disabled:opacity-40"><Download size={12}/>Exportar comparación CSV</button><button type="button" onClick={()=>{setSelectedIncident(null);setIncidentTimeline([]);}} className="text-xs text-slate-400 hover:text-white">Cerrar detalle</button></div></div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-xs font-bold text-cyan-100">Detalle del incidente · evento {selectedIncident.id}</h4><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={exportIncidentComparison} disabled={selectedRequestEvents.length===0} className="inline-flex items-center gap-1 rounded-md border border-emerald-200/20 px-2.5 py-1.5 text-[10px] font-semibold text-emerald-100 disabled:opacity-40"><Download size={12}/>Exportar comparación CSV</button><button type="button" onClick={()=>{setSelectedIncident(null);setIncidentTimeline([]);}} className="text-xs text-slate-400 hover:text-white">Cerrar detalle</button></div></div>
             <dl className="grid gap-2 text-xs sm:grid-cols-2">
               <div><dt className="text-slate-500">Fecha</dt><dd className="mt-0.5 break-words text-slate-200">{date(selectedIncident.occurred_at)}</dd></div>
               <div><dt className="text-slate-500">Acción</dt><dd className="mt-0.5 break-words text-slate-200">{selectedIncident.action}</dd></div>
@@ -1307,6 +1313,7 @@ export default function PlatformOperationsOverview() {
                       const other=group.events.length-successful-failed;
                       return <div key={group.requestId} className="rounded-md border border-white/10 bg-slate-950/50 p-2">
                         <div className="flex flex-wrap items-center justify-between gap-2"><span className="break-all font-mono text-[10px] text-cyan-100">{group.requestId}</span><span className="text-[10px] text-slate-400">{group.events.length} eventos · {successful} correctos · {failed} fallidos · {other} otros</span></div>
+                        <button type="button" onClick={()=>setSelectedIncidentRequestId(group.requestId)} aria-pressed={selectedIncidentRequestId===group.requestId} className={"mt-2 rounded-md border px-2.5 py-1.5 text-[10px] font-semibold "+(selectedIncidentRequestId===group.requestId?"border-cyan-200/40 bg-cyan-200/10 text-cyan-100":"border-white/10 text-slate-300 hover:bg-white/[.05]")}>{selectedIncidentRequestId===group.requestId?"Solicitud seleccionada":"Ver solo esta solicitud"}</button>
                         <p className="mt-1 text-[10px] text-slate-400">Acciones: {actions.length?actions.join(" · "):"Sin acción registrada"}</p>
                         <p className="mt-1 text-[10px] text-slate-400">Objetivos: {targets.length?targets.map(target=>target.type+":"+target.id).join(" · "):"Sin objetivo completo registrado"}</p>
                         <ol className="mt-2 space-y-1 border-l border-cyan-200/20 pl-3">{group.events.map(event=>{
@@ -1338,7 +1345,10 @@ export default function PlatformOperationsOverview() {
                     :"No hay evidencia de resolución confirmada en esta cronología."} El evento inicial permanece como fallo registrado: {initial.id}.</p>
                 </div>;
               })()}
-              {incidentTimeline.length===0?<p className="text-xs text-amber-200">No se pudo recuperar una cronología relacionada completa.</p>:<div className="space-y-3">{incidentTimeline.map((entry,index)=>{
+              {incidentTimeline.length===0?<p className="text-xs text-amber-200">No se pudo recuperar una cronología relacionada completa.</p>:<div className="space-y-3">
+                {selectedIncidentRequestId&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-cyan-200/20 bg-cyan-200/[.04] p-2"><p className="break-all text-[10px] text-cyan-100">Mostrando {selectedRequestEvents.length} de {incidentTimeline.length} eventos · request_id: {selectedIncidentRequestId}</p><button type="button" onClick={()=>setSelectedIncidentRequestId("")} className="rounded-md border border-white/10 px-2.5 py-1.5 text-[10px] font-semibold text-slate-200 hover:bg-white/[.05]">Ver toda la cronología</button></div>}
+                {selectedRequestEvents.map((entry)=>{
+                const index=incidentTimeline.findIndex(candidate=>candidate.id===entry.id);
                 const previous=index>0?incidentTimeline[index-1]:null;
                 const fields:[string,string,string][]=[
                   ["Resultado",previous?.outcome??"—",entry.outcome??"—"],
