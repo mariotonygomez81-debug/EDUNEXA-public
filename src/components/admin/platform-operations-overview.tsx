@@ -390,8 +390,10 @@ export default function PlatformOperationsOverview() {
           actionCounts.set(action, (actionCounts.get(action) || 0) + 1);
         }
         const topAction = [...actionCounts.entries()].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]))[0];
+        const latestFailure = [...failures].sort((a,b)=>new Date(b.occurred_at).getTime()-new Date(a.occurred_at).getTime())[0];
         return { institutionId, day, failures: failures.length, events: dayEvents.length,
-          topAction: topAction?.[0] || "—", actionFailures: topAction?.[1] || 0 };
+          topAction: topAction?.[0] || "—", actionFailures: topAction?.[1] || 0,
+          latestFailureId: latestFailure?.id || "" };
       }).filter(item => item.failures > 0);
     }).sort((a,b)=>b.failures-a.failures || b.events-a.events || b.day.localeCompare(a.day)).slice(0,10);
     const trendInstitutions = institutions.slice(0,6).map(institution => ({
@@ -572,15 +574,18 @@ export default function PlatformOperationsOverview() {
                 <div className="min-w-0"><p className="text-xs font-semibold text-slate-200">{item.day} · {item.failures} fallos</p>
                   <p className="mt-1 break-all font-mono text-[10px] text-slate-500">{item.institutionId}</p>
                   <p className="mt-1 text-[10px] text-slate-400">Acción principal: {item.topAction} ({item.actionFailures}) · {item.events} eventos</p></div>
-                <button type="button" onClick={()=>{
-                  setSelectedInstitutionId(item.institutionId);
-                  setAuditInstitution(item.institutionId);
-                  setAuditAction("");
-                  setAuditOutcome("failed");
-                  setAuditFrom(item.day);
-                  setAuditTo(item.day);
-                  setAppliedAuditFilters(current=>({...current,institution:item.institutionId,action:"",outcome:"failed"}));
-                }} className="shrink-0 rounded-md border border-cyan-200/20 px-3 py-2 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/10">Ver eventos</button>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <button type="button" onClick={()=>{
+                    setSelectedInstitutionId(item.institutionId);
+                    setAuditInstitution(item.institutionId);
+                    setAuditAction("");
+                    setAuditOutcome("failed");
+                    setAuditFrom(item.day);
+                    setAuditTo(item.day);
+                    setAppliedAuditFilters(current=>({...current,institution:item.institutionId,action:"",outcome:"failed"}));
+                  }} className="rounded-md border border-cyan-200/20 px-3 py-2 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/10">Ver eventos</button>
+                  <button type="button" onClick={()=>item.latestFailureId&&void openIncident(item.latestFailureId)} disabled={!item.latestFailureId||incidentLoading} className="rounded-md border border-violet-200/20 px-3 py-2 text-[10px] font-semibold text-violet-100 hover:bg-violet-200/10 disabled:opacity-40">Ver seguimiento</button>
+                </div>
               </article>)}</div>}
           </div>
           <div className="grid gap-3 xl:grid-cols-2">
@@ -720,6 +725,22 @@ export default function PlatformOperationsOverview() {
             </div>            <div className="space-y-2 border-t border-white/10 pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-cyan-100">Comparación cronológica del incidente</h5><span className="text-[10px] text-slate-500">{incidentTimeline.length} evento{incidentTimeline.length===1?"":"s"} relacionados</span></div>
               <p className="text-[10px] text-slate-500">Se agrupan eventos posteriores del mismo objetivo exacto y también los que comparten request ID, aunque afecten otros recursos. Cada valor se contrasta con el evento inmediatamente anterior.</p>
+              {incidentTimeline.length>0&&(()=>{
+                const initial=incidentTimeline[0];
+                const later=incidentTimeline.slice(1);
+                const successful=later.filter(entry=>entry.outcome==="success").length;
+                const failed=later.filter(entry=>entry.outcome==="failed").length;
+                const other=later.length-successful-failed;
+                return <div className="rounded-lg border border-amber-200/15 bg-amber-200/[.04] p-3">
+                  <p className="text-xs font-semibold text-amber-100">Seguimiento de la operación</p>
+                  <p className="mt-1 text-xs text-slate-300">{later.length===0
+                    ?"No se encontraron operaciones posteriores vinculadas por objetivo o request ID."
+                    : "Se encontraron "+later.length+" eventos posteriores vinculados: "+successful+" correctos, "+failed+" fallidos y "+other+" con otros resultados."}</p>
+                  <p className="mt-1 text-[10px] text-amber-100/70">{successful>0
+                    ?"Los resultados correctos acreditan actividad posterior, pero no confirman por sí solos que el incidente haya sido resuelto."
+                    :"No hay evidencia de resolución confirmada en esta cronología."} El evento inicial permanece como fallo registrado: {initial.id}.</p>
+                </div>;
+              })()}
               {incidentTimeline.length===0?<p className="text-xs text-amber-200">No se pudo recuperar una cronología relacionada completa.</p>:<div className="space-y-3">{incidentTimeline.map((entry,index)=>{
                 const previous=index>0?incidentTimeline[index-1]:null;
                 const fields:[string,string,string][]=[
