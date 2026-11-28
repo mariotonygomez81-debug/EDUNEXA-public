@@ -466,6 +466,34 @@ export default function PlatformOperationsOverview() {
         sufficient:denominator>=5,ranges:buckets.map(range=>({...range,share:denominator>=5?range.count/denominator*100:null}))};
     });
   },[privilegeRequests]);
+  const privilegePendingStageAge=useMemo(()=>{
+    const now=Date.now();
+    const ranges=[{key:"lt1d",label:"Menos de 24 horas",min:0,max:24*60*60*1000},{key:"1to3d",label:"De 1 a 3 días",min:24*60*60*1000,max:3*24*60*60*1000},{key:"3to7d",label:"De 3 a 7 días",min:3*24*60*60*1000,max:7*24*60*60*1000},{key:"gte7d",label:"7 días o más",min:7*24*60*60*1000,max:Infinity}];
+    const stages=[
+      {key:"approval",label:"Pendiente de aprobación",statuses:["pending","pending_approval"],timestamp:"created_at"},
+      {key:"claim",label:"Aprobada, pendiente de toma",statuses:["approved","queued"],timestamp:"approved_at"},
+      {key:"execution",label:"En ejecución, pendiente de cierre",statuses:["running","executing"],timestamp:"claimed_at"},
+    ] as const;
+    return (["grant","revoke"] as const).map(operation=>{
+      const operationRows=privilegeRequests.filter(row=>str(row.requested_action).toLowerCase()===operation);
+      const stageSummaries=stages.map(stage=>{
+        const rows=operationRows.filter(row=>stage.statuses.includes(str(row.status).toLowerCase() as typeof stage.statuses[number]));
+        const valid=rows.map(row=>({created:typeof row[stage.timestamp]==="string"?Date.parse(row[stage.timestamp] as string):NaN}))
+          .filter(item=>Number.isFinite(item.created)&&item.created<=now);
+        const denominator=valid.length;
+        return {key:stage.key,label:stage.label,statuses:stage.statuses,count:rows.length,denominator,
+          excluded:rows.length-denominator,sufficient:denominator>=5,
+          ranges:ranges.map(range=>{
+            const count=valid.filter(item=>{const age=now-item.created;return age>=range.min&&age<range.max;}).length;
+            return {key:range.key,label:range.label,count,share:denominator>=5?count/denominator*100:null};
+          })};
+      });
+      const recognized=stageSummaries.reduce((sum,stage)=>sum+stage.count,0);
+      const pendingTotal=operationRows.filter(row=>["pending","pending_approval","approved","queued","running","executing"].includes(str(row.status).toLowerCase())).length;
+      return {operation,label:operation==="grant"?"Alta de Superadministrador":"Revocación de privilegio",
+        pendingTotal,recognized,unmapped:pendingTotal-recognized,stages:stageSummaries};
+    });
+  },[privilegeRequests]);
   const privilegePerformanceTimeline=useMemo(()=>{
     const periods=new Map<string,{grant:Record<"approval"|"claim"|"completion"|"total",number[]>;revoke:Record<"approval"|"claim"|"completion"|"total",number[]>;requests:{grant:number;revoke:number}}>();
     const validTime=(value:unknown)=>{
@@ -1052,6 +1080,22 @@ export default function PlatformOperationsOverview() {
             <p className="mt-2 text-[9px] leading-4 text-slate-500">{operation.sufficient?"Proporciones sobre "+operation.denominator+" solicitudes pendientes con fecha válida.":"Muestras insuficientes: se requieren al menos 5 pendientes con fecha válida para publicar proporciones."} Los registros sin fecha válida se excluyen del denominador y se informan aparte.</p>
           </div>)}</div>
           <p className="text-[9px] leading-4 text-slate-500">Se consideran pendientes únicamente los estados pending, pending_approval, approved, queued, running y executing. Los rangos describen antigüedad observada; no representan vencimientos, incumplimientos ni causas. Fuente limitada a las solicitudes cargadas (máximo 100) y sus campos created_at/status.</p>
+        </div>
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <div><h5 className="text-xs font-bold text-slate-200">Antigüedad de pendientes por etapa operativa</h5><p className="mt-1 text-[10px] text-slate-500">Antigüedad dentro de la etapa actual, medida desde la marca temporal propia de esa etapa.</p></div>
+          <div className="grid gap-2 lg:grid-cols-2">{privilegePendingStageAge.map(operation=><div key={operation.operation} className="rounded-md border border-white/10 bg-black/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h6 className="text-xs font-semibold text-slate-200">{operation.label}</h6><span className="text-[10px] text-slate-500">{operation.pendingTotal} pendientes por estado</span></div>
+            <p className="mt-1 text-[10px] text-slate-400">Denominador general: {operation.recognized} solicitudes asignadas a una etapa · Sin etapa reconocida: {operation.unmapped}</p>
+            <div className="mt-3 space-y-3">{operation.stages.map(stage=><div key={stage.key} className="border-t border-white/5 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] font-semibold text-slate-300">{stage.label}</span><span className="text-[9px] text-slate-500">Estados: {stage.statuses.join(", ")} · Registros: {stage.count} · Fecha válida: {stage.denominator} · Excluidos: {stage.excluded}</span></div>
+              <div className="mt-2 grid grid-cols-2 gap-2">{stage.ranges.map(range=><div key={range.key} className="rounded bg-slate-900/80 p-2">
+                <p className="text-[9px] text-slate-500">{range.label}</p><p className="mt-0.5 text-sm font-semibold tabular-nums text-slate-100">{range.count}</p>
+                <p className="mt-0.5 text-[10px] text-slate-400">{stage.sufficient&&range.share!==null?range.share.toFixed(1)+"% de "+stage.denominator:"Porcentaje no disponible"}</p>
+              </div>)}</div>
+              <p className="mt-1 text-[9px] text-slate-500">{stage.sufficient?"Porcentajes sobre "+stage.denominator+" solicitudes de esta etapa con fecha válida.":"Muestras insuficientes: se requieren al menos 5 solicitudes de esta etapa con fecha válida para publicar proporciones."}</p>
+            </div>)}</div>
+          </div>)}</div>
+          <p className="text-[9px] leading-4 text-slate-500">Etapas determinadas solo por status: pending/pending_approval → created_at; approved/queued → approved_at; running/executing → claimed_at. Fechas ausentes, inválidas o futuras se excluyen del denominador de su etapa. Los rangos son descriptivos; no representan vencimientos ni causas. Corte temporal: momento de consulta. Datos limitados a las solicitudes ya cargadas (máximo 100).</p>
         </div>
           <div><h5 className="text-xs font-bold text-slate-200">Evolución temporal del rendimiento</h5><p className="mt-1 text-[10px] text-slate-500">Agrupación mensual según la fecha real de creación. Solo aparecen meses presentes en las solicitudes cargadas.</p></div>
           {privilegePerformanceTimeline.length===0?<p className="rounded-md border border-white/10 p-3 text-[10px] text-slate-500">No hay solicitudes grant/revoke con fecha de creación válida para construir la evolución.</p>
