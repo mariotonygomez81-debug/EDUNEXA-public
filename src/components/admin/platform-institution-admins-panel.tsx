@@ -33,8 +33,25 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [busy, setBusy] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [adminSearch, setAdminSearch] = useState("");
+  const [adminStatusFilter, setAdminStatusFilter] = useState("all");
 
   const selectedInstitution = institutions.find((item) => item.id === institutionId) ?? null;
+
+  const visibleAdministrators = useMemo(() => {
+    const query = adminSearch.trim().toLocaleLowerCase("es");
+    return administrators.filter((admin) => {
+      const matchesQuery = !query || [admin.display_name ?? "", admin.email ?? "", admin.user_id, admin.membership_id].some((value) => value.toLocaleLowerCase("es").includes(query));
+      return matchesQuery && (adminStatusFilter === "all" || admin.status === adminStatusFilter);
+    });
+  }, [administrators, adminSearch, adminStatusFilter]);
+
+  const administratorCounts = useMemo(() => ({
+    active: administrators.filter((admin) => admin.status === "active").length,
+    invited: administrators.filter((admin) => admin.status === "invited").length,
+    suspended: administrators.filter((admin) => admin.status === "suspended").length,
+    inactive: administrators.filter((admin) => admin.status === "inactive").length,
+  }), [administrators]);
 
   async function loadAdministrators() {
     if (!institutionId) {
@@ -274,13 +291,25 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
           {message && <p role="status" className="rounded-lg border border-cyan-200/20 bg-cyan-200/[0.06] px-3 py-2 text-sm text-cyan-100">{message}</p>}
 
           <div className="overflow-hidden rounded-xl border border-white/10">
-            <div className="flex items-center justify-between gap-3 bg-white/[0.04] px-4 py-3">
-              <span className="inline-flex items-center gap-2 text-sm font-semibold text-white"><Users size={16}/> Responsables registrados</span>
-              <span className="text-xs text-slate-400">{administrators.filter((item) => item.status === "active").length} activos</span>
+            <div className="space-y-3 bg-white/[0.04] px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-sm font-semibold text-white"><Users size={16}/> Responsables registrados</span>
+                <span className="text-xs text-slate-400">{visibleAdministrators.length} de {administrators.length} · {administratorCounts.active} activos</span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_190px]">
+                <input value={adminSearch} onChange={(event) => setAdminSearch(event.target.value)} placeholder="Buscar por nombre, correo o identificador" aria-label="Buscar administradores" className="min-w-0 rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white placeholder:text-slate-500"/>
+                <select value={adminStatusFilter} onChange={(event) => setAdminStatusFilter(event.target.value)} aria-label="Filtrar por estado" className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-xs text-white">
+                  <option value="all">Todos los estados</option>
+                  <option value="active">Activos ({administratorCounts.active})</option>
+                  <option value="invited">Pendientes ({administratorCounts.invited})</option>
+                  <option value="suspended">Suspendidos ({administratorCounts.suspended})</option>
+                  <option value="inactive">Inactivos ({administratorCounts.inactive})</option>
+                </select>
+              </div>
             </div>
-            {loading ? <p className="p-5 text-sm text-slate-400">Cargando administradores…</p> : administrators.length === 0 ? <p className="p-5 text-sm text-slate-400">No hay administradores asignados a esta institución.</p> : (
+            {loading ? <p className="p-5 text-sm text-slate-400">Cargando administradores…</p> : administrators.length === 0 ? <p className="p-5 text-sm text-slate-400">No hay administradores asignados a esta institución.</p> : visibleAdministrators.length === 0 ? <p className="p-5 text-sm text-slate-400">No hay responsables que coincidan con la búsqueda y el estado seleccionados.</p> : (
               <div className="divide-y divide-white/[0.07]">
-                {administrators.map((admin) => (
+                {visibleAdministrators.map((admin) => (
                   <div key={admin.membership_id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-white">{admin.display_name || admin.email || "Usuario sin nombre"}</p>
