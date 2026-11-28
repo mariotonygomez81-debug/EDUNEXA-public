@@ -954,11 +954,13 @@ export default function PlatformOperationsOverview() {
   const exportIncidentComparison = useCallback(() => {
     if(!selectedIncident || incidentTimeline.length===0) return;
     const columns=[
-      "incidente_evento_inicial_id","secuencia","evento_id","accion",
-      "objetivo_tipo","objetivo_id","institucion_id","request_id",
-      "fecha_anterior","fecha_actual","resultado_anterior","resultado_actual",
-      "actor_anterior","actor_actual","motivo_anterior","motivo_actual",
-      "metadata_redactada_anterior","metadata_redactada_actual",
+      "incidente_evento_inicial_id","secuencia","evento_id","clasificacion_tipo",
+      "clasificacion","justificacion_clasificacion","request_id","request_id_anterior",
+      "request_compartido_con_anterior","accion","accion_anterior","accion_coincide",
+      "objetivo_tipo","objetivo_id","objetivo_anterior_tipo","objetivo_anterior_id",
+      "objetivo_exacto_coincide","institucion_id","fecha_anterior","fecha_actual",
+      "resultado_anterior","resultado_actual","actor_anterior","actor_actual",
+      "motivo_anterior","motivo_actual","metadata_redactada_anterior","metadata_redactada_actual",
     ];
     const cell=(value:unknown)=>{
       let content=value==null?"":typeof value==="string"?value:JSON.stringify(value);
@@ -967,11 +969,20 @@ export default function PlatformOperationsOverview() {
     };
     const rows=incidentTimeline.map((entry,index)=>{
       const previous=index>0?incidentTimeline[index-1]:null;
+      const relation=classifyAuditRelation(previous,entry);
+      const sameRequest=Boolean(previous?.request_id)&&previous?.request_id===entry.request_id;
+      const sameAction=Boolean(previous?.action)&&previous?.action===entry.action;
+      const sameTarget=Boolean(previous?.target_type&&previous?.target_id&&entry.target_type&&entry.target_id)
+        &&previous?.target_type===entry.target_type&&previous?.target_id===entry.target_id;
       return [
-        selectedIncident.id,index+1,entry.id,entry.action,entry.target_type,entry.target_id,
-        entry.institution_id,entry.request_id,previous?.occurred_at??"",entry.occurred_at,
-        previous?.outcome??"",entry.outcome,previous?.actor_user_id??"",entry.actor_user_id,
-        previous?.reason??"",entry.reason,previous?.metadata_redacted??{},entry.metadata_redacted??{},
+        selectedIncident.id,index+1,entry.id,relation.kind,relation.label,relation.detail,
+        entry.request_id,previous?.request_id??"",previous?sameRequest?"Sí":"No":"—",
+        entry.action,previous?.action??"",previous?sameAction?"Sí":"No":"—",
+        entry.target_type,entry.target_id,previous?.target_type??"",previous?.target_id??"",
+        previous?sameTarget?"Sí":"No":"—",entry.institution_id,
+        previous?.occurred_at??"",entry.occurred_at,previous?.outcome??"",entry.outcome,
+        previous?.actor_user_id??"",entry.actor_user_id,previous?.reason??"",entry.reason,
+        previous?.metadata_redacted??{},entry.metadata_redacted??{},
       ];
     });
     const csv="\\uFEFF"+[columns,...rows].map(row=>row.map(cell).join(",")).join("\\r\\n");
