@@ -17,6 +17,8 @@ type Administrator = {
 
 type Props = { institutions: PlatformInstitution[] };
 
+type AdministratorEditConflict = { original: Administrator; latest: Administrator };
+
 const reasonRequired = (value: string) => value.trim().length >= 12;
 
 export default function PlatformInstitutionAdminsPanel({ institutions }: Props) {
@@ -38,6 +40,12 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [transferFromId, setTransferFromId] = useState("");
   const [transferToUserId, setTransferToUserId] = useState("");
   const [transferReason, setTransferReason] = useState("");
+  const [editingAdmin, setEditingAdmin] = useState<Administrator | null>(null);
+  const [editDisplayName, setEditDisplayName] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const [editConflict, setEditConflict] = useState<AdministratorEditConflict | null>(null);
+  const [editConflictError, setEditConflictError] = useState("");
+  const [editConflictLoading, setEditConflictLoading] = useState(false);
 
   const selectedInstitution = institutions.find((item) => item.id === institutionId) ?? null;
 
@@ -230,28 +238,70 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
     } finally { setBusy(""); }
   }
 
-  async function editAdministrator(admin: Administrator) {
-    const displayName = window.prompt("Nombre visible para esta institución:", admin.display_name || "");
-    if (displayName === null) return;
-    const reasonText = window.prompt("Motivo de la edición (mínimo 12 caracteres):");
-    if (!reasonText || !reasonRequired(reasonText)) {
-      setMessage("La edición requiere un motivo de al menos 12 caracteres.");
+  function editAdministrator(admin: Administrator) {
+    setEditingAdmin(admin);
+    setEditDisplayName(admin.display_name || "");
+    setEditReason("");
+    setEditConflict(null);
+    setEditConflictError("");
+    setMessage("");
+  }
+
+  async function refreshEditConflict(admin: Administrator) {
+    setEditConflictLoading(true);
+    setEditConflictError("");
+    try {
+      const response = await fetch(`/api/platform/institutions/${institutionId}/administrators`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo recuperar la versión vigente del administrador.");
+      const rows = Array.isArray(data.administrators) ? data.administrators as Administrator[] : [];
+      const latest = rows.find((item) => item.membership_id === admin.membership_id);
+      if (!latest) throw new Error("El vínculo institucional ya no aparece en el registro vigente. Tu edición se conserva; no se modificó nada.");
+      setAdministrators(rows);
+      setEditConflict({ original: admin, latest });
+    } catch (error) {
+      setEditConflictError(error instanceof Error ? error.message : "No se pudo recuperar la versión vigente.");
+    } finally {
+      setEditConflictLoading(false);
+    }
+  }
+
+  async function saveAdministratorEdit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingAdmin) return;
+    if (editDisplayName.trim().length < 2 || editDisplayName.trim().length > 120 || !reasonRequired(editReason)) {
+      setMessage("El nombre debe tener entre 2 y 120 caracteres y el motivo al menos 12.");
       return;
     }
-    setBusy(admin.membership_id); setMessage("");
+    setBusy(editingAdmin.membership_id);
+    setMessage("");
     try {
-      const response = await fetch(`/api/platform/institutions/${institutionId}/administrators/${admin.membership_id}`, {
+      const response = await fetch(`/api/platform/institutions/${institutionId}/administrators/${editingAdmin.membership_id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({ displayName: displayName.trim(), expectedUpdatedAt: admin.updated_at, reason: reasonText.trim() }),
+        body: JSON.stringify({
+          displayName: editDisplayName.trim(),
+          expectedUpdatedAt: editingAdmin.updated_at,
+          reason: editReason.trim(),
+        }),
       });
       const data = await response.json().catch(() => ({}));
+      if (response.status === 409) {
+        setMessage(typeof data.error === "string" ? data.error : "El administrador cambió desde que abriste la edición.");
+        await refreshEditConflict(editingAdmin);
+        return;
+      }
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo editar el administrador.");
+      setEditingAdmin(null);
+      setEditConflict(null);
       setMessage("Nombre institucional actualizado y registrado en auditoría.");
-      await loadAdministrators(); router.refresh();
+      await loadAdministrators();
+      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Error al editar administrador.");
-    } finally { setBusy(""); }
+    } finally {
+      setBusy("");
+    }
   }
 
   async function setAdministratorStatus(admin: Administrator, status: "active" | "suspended") {
@@ -400,6 +450,23 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
           </div>
         </>
       )}
+      {editingAdmin && <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/80 p-4 py-8" role="dialog" aria-modal="true" aria-labelledby="admin-edit-title">
+        <form onSubmit={saveAdministratorEdit} className="w-full max-w-xl space-y-4 rounded-2xl border border-violet-200/20 bg-slate-900 p-5 shadow-2xl">
+          <div className="flex items-start justify-between gap-3"><div><p className="text-[11px] font-bold tracking-[.16em] text-violet-200">MEMBRESÍA INSTITUCIONAL</p><h3 id="admin-edit-title" className="mt-1 text-lg font-bold text-white">Editar nombre visible</h3><p className="mt-1 text-xs text-slate-400">{editingAdmin.email || editingAdmin.user_id}</p></div>
+            <button type="button" onClick={() => setEditingAdmin(null)} className="rounded-lg border border-white/15 px-3 py-2 text-sm">Cerrar</button></div>
+          <label className="block space-y-1"><span className="text-xs font-semibold text-slate-300">Nombre visible en esta institución</span><input value={editDisplayName} onChange={event => setEditDisplayName(event.target.value)} minLength={2} maxLength={120} required className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white"/></label>
+          <label className="block space-y-1"><span className="text-xs font-semibold text-slate-300">Motivo del cambio</span><textarea value={editReason} onChange={event => setEditReason(event.target.value)} minLength={12} maxLength={1000} required rows={2} className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white" placeholder="Motivo institucional (mínimo 12 caracteres)"/></label>
+          {editConflict && <section className="space-y-3 rounded-xl border border-amber-300/30 bg-amber-300/[0.07] p-3">
+            <div><h4 className="text-sm font-bold text-amber-100">El registro cambió en otra sesión</h4><p className="mt-1 text-xs text-slate-300">Tu nombre y motivo siguen en el formulario. Revisá el valor vigente antes de reintentar.</p></div>
+            <div className="grid gap-2 text-xs sm:grid-cols-2"><div className="rounded-lg bg-black/20 p-3"><p className="text-slate-500">Nombre anterior</p><p className="mt-1 break-words text-slate-200">{editConflict.original.display_name || "—"}</p></div><div className="rounded-lg bg-black/20 p-3"><p className="text-amber-200">Nombre vigente</p><p className="mt-1 break-words text-white">{editConflict.latest.display_name || "—"}</p></div></div>
+            {editConflictError && <p role="alert" className="text-xs text-rose-200">{editConflictError}</p>}
+            <div className="flex flex-wrap gap-2"><button type="button" disabled={editConflictLoading} onClick={() => void refreshEditConflict(editingAdmin)} className="rounded-lg border border-white/15 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">{editConflictLoading ? "Actualizando…" : "Consultar nuevamente"}</button>
+              <button type="button" disabled={editConflictLoading} onClick={() => { setEditingAdmin(editConflict.latest); setEditConflict(null); setEditConflictError(""); setMessage("Versión vigente aceptada. Tu nombre y motivo se conservaron; revisá y guardá nuevamente."); }} className="rounded-lg bg-amber-300 px-3 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">Aceptar versión vigente</button></div>
+          </section>}
+          {message && <p role="status" className="rounded-lg border border-amber-300/20 bg-amber-300/[0.06] px-3 py-2 text-xs text-amber-100">{message}</p>}
+          <div className="flex justify-end gap-2"><button type="button" onClick={() => setEditingAdmin(null)} className="rounded-lg border border-white/15 px-4 py-2 text-sm">Cancelar</button><button type="submit" disabled={!!busy} className="rounded-lg bg-violet-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50">{busy === editingAdmin.membership_id ? "Guardando…" : "Guardar cambios"}</button></div>
+        </form>
+      </div>}
     </section>
   );
 }
