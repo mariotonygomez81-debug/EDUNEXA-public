@@ -374,6 +374,26 @@ export default function PlatformOperationsOverview() {
     })).sort((a,b)=>b.total-a.total || a.action.localeCompare(b.action)).slice(0,8);
     const days = [...new Set(periodEvents.filter(event=>event.institution_id)
       .map(event=>event.occurred_at.slice(0,10)))].sort().slice(-14);
+    const hotspots = [...groups.entries()].flatMap(([institutionId, events]) => {
+      const byDay = new Map<string, AuditEvent[]>();
+      for (const event of events) {
+        const day = event.occurred_at.slice(0,10);
+        const current = byDay.get(day) || [];
+        current.push(event);
+        byDay.set(day, current);
+      }
+      return [...byDay.entries()].map(([day, dayEvents]) => {
+        const failures = dayEvents.filter(event => event.outcome === "failed");
+        const actionCounts = new Map<string,number>();
+        for (const event of failures) {
+          const action = event.action || "Acción no informada";
+          actionCounts.set(action, (actionCounts.get(action) || 0) + 1);
+        }
+        const topAction = [...actionCounts.entries()].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]))[0];
+        return { institutionId, day, failures: failures.length, events: dayEvents.length,
+          topAction: topAction?.[0] || "—", actionFailures: topAction?.[1] || 0 };
+      }).filter(item => item.failures > 0);
+    }).sort((a,b)=>b.failures-a.failures || b.events-a.events || b.day.localeCompare(a.day)).slice(0,10);
     const trendInstitutions = institutions.slice(0,6).map(institution => ({
       ...institution,
       days: days.map(day => {
@@ -381,7 +401,7 @@ export default function PlatformOperationsOverview() {
         return { day, total: events.length, failures: events.filter(event=>event.outcome==="failed").length };
       })
     }));
-    return { institutions, actions, days, trendInstitutions };
+    return { institutions, actions, days, trendInstitutions, hotspots };
   }, [periodEvents]);
   const openIncident = useCallback(async (eventId: string) => {
     setIncidentLoading(true); setIncidentError(""); setSelectedIncident(null); setIncidentTimeline([]);
@@ -539,6 +559,29 @@ export default function PlatformOperationsOverview() {
                 <td className="px-3 py-2"><button type="button" onClick={()=>setSelectedInstitutionId(item.id)} className="text-[10px] font-semibold text-cyan-200 hover:underline">Analizar</button></td>
               </tr>)}</tbody>
             </table>
+          </div>
+          <div className="rounded-lg border border-white/10 bg-black/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h4 className="text-xs font-semibold text-violet-100">Períodos de mayor concentración de fallos</h4>
+                <p className="mt-1 text-[10px] text-slate-500">Seleccioná un período para abrir sus eventos fallidos en el historial existente.</p></div>
+              <span className="text-[10px] text-slate-500">Hasta 10 períodos</span>
+            </div>
+            {institutionComparison.hotspots.length===0
+              ? <p className="mt-2 text-xs text-slate-500">No se identifican días con fallos institucionales.</p>
+              : <div className="mt-2 grid gap-2 md:grid-cols-2">{institutionComparison.hotspots.map(item=><article key={item.institutionId+":"+item.day} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-white/5 p-2.5">
+                <div className="min-w-0"><p className="text-xs font-semibold text-slate-200">{item.day} · {item.failures} fallos</p>
+                  <p className="mt-1 break-all font-mono text-[10px] text-slate-500">{item.institutionId}</p>
+                  <p className="mt-1 text-[10px] text-slate-400">Acción principal: {item.topAction} ({item.actionFailures}) · {item.events} eventos</p></div>
+                <button type="button" onClick={()=>{
+                  setSelectedInstitutionId(item.institutionId);
+                  setAuditInstitution(item.institutionId);
+                  setAuditAction("");
+                  setAuditOutcome("failed");
+                  setAuditFrom(item.day);
+                  setAuditTo(item.day);
+                  setAppliedAuditFilters(current=>({...current,institution:item.institutionId,action:"",outcome:"failed"}));
+                }} className="shrink-0 rounded-md border border-cyan-200/20 px-3 py-2 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/10">Ver eventos</button>
+              </article>)}</div>}
           </div>
           <div className="grid gap-3 xl:grid-cols-2">
             <div className="rounded-lg border border-white/10 bg-black/20 p-3">
