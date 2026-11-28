@@ -14,6 +14,298 @@ export type Database = {
   }
   public: {
     Tables: {
+      academic_backup_storage_restore_intents: {
+        Row: {
+          academic_year_id: string
+          bucket_id: string
+          byte_size: number
+          completed_at: string | null
+          expires_at: string
+          institution_id: string
+          mime_type: string
+          object_path: string
+          requested_by: string
+        }
+        Insert: {
+          academic_year_id: string
+          bucket_id: string
+          byte_size: number
+          completed_at?: string | null
+          expires_at?: string
+          institution_id: string
+          mime_type: string
+          object_path: string
+          requested_by: string
+        }
+        Update: {
+          academic_year_id?: string
+          bucket_id?: string
+          byte_size?: number
+          completed_at?: string | null
+          expires_at?: string
+          institution_id?: string
+          mime_type?: string
+          object_path?: string
+          requested_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "academic_backup_storage_resto_academic_year_id_institution_fkey"
+            columns: ["academic_year_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "academic_backup_storage_restore_intents_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      academic_calendar_events: {
+        Row: {
+          all_day: boolean
+          audience: string
+          category: string
+          created_at: string
+          created_by_membership_id: string
+          description: string
+          ends_at: string | null
+          id: string
+          institution_id: string
+          location: string | null
+          starts_at: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          all_day?: boolean
+          audience?: string
+          category: string
+          created_at?: string
+          created_by_membership_id: string
+          description?: string
+          ends_at?: string | null
+          id?: string
+          institution_id: string
+          location?: string | null
+          starts_at: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          all_day?: boolean
+          audience?: string
+          category?: string
+          created_at?: string
+          created_by_membership_id?: string
+          description?: string
+          ends_at?: string | null
+          id?: string
+          institution_id?: string
+          location?: string | null
+          starts_at?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "academic_calendar_events_created_by_membership_id_fkey"
+            columns: ["created_by_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "academic_calendar_events_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      academic_years: {
+        Row: {
+          created_at: string
+          ends_on: string
+          grading_scale_id: string | null
+          id: string
+          institution_id: string
+          name: string
+          starts_on: string
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          ends_on: string
+          grading_scale_id?: string | null
+          id?: string
+          institution_id: string
+          name: string
+          starts_on: string
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          ends_on?: string
+          grading_scale_id?: string | null
+          id?: string
+          institution_id?: string
+          name?: string
+          starts_on?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "academic_years_grading_scale_fk"
+            columns: ["grading_scale_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "grading_scales"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "academic_years_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      admin_document_files: {
+        Row: {
+          bucket_id: string
+          byte_size: number
+          created_at: string
+          document_id: string
+          expires_at: string
+          id: string
+          institution_id: string
+          mime_type: string
+          object_path: string
+          original_filename: string
+          upload_status: string
+          uploaded_at: string | null
+          uploaded_by_membership_id: string
+        }
+        Insert: {
+          bucket_id?: string
+          byte_size: number
+          created_at?: string
+          document_id: string
+          expires_at?: string
+          id?: string
+          institution_id: string
+          mime_type: string
+          object_path: string
+          original_filename: string
+          upload_status?: string
+          uploaded_at?: string | null
+          uploaded_by_membership_id: string
+        }
+        Update: {
+          bucket_id?: string
+          byte_size?: number
+          created_at?: string
+          document_id?: string
+          expires_at?: string
+          id?: string
+          institution_id?: string
+          mime_type?: string
+          object_path?: string
+          original_filename?: string
+          upload_status?: string
+          uploaded_at?: string | null
+          uploaded_by_membership_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_document_files_document_fk"
+            columns: ["document_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "admin_documents"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "admin_document_files_uploader_fk"
+            columns: ["uploaded_by_membership_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      admin_documents: {
+        Row: {
+          category: string
+          created_at: string
+          created_by_membership_id: string
+          description: string
+          document_date: string
+          id: string
+          institution_id: string
+          reference_code: string | null
+          status: string
+          title: string
+          updated_at: string
+          updated_by_membership_id: string
+        }
+        Insert: {
+          category: string
+          created_at?: string
+          created_by_membership_id: string
+          description?: string
+          document_date?: string
+          id?: string
+          institution_id: string
+          reference_code?: string | null
+          status?: string
+          title: string
+          updated_at?: string
+          updated_by_membership_id: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by_membership_id?: string
+          description?: string
+          document_date?: string
+          id?: string
+          institution_id?: string
+          reference_code?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+          updated_by_membership_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "admin_documents_creator_fk"
+            columns: ["created_by_membership_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "admin_documents_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "admin_documents_updater_fk"
+            columns: ["updated_by_membership_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
       administrative_records: {
         Row: {
           category: string
@@ -87,54 +379,6 @@ export type Database = {
           },
         ]
       }
-      academic_years: {
-        Row: {
-          created_at: string
-          ends_on: string
-          grading_scale_id: string | null
-          id: string
-          institution_id: string
-          name: string
-          starts_on: string
-          status: string
-        }
-        Insert: {
-          created_at?: string
-          ends_on: string
-          grading_scale_id?: string | null
-          id?: string
-          institution_id: string
-          name: string
-          starts_on: string
-          status?: string
-        }
-        Update: {
-          created_at?: string
-          ends_on?: string
-          grading_scale_id?: string | null
-          id?: string
-          institution_id?: string
-          name?: string
-          starts_on?: string
-          status?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "academic_years_grading_scale_fk"
-            columns: ["grading_scale_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "grading_scales"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
-            foreignKeyName: "academic_years_institution_id_fkey"
-            columns: ["institution_id"]
-            isOneToOne: false
-            referencedRelation: "institutions"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       announcements: {
         Row: {
           audience: string
@@ -192,6 +436,7 @@ export type Database = {
       assessments: {
         Row: {
           assessment_date: string | null
+          classroom_component_key: string | null
           course_subject_id: string
           created_at: string
           created_by: string | null
@@ -206,6 +451,7 @@ export type Database = {
         }
         Insert: {
           assessment_date?: string | null
+          classroom_component_key?: string | null
           course_subject_id: string
           created_at?: string
           created_by?: string | null
@@ -220,6 +466,7 @@ export type Database = {
         }
         Update: {
           assessment_date?: string | null
+          classroom_component_key?: string | null
           course_subject_id?: string
           created_at?: string
           created_by?: string | null
@@ -505,6 +752,211 @@ export type Database = {
           },
         ]
       }
+      classroom_assignment_resources: {
+        Row: {
+          assignment_id: string
+          bucket_id: string
+          byte_size: number | null
+          classroom_id: string
+          created_at: string
+          created_by_membership_id: string
+          expires_at: string | null
+          id: string
+          institution_id: string
+          kind: string
+          mime_type: string | null
+          object_path: string | null
+          original_filename: string | null
+          status: string
+          title: string
+          url: string | null
+        }
+        Insert: {
+          assignment_id: string
+          bucket_id?: string
+          byte_size?: number | null
+          classroom_id: string
+          created_at?: string
+          created_by_membership_id: string
+          expires_at?: string | null
+          id?: string
+          institution_id: string
+          kind: string
+          mime_type?: string | null
+          object_path?: string | null
+          original_filename?: string | null
+          status?: string
+          title: string
+          url?: string | null
+        }
+        Update: {
+          assignment_id?: string
+          bucket_id?: string
+          byte_size?: number | null
+          classroom_id?: string
+          created_at?: string
+          created_by_membership_id?: string
+          expires_at?: string | null
+          id?: string
+          institution_id?: string
+          kind?: string
+          mime_type?: string | null
+          object_path?: string | null
+          original_filename?: string | null
+          status?: string
+          title?: string
+          url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classroom_assignment_resource_creator_fkey"
+            columns: ["created_by_membership_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "classroom_assignment_resource_scope_fkey"
+            columns: ["classroom_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "virtual_classrooms"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "classroom_assignment_resources_assignment_id_fkey"
+            columns: ["assignment_id"]
+            isOneToOne: false
+            referencedRelation: "assignments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      classroom_attendance_records: {
+        Row: {
+          id: string
+          institution_id: string
+          note: string | null
+          recorded_at: string
+          recorded_by: string
+          session_id: string
+          status: string
+          student_id: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          institution_id: string
+          note?: string | null
+          recorded_at?: string
+          recorded_by: string
+          session_id: string
+          status: string
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          institution_id?: string
+          note?: string | null
+          recorded_at?: string
+          recorded_by?: string
+          session_id?: string
+          status?: string
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classroom_attendance_records_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_attendance_records_session_id_institution_id_fkey"
+            columns: ["session_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "classroom_attendance_sessions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "classroom_attendance_records_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      classroom_attendance_sessions: {
+        Row: {
+          classroom_id: string
+          created_at: string
+          created_by: string
+          division_id: string
+          held_on: string
+          id: string
+          institution_id: string
+          period_label: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          classroom_id: string
+          created_at?: string
+          created_by: string
+          division_id: string
+          held_on: string
+          id?: string
+          institution_id: string
+          period_label?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          classroom_id?: string
+          created_at?: string
+          created_by?: string
+          division_id?: string
+          held_on?: string
+          id?: string
+          institution_id?: string
+          period_label?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classroom_attendance_session_classroom_scope"
+            columns: ["classroom_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "virtual_classrooms"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "classroom_attendance_sessions_classroom_id_fkey"
+            columns: ["classroom_id"]
+            isOneToOne: false
+            referencedRelation: "virtual_classrooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_attendance_sessions_division_id_fkey"
+            columns: ["division_id"]
+            isOneToOne: false
+            referencedRelation: "divisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_attendance_sessions_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       classroom_file_objects: {
         Row: {
           bucket_id: string
@@ -587,6 +1039,47 @@ export type Database = {
             columns: ["uploaded_by_membership_id", "institution_id"]
             isOneToOne: false
             referencedRelation: "memberships"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      classroom_invites: {
+        Row: {
+          classroom_id: string
+          created_by: string | null
+          enabled: boolean
+          expires_at: string | null
+          institution_id: string
+          join_code: string
+          join_token: string
+          updated_at: string
+        }
+        Insert: {
+          classroom_id: string
+          created_by?: string | null
+          enabled?: boolean
+          expires_at?: string | null
+          institution_id: string
+          join_code: string
+          join_token?: string
+          updated_at?: string
+        }
+        Update: {
+          classroom_id?: string
+          created_by?: string | null
+          enabled?: boolean
+          expires_at?: string | null
+          institution_id?: string
+          join_code?: string
+          join_token?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classroom_invites_classroom_fk"
+            columns: ["classroom_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "virtual_classrooms"
             referencedColumns: ["id", "institution_id"]
           },
         ]
@@ -681,6 +1174,288 @@ export type Database = {
           },
         ]
       }
+      classroom_teacher_permission_events: {
+        Row: {
+          action: string
+          changed_by_membership_id: string
+          classroom_id: string
+          created_at: string
+          id: string
+          institution_id: string
+          permissions: Json
+          teacher_membership_id: string
+        }
+        Insert: {
+          action: string
+          changed_by_membership_id: string
+          classroom_id: string
+          created_at?: string
+          id?: string
+          institution_id: string
+          permissions: Json
+          teacher_membership_id: string
+        }
+        Update: {
+          action?: string
+          changed_by_membership_id?: string
+          classroom_id?: string
+          created_at?: string
+          id?: string
+          institution_id?: string
+          permissions?: Json
+          teacher_membership_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classroom_teacher_permission_even_changed_by_membership_id_fkey"
+            columns: ["changed_by_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_teacher_permission_events_classroom_id_fkey"
+            columns: ["classroom_id"]
+            isOneToOne: false
+            referencedRelation: "virtual_classrooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_teacher_permission_events_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_teacher_permission_events_teacher_membership_id_fkey"
+            columns: ["teacher_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      classroom_teacher_permissions: {
+        Row: {
+          can_attendance: boolean
+          can_edit_assignments: boolean
+          can_edit_materials: boolean
+          can_grade: boolean
+          classroom_id: string
+          created_at: string
+          granted_by_membership_id: string
+          id: string
+          institution_id: string
+          is_active: boolean
+          teacher_membership_id: string
+          updated_at: string
+        }
+        Insert: {
+          can_attendance?: boolean
+          can_edit_assignments?: boolean
+          can_edit_materials?: boolean
+          can_grade?: boolean
+          classroom_id: string
+          created_at?: string
+          granted_by_membership_id: string
+          id?: string
+          institution_id: string
+          is_active?: boolean
+          teacher_membership_id: string
+          updated_at?: string
+        }
+        Update: {
+          can_attendance?: boolean
+          can_edit_assignments?: boolean
+          can_edit_materials?: boolean
+          can_grade?: boolean
+          classroom_id?: string
+          created_at?: string
+          granted_by_membership_id?: string
+          id?: string
+          institution_id?: string
+          is_active?: boolean
+          teacher_membership_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classroom_teacher_permissions_classroom_id_fkey"
+            columns: ["classroom_id"]
+            isOneToOne: false
+            referencedRelation: "virtual_classrooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_teacher_permissions_granted_by_membership_id_fkey"
+            columns: ["granted_by_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_teacher_permissions_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_teacher_permissions_teacher_membership_id_fkey"
+            columns: ["teacher_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      classroom_term_feedback: {
+        Row: {
+          classroom_id: string
+          conduct: string | null
+          demonstrates_interest: boolean
+          grading_period_id: string
+          id: string
+          institution_id: string
+          observation: string | null
+          participates_in_class: boolean
+          student_id: string
+          submits_practical_work: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          classroom_id: string
+          conduct?: string | null
+          demonstrates_interest?: boolean
+          grading_period_id: string
+          id?: string
+          institution_id: string
+          observation?: string | null
+          participates_in_class?: boolean
+          student_id: string
+          submits_practical_work?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          classroom_id?: string
+          conduct?: string | null
+          demonstrates_interest?: boolean
+          grading_period_id?: string
+          id?: string
+          institution_id?: string
+          observation?: string | null
+          participates_in_class?: boolean
+          student_id?: string
+          submits_practical_work?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classroom_term_feedback_classroom_id_fkey"
+            columns: ["classroom_id"]
+            isOneToOne: false
+            referencedRelation: "virtual_classrooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_term_feedback_classroom_id_institution_id_fkey"
+            columns: ["classroom_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "virtual_classrooms"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "classroom_term_feedback_grading_period_id_fkey"
+            columns: ["grading_period_id"]
+            isOneToOne: false
+            referencedRelation: "grading_periods"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_term_feedback_grading_period_id_institution_id_fkey"
+            columns: ["grading_period_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "grading_periods"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "classroom_term_feedback_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_term_feedback_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_term_feedback_student_id_institution_id_fkey"
+            columns: ["student_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      classroom_term_feedback_events: {
+        Row: {
+          actor_membership_id: string
+          classroom_id: string
+          created_at: string
+          grading_period_id: string
+          id: string
+          institution_id: string
+          new_values: Json
+          old_values: Json | null
+          student_id: string
+        }
+        Insert: {
+          actor_membership_id: string
+          classroom_id: string
+          created_at?: string
+          grading_period_id: string
+          id?: string
+          institution_id: string
+          new_values: Json
+          old_values?: Json | null
+          student_id: string
+        }
+        Update: {
+          actor_membership_id?: string
+          classroom_id?: string
+          created_at?: string
+          grading_period_id?: string
+          id?: string
+          institution_id?: string
+          new_values?: Json
+          old_values?: Json | null
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "classroom_term_feedback_events_actor_membership_id_fkey"
+            columns: ["actor_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "classroom_term_feedback_events_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       conversation_members: {
         Row: {
           conversation_id: string
@@ -749,6 +1524,64 @@ export type Database = {
           },
         ]
       }
+      course_orientation_history: {
+        Row: {
+          actor_membership_id: string
+          changed_at: string
+          course_id: string
+          id: number
+          institution_id: string
+          new_orientation_id: string | null
+          new_orientation_name: string | null
+          previous_orientation_id: string | null
+          previous_orientation_name: string | null
+        }
+        Insert: {
+          actor_membership_id: string
+          changed_at?: string
+          course_id: string
+          id?: never
+          institution_id: string
+          new_orientation_id?: string | null
+          new_orientation_name?: string | null
+          previous_orientation_id?: string | null
+          previous_orientation_name?: string | null
+        }
+        Update: {
+          actor_membership_id?: string
+          changed_at?: string
+          course_id?: string
+          id?: never
+          institution_id?: string
+          new_orientation_id?: string | null
+          new_orientation_name?: string | null
+          previous_orientation_id?: string | null
+          previous_orientation_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "course_orientation_history_actor_fk"
+            columns: ["actor_membership_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "course_orientation_history_course_fk"
+            columns: ["course_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "courses"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "course_orientation_history_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       course_subjects: {
         Row: {
           course_id: string
@@ -806,6 +1639,7 @@ export type Database = {
           institution_id: string
           level_id: string
           name: string
+          orientation_id: string | null
           shift: string | null
         }
         Insert: {
@@ -815,6 +1649,7 @@ export type Database = {
           institution_id: string
           level_id: string
           name: string
+          orientation_id?: string | null
           shift?: string | null
         }
         Update: {
@@ -824,6 +1659,7 @@ export type Database = {
           institution_id?: string
           level_id?: string
           name?: string
+          orientation_id?: string | null
           shift?: string | null
         }
         Relationships: [
@@ -839,6 +1675,13 @@ export type Database = {
             columns: ["level_id", "institution_id"]
             isOneToOne: false
             referencedRelation: "education_levels"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "courses_orientation_scope_fk"
+            columns: ["orientation_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "education_orientations"
             referencedColumns: ["id", "institution_id"]
           },
         ]
@@ -940,9 +1783,57 @@ export type Database = {
           },
         ]
       }
+      education_orientations: {
+        Row: {
+          code: string | null
+          created_at: string
+          education_level_id: string
+          id: string
+          institution_id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          code?: string | null
+          created_at?: string
+          education_level_id: string
+          id?: string
+          institution_id: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string | null
+          created_at?: string
+          education_level_id?: string
+          id?: string
+          institution_id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "education_orientations_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "education_orientations_level_fk"
+            columns: ["education_level_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "education_levels"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
       enrollment_events: {
         Row: {
-          actor_membership_id: string
+          actor_membership_id: string | null
           created_at: string
           effective_on: string
           enrollment_id: string
@@ -955,7 +1846,7 @@ export type Database = {
           to_division_id: string | null
         }
         Insert: {
-          actor_membership_id: string
+          actor_membership_id?: string | null
           created_at?: string
           effective_on: string
           enrollment_id: string
@@ -968,7 +1859,7 @@ export type Database = {
           to_division_id?: string | null
         }
         Update: {
-          actor_membership_id?: string
+          actor_membership_id?: string | null
           created_at?: string
           effective_on?: string
           enrollment_id?: string
@@ -1467,42 +2358,114 @@ export type Database = {
           },
         ]
       }
+      institution_academic_backups: {
+        Row: {
+          academic_year_id: string
+          created_at: string
+          created_by: string
+          format: string
+          id: string
+          institution_id: string
+          schema_version: number
+          snapshot: Json
+        }
+        Insert: {
+          academic_year_id: string
+          created_at?: string
+          created_by: string
+          format?: string
+          id?: string
+          institution_id: string
+          schema_version?: number
+          snapshot: Json
+        }
+        Update: {
+          academic_year_id?: string
+          created_at?: string
+          created_by?: string
+          format?: string
+          id?: string
+          institution_id?: string
+          schema_version?: number
+          snapshot?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "institution_academic_backups_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "institution_academic_backups_year_fk"
+            columns: ["academic_year_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
       institutions: {
         Row: {
+          address_line: string | null
+          city: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          country: string
           created_at: string
           display_name: string
           id: string
           legal_name: string
           locale: string
+          logo_path: string | null
+          province: string | null
           slug: string
           status: string
           tax_id: string | null
           timezone: string
           updated_at: string
+          website_url: string | null
         }
         Insert: {
+          address_line?: string | null
+          city?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
+          country?: string
           created_at?: string
           display_name: string
           id?: string
           legal_name: string
           locale?: string
+          logo_path?: string | null
+          province?: string | null
           slug: string
           status?: string
           tax_id?: string | null
           timezone?: string
           updated_at?: string
+          website_url?: string | null
         }
         Update: {
+          address_line?: string | null
+          city?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
+          country?: string
           created_at?: string
           display_name?: string
           id?: string
           legal_name?: string
           locale?: string
+          logo_path?: string | null
+          province?: string | null
           slug?: string
           status?: string
           tax_id?: string | null
           timezone?: string
           updated_at?: string
+          website_url?: string | null
         }
         Relationships: []
       }
@@ -1545,26 +2508,35 @@ export type Database = {
       memberships: {
         Row: {
           created_at: string
+          director_subprofile: string | null
           id: string
           institution_id: string
+          invitation_accepted_at: string | null
           joined_at: string | null
           status: string
+          updated_at: string
           user_id: string
         }
         Insert: {
           created_at?: string
+          director_subprofile?: string | null
           id?: string
           institution_id: string
+          invitation_accepted_at?: string | null
           joined_at?: string | null
           status?: string
+          updated_at?: string
           user_id: string
         }
         Update: {
           created_at?: string
+          director_subprofile?: string | null
           id?: string
           institution_id?: string
+          invitation_accepted_at?: string | null
           joined_at?: string | null
           status?: string
+          updated_at?: string
           user_id?: string
         }
         Relationships: [
@@ -1729,6 +2701,267 @@ export type Database = {
         }
         Relationships: []
       }
+      prefect_attendance_records: {
+        Row: {
+          id: string
+          institution_id: string
+          note: string | null
+          recorded_at: string
+          recorded_by: string
+          session_id: string
+          status: string
+          student_id: string
+        }
+        Insert: {
+          id?: string
+          institution_id: string
+          note?: string | null
+          recorded_at?: string
+          recorded_by?: string
+          session_id: string
+          status: string
+          student_id: string
+        }
+        Update: {
+          id?: string
+          institution_id?: string
+          note?: string | null
+          recorded_at?: string
+          recorded_by?: string
+          session_id?: string
+          status?: string
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prefect_attendance_records_session_id_institution_id_fkey"
+            columns: ["session_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "prefect_attendance_sessions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "prefect_attendance_records_student_id_institution_id_fkey"
+            columns: ["student_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      prefect_attendance_sessions: {
+        Row: {
+          created_at: string
+          created_by: string
+          division_id: string
+          held_on: string
+          id: string
+          institution_id: string
+          period_label: string | null
+          status: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string
+          division_id: string
+          held_on: string
+          id?: string
+          institution_id: string
+          period_label?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          division_id?: string
+          held_on?: string
+          id?: string
+          institution_id?: string
+          period_label?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prefect_attendance_sessions_division_id_institution_id_fkey"
+            columns: ["division_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "divisions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "prefect_attendance_sessions_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      prefect_conduct_concepts: {
+        Row: {
+          concept: string
+          created_at: string
+          division_id: string
+          grading_period_id: string
+          id: string
+          institution_id: string
+          observation: string | null
+          recorded_by_membership_id: string
+          student_id: string
+          updated_at: string
+        }
+        Insert: {
+          concept: string
+          created_at?: string
+          division_id: string
+          grading_period_id: string
+          id?: string
+          institution_id: string
+          observation?: string | null
+          recorded_by_membership_id: string
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          concept?: string
+          created_at?: string
+          division_id?: string
+          grading_period_id?: string
+          id?: string
+          institution_id?: string
+          observation?: string | null
+          recorded_by_membership_id?: string
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prefect_conduct_author_fk"
+            columns: ["recorded_by_membership_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "prefect_conduct_concepts_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prefect_conduct_division_fk"
+            columns: ["division_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "divisions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "prefect_conduct_period_fk"
+            columns: ["grading_period_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "grading_periods"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "prefect_conduct_student_fk"
+            columns: ["student_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      prefect_minutes: {
+        Row: {
+          act_type: string
+          agreements: string
+          created_at: string
+          created_by_membership_id: string
+          development: string
+          division_id: string
+          folio: number
+          id: string
+          institution_id: string
+          meeting_date: string
+          participants: string
+          related_novelty_id: string | null
+          source_novelty_snapshot: Json
+          student_id: string | null
+          subject: string
+        }
+        Insert: {
+          act_type: string
+          agreements?: string
+          created_at?: string
+          created_by_membership_id: string
+          development: string
+          division_id: string
+          folio?: never
+          id?: string
+          institution_id: string
+          meeting_date?: string
+          participants?: string
+          related_novelty_id?: string | null
+          source_novelty_snapshot?: Json
+          student_id?: string | null
+          subject: string
+        }
+        Update: {
+          act_type?: string
+          agreements?: string
+          created_at?: string
+          created_by_membership_id?: string
+          development?: string
+          division_id?: string
+          folio?: never
+          id?: string
+          institution_id?: string
+          meeting_date?: string
+          participants?: string
+          related_novelty_id?: string | null
+          source_novelty_snapshot?: Json
+          student_id?: string | null
+          subject?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "prefect_minutes_author_fk"
+            columns: ["created_by_membership_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "prefect_minutes_division_fk"
+            columns: ["division_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "divisions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "prefect_minutes_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prefect_minutes_related_novelty_id_fkey"
+            columns: ["related_novelty_id"]
+            isOneToOne: false
+            referencedRelation: "prefect_novelties"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "prefect_minutes_student_fk"
+            columns: ["student_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
       prefect_novelties: {
         Row: {
           category: string
@@ -1738,6 +2971,7 @@ export type Database = {
           division_id: string
           event_date: string
           follow_up: string | null
+          follow_up_due_on: string | null
           id: string
           institution_id: string
           status: string
@@ -1753,6 +2987,7 @@ export type Database = {
           division_id: string
           event_date?: string
           follow_up?: string | null
+          follow_up_due_on?: string | null
           id?: string
           institution_id: string
           status?: string
@@ -1768,6 +3003,7 @@ export type Database = {
           division_id?: string
           event_date?: string
           follow_up?: string | null
+          follow_up_due_on?: string | null
           id?: string
           institution_id?: string
           status?: string
@@ -1799,150 +3035,44 @@ export type Database = {
           },
         ]
       }
-      admin_documents: {
-        Row: {
-          category: string
-          created_at: string
-          created_by_membership_id: string
-          description: string
-          document_date: string
-          id: string
-          institution_id: string
-          reference_code: string | null
-          status: string
-          title: string
-          updated_at: string
-          updated_by_membership_id: string
-        }
-        Insert: {
-          category: string
-          created_at?: string
-          created_by_membership_id: string
-          description?: string
-          document_date?: string
-          id?: string
-          institution_id: string
-          reference_code?: string | null
-          status?: string
-          title: string
-          updated_at?: string
-          updated_by_membership_id: string
-        }
-        Update: {
-          category?: string
-          created_at?: string
-          created_by_membership_id?: string
-          description?: string
-          document_date?: string
-          id?: string
-          institution_id?: string
-          reference_code?: string | null
-          status?: string
-          title?: string
-          updated_at?: string
-          updated_by_membership_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "admin_documents_institution_id_fkey"
-            columns: ["institution_id"]
-            isOneToOne: false
-            referencedRelation: "institutions"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      admin_document_files: {
-        Row: {
-          bucket_id: string
-          byte_size: number
-          created_at: string
-          document_id: string
-          expires_at: string
-          id: string
-          institution_id: string
-          mime_type: string
-          object_path: string
-          original_filename: string
-          uploaded_at: string | null
-          uploaded_by_membership_id: string
-          upload_status: string
-        }
-        Insert: {
-          bucket_id?: string
-          byte_size: number
-          created_at?: string
-          document_id: string
-          expires_at?: string
-          id?: string
-          institution_id: string
-          mime_type: string
-          object_path: string
-          original_filename: string
-          uploaded_at?: string | null
-          uploaded_by_membership_id: string
-          upload_status?: string
-        }
-        Update: {
-          bucket_id?: string
-          byte_size?: number
-          created_at?: string
-          document_id?: string
-          expires_at?: string
-          id?: string
-          institution_id?: string
-          mime_type?: string
-          object_path?: string
-          original_filename?: string
-          uploaded_at?: string | null
-          uploaded_by_membership_id?: string
-          upload_status?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "admin_document_files_document_fk"
-            columns: ["document_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "admin_documents"
-            referencedColumns: ["id", "institution_id"]
-          },
-        ]
-      }
       profiles: {
         Row: {
           address: string | null
-          professional_titles: string | null
           avatar_path: string | null
+          avatar_style: string
           created_at: string
           display_name: string | null
           first_name: string | null
           id: string
           last_name: string | null
           phone: string | null
+          professional_titles: string | null
           updated_at: string
         }
         Insert: {
           address?: string | null
-          professional_titles?: string | null
           avatar_path?: string | null
+          avatar_style?: string
           created_at?: string
           display_name?: string | null
           first_name?: string | null
           id: string
           last_name?: string | null
           phone?: string | null
+          professional_titles?: string | null
           updated_at?: string
         }
         Update: {
           address?: string | null
-          professional_titles?: string | null
           avatar_path?: string | null
+          avatar_style?: string
           created_at?: string
           display_name?: string | null
           first_name?: string | null
           id?: string
           last_name?: string | null
           phone?: string | null
+          professional_titles?: string | null
           updated_at?: string
         }
         Relationships: []
@@ -2106,6 +3236,7 @@ export type Database = {
           grading_period_id: string
           id: string
           institution_id: string
+          publication_audience: string
           published_at: string | null
           published_by_membership_id: string | null
           rectification_reason: string | null
@@ -2124,6 +3255,7 @@ export type Database = {
           grading_period_id: string
           id?: string
           institution_id: string
+          publication_audience?: string
           published_at?: string | null
           published_by_membership_id?: string | null
           rectification_reason?: string | null
@@ -2142,6 +3274,7 @@ export type Database = {
           grading_period_id?: string
           id?: string
           institution_id?: string
+          publication_audience?: string
           published_at?: string | null
           published_by_membership_id?: string | null
           rectification_reason?: string | null
@@ -2320,11 +3453,93 @@ export type Database = {
           },
         ]
       }
+      student_assignment_drafts: {
+        Row: {
+          assignment_id: string
+          classroom_id: string
+          content_html: string
+          created_at: string
+          footer: string
+          header: string
+          id: string
+          institution_id: string
+          membership_id: string
+          revision: number
+          student_id: string
+          updated_at: string
+        }
+        Insert: {
+          assignment_id: string
+          classroom_id: string
+          content_html?: string
+          created_at?: string
+          footer?: string
+          header?: string
+          id?: string
+          institution_id: string
+          membership_id: string
+          revision?: number
+          student_id: string
+          updated_at?: string
+        }
+        Update: {
+          assignment_id?: string
+          classroom_id?: string
+          content_html?: string
+          created_at?: string
+          footer?: string
+          header?: string
+          id?: string
+          institution_id?: string
+          membership_id?: string
+          revision?: number
+          student_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_assignment_drafts_assignment_id_fkey"
+            columns: ["assignment_id"]
+            isOneToOne: false
+            referencedRelation: "assignments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_assignment_drafts_classroom_id_fkey"
+            columns: ["classroom_id"]
+            isOneToOne: false
+            referencedRelation: "virtual_classrooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_assignment_drafts_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_assignment_drafts_membership_id_fkey"
+            columns: ["membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_assignment_drafts_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       student_guardians: {
         Row: {
           can_authorize: boolean
           can_view_attendance: boolean
           can_view_grades: boolean
+          can_view_report_cards: boolean
           created_at: string
           guardian_id: string
           institution_id: string
@@ -2335,6 +3550,7 @@ export type Database = {
           can_authorize?: boolean
           can_view_attendance?: boolean
           can_view_grades?: boolean
+          can_view_report_cards?: boolean
           created_at?: string
           guardian_id: string
           institution_id: string
@@ -2345,6 +3561,7 @@ export type Database = {
           can_authorize?: boolean
           can_view_attendance?: boolean
           can_view_grades?: boolean
+          can_view_report_cards?: boolean
           created_at?: string
           guardian_id?: string
           institution_id?: string
@@ -2483,6 +3700,70 @@ export type Database = {
           },
         ]
       }
+      student_previous_subjects: {
+        Row: {
+          course_subject_id: string | null
+          created_at: string
+          final_grade: number | null
+          id: string
+          institution_id: string
+          observations: string | null
+          school_year: string | null
+          status: string
+          student_id: string
+          subject_name: string
+          updated_at: string
+        }
+        Insert: {
+          course_subject_id?: string | null
+          created_at?: string
+          final_grade?: number | null
+          id?: string
+          institution_id: string
+          observations?: string | null
+          school_year?: string | null
+          status?: string
+          student_id: string
+          subject_name: string
+          updated_at?: string
+        }
+        Update: {
+          course_subject_id?: string | null
+          created_at?: string
+          final_grade?: number | null
+          id?: string
+          institution_id?: string
+          observations?: string | null
+          school_year?: string | null
+          status?: string
+          student_id?: string
+          subject_name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_previous_subjects_course_subject_fk"
+            columns: ["course_subject_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "course_subjects"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "student_previous_subjects_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_previous_subjects_student_institution_fk"
+            columns: ["student_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
       students: {
         Row: {
           birth_date: string | null
@@ -2562,6 +3843,55 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "institutions"
             referencedColumns: ["id"]
+          },
+        ]
+      }
+      submission_file_events: {
+        Row: {
+          changed_at: string
+          changed_by: string | null
+          file_id: string
+          id: string
+          institution_id: string
+          submission_id: string
+        }
+        Insert: {
+          changed_at?: string
+          changed_by?: string | null
+          file_id: string
+          id?: string
+          institution_id: string
+          submission_id: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by?: string | null
+          file_id?: string
+          id?: string
+          institution_id?: string
+          submission_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "submission_file_events_file_id_fkey"
+            columns: ["file_id"]
+            isOneToOne: true
+            referencedRelation: "classroom_file_objects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "submission_file_events_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "submission_file_events_submission_scope_fkey"
+            columns: ["submission_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "submissions"
+            referencedColumns: ["id", "institution_id"]
           },
         ]
       }
@@ -2683,6 +4013,7 @@ export type Database = {
           graded_by: string | null
           id: string
           institution_id: string
+          review_status: string | null
           score: number | null
           student_id: string
           submitted_at: string | null
@@ -2696,6 +4027,7 @@ export type Database = {
           graded_by?: string | null
           id?: string
           institution_id: string
+          review_status?: string | null
           score?: number | null
           student_id: string
           submitted_at?: string | null
@@ -2709,6 +4041,7 @@ export type Database = {
           graded_by?: string | null
           id?: string
           institution_id?: string
+          review_status?: string | null
           score?: number | null
           student_id?: string
           submitted_at?: string | null
@@ -2834,6 +4167,7 @@ export type Database = {
         Row: {
           byte_size: number
           created_at: string
+          expires_at: string
           id: string
           institution_id: string
           message_id: string | null
@@ -2842,11 +4176,14 @@ export type Database = {
           storage_bucket: string
           storage_path: string
           ticket_id: string
+          upload_status: string
+          uploaded_at: string | null
           uploaded_by_membership_id: string
         }
         Insert: {
           byte_size: number
           created_at?: string
+          expires_at?: string
           id?: string
           institution_id: string
           message_id?: string | null
@@ -2855,11 +4192,14 @@ export type Database = {
           storage_bucket?: string
           storage_path: string
           ticket_id: string
+          upload_status?: string
+          uploaded_at?: string | null
           uploaded_by_membership_id: string
         }
         Update: {
           byte_size?: number
           created_at?: string
+          expires_at?: string
           id?: string
           institution_id?: string
           message_id?: string | null
@@ -2868,6 +4208,8 @@ export type Database = {
           storage_bucket?: string
           storage_path?: string
           ticket_id?: string
+          upload_status?: string
+          uploaded_at?: string | null
           uploaded_by_membership_id?: string
         }
         Relationships: [
@@ -3077,15 +4419,15 @@ export type Database = {
           created_at: string
           created_by_membership_id: string
           description: string
-          occurred_at: string | null
-          steps_to_reproduce: string | null
           first_response_at: string | null
           id: string
           institution_id: string
           module_key: string | null
+          occurred_at: string | null
           priority: string
           resolved_at: string | null
           status: string
+          steps_to_reproduce: string | null
           title: string
           updated_at: string
         }
@@ -3096,15 +4438,15 @@ export type Database = {
           created_at?: string
           created_by_membership_id: string
           description: string
-          occurred_at?: string | null
-          steps_to_reproduce?: string | null
           first_response_at?: string | null
           id?: string
           institution_id: string
           module_key?: string | null
+          occurred_at?: string | null
           priority?: string
           resolved_at?: string | null
           status?: string
+          steps_to_reproduce?: string | null
           title: string
           updated_at?: string
         }
@@ -3115,15 +4457,15 @@ export type Database = {
           created_at?: string
           created_by_membership_id?: string
           description?: string
-          occurred_at?: string | null
-          steps_to_reproduce?: string | null
           first_response_at?: string | null
           id?: string
           institution_id?: string
           module_key?: string | null
+          occurred_at?: string | null
           priority?: string
           resolved_at?: string | null
           status?: string
+          steps_to_reproduce?: string | null
           title?: string
           updated_at?: string
         }
@@ -3151,6 +4493,235 @@ export type Database = {
           },
         ]
       }
+      teacher_guardian_appointment_commitments: {
+        Row: {
+          appointment_id: string
+          created_at: string
+          created_by_membership_id: string
+          details: string | null
+          due_date: string | null
+          id: string
+          institution_id: string
+          responsible: string
+          status: string
+          title: string
+          updated_at: string
+          updated_by_membership_id: string
+        }
+        Insert: {
+          appointment_id: string
+          created_at?: string
+          created_by_membership_id: string
+          details?: string | null
+          due_date?: string | null
+          id?: string
+          institution_id: string
+          responsible: string
+          status?: string
+          title: string
+          updated_at?: string
+          updated_by_membership_id: string
+        }
+        Update: {
+          appointment_id?: string
+          created_at?: string
+          created_by_membership_id?: string
+          details?: string | null
+          due_date?: string | null
+          id?: string
+          institution_id?: string
+          responsible?: string
+          status?: string
+          title?: string
+          updated_at?: string
+          updated_by_membership_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_guardian_appointment_comm_created_by_membership_id_fkey"
+            columns: ["created_by_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_guardian_appointment_comm_updated_by_membership_id_fkey"
+            columns: ["updated_by_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_guardian_appointment_commitments_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: false
+            referencedRelation: "teacher_guardian_appointments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_guardian_appointment_commitments_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      teacher_guardian_appointment_events: {
+        Row: {
+          actor_membership_id: string
+          appointment_id: string
+          body: string | null
+          created_at: string
+          event_type: string
+          id: string
+          institution_id: string
+          proposed_at: string | null
+        }
+        Insert: {
+          actor_membership_id: string
+          appointment_id: string
+          body?: string | null
+          created_at?: string
+          event_type: string
+          id?: string
+          institution_id: string
+          proposed_at?: string | null
+        }
+        Update: {
+          actor_membership_id?: string
+          appointment_id?: string
+          body?: string | null
+          created_at?: string
+          event_type?: string
+          id?: string
+          institution_id?: string
+          proposed_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_guardian_appointment_events_actor_membership_id_fkey"
+            columns: ["actor_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_guardian_appointment_events_appointment_id_fkey"
+            columns: ["appointment_id"]
+            isOneToOne: false
+            referencedRelation: "teacher_guardian_appointments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_guardian_appointment_events_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      teacher_guardian_appointments: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          division_id: string
+          guardian_membership_id: string
+          guardian_proposed_at: string | null
+          guardian_response_at: string | null
+          guardian_response_note: string | null
+          id: string
+          institution_id: string
+          prefect_membership_id: string | null
+          reason: string
+          scheduled_at: string
+          status: string
+          student_id: string
+          teacher_membership_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          division_id: string
+          guardian_membership_id: string
+          guardian_proposed_at?: string | null
+          guardian_response_at?: string | null
+          guardian_response_note?: string | null
+          id?: string
+          institution_id: string
+          prefect_membership_id?: string | null
+          reason: string
+          scheduled_at: string
+          status?: string
+          student_id: string
+          teacher_membership_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          division_id?: string
+          guardian_membership_id?: string
+          guardian_proposed_at?: string | null
+          guardian_response_at?: string | null
+          guardian_response_note?: string | null
+          id?: string
+          institution_id?: string
+          prefect_membership_id?: string | null
+          reason?: string
+          scheduled_at?: string
+          status?: string
+          student_id?: string
+          teacher_membership_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teacher_guardian_appointments_division_id_fkey"
+            columns: ["division_id"]
+            isOneToOne: false
+            referencedRelation: "divisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_guardian_appointments_guardian_membership_id_fkey"
+            columns: ["guardian_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_guardian_appointments_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_guardian_appointments_prefect_membership_id_fkey"
+            columns: ["prefect_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_guardian_appointments_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teacher_guardian_appointments_teacher_membership_id_fkey"
+            columns: ["teacher_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       virtual_classrooms: {
         Row: {
           course_subject_id: string | null
@@ -3160,6 +4731,7 @@ export type Database = {
           division_id: string
           id: string
           institution_id: string
+          owner_membership_id: string | null
           title: string
         }
         Insert: {
@@ -3170,6 +4742,7 @@ export type Database = {
           division_id: string
           id?: string
           institution_id: string
+          owner_membership_id?: string | null
           title: string
         }
         Update: {
@@ -3180,6 +4753,7 @@ export type Database = {
           division_id?: string
           id?: string
           institution_id?: string
+          owner_membership_id?: string | null
           title?: string
         }
         Relationships: [
@@ -3204,6 +4778,13 @@ export type Database = {
             referencedRelation: "institutions"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "virtual_classrooms_owner_membership_id_fkey"
+            columns: ["owner_membership_id"]
+            isOneToOne: false
+            referencedRelation: "memberships"
+            referencedColumns: ["id"]
+          },
         ]
       }
     }
@@ -3211,11 +4792,22 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      create_teacher_virtual_classroom: { Args: { p_institution_id: string; p_division_id: string; p_course_subject_id: string | null; p_title: string; p_description: string | null }; Returns: string }
-      update_teacher_owned_classroom: { Args: { p_classroom_id: string; p_title: string; p_description: string | null }; Returns: undefined }
-      get_teacher_classroom_preferences: { Args: { p_classroom_id: string }; Returns: Json }
-      update_teacher_classroom_preferences: { Args: { p_classroom_id: string; p_accent_theme: string; p_layout_density: string; p_default_section: string; p_show_header_stats: boolean }; Returns: undefined }
-      list_teacher_classroom_options: { Args: { p_institution_id: string }; Returns: { division_id: string; division_label: string; course_subject_id: string | null; subject_label: string; academic_year_name: string }[] }
+      accept_teacher_guardian_appointment_proposal: {
+        Args: { p_appointment_id: string }
+        Returns: boolean
+      }
+      add_classroom_assignment_link: {
+        Args: { p_assignment_id: string; p_title: string; p_url: string }
+        Returns: string
+      }
+      approve_institution_membership_invitation: {
+        Args: {
+          p_actor_user_id: string
+          p_institution_id: string
+          p_membership_id: string
+        }
+        Returns: Json
+      }
       approve_report_card: { Args: { p_workflow_id: string }; Returns: string }
       assign_grading_scale_to_year: {
         Args: { p_academic_year_id: string; p_grading_scale_id: string }
@@ -3256,13 +4848,29 @@ export type Database = {
         }
         Returns: string
       }
+      complete_academic_backup_storage_restore_intent: {
+        Args: { p_bucket_id: string; p_object_path: string }
+        Returns: boolean
+      }
+      create_academic_backup_storage_restore_intents: {
+        Args: {
+          p_academic_year_id: string
+          p_institution_id: string
+          p_snapshot: Json
+        }
+        Returns: number
+      }
+      create_academic_year_backup: {
+        Args: { p_academic_year_id: string; p_institution_id: string }
+        Returns: string
+      }
       create_admin_document: {
         Args: {
           p_category: string
           p_description: string
           p_document_date: string
           p_institution_id: string
-          p_reference_code: string | null
+          p_reference_code: string
           p_title: string
         }
         Returns: string
@@ -3279,10 +4887,6 @@ export type Database = {
           file_id: string
           object_path: string
         }[]
-      }
-      finalize_admin_document_file: {
-        Args: { p_document_id: string; p_file_id: string }
-        Returns: string
       }
       create_announcement: {
         Args: {
@@ -3309,29 +4913,12 @@ export type Database = {
       create_classroom_assignment: {
         Args: {
           p_classroom_id: string
-          p_due_at: string | null
-          p_instructions: string | null
-          p_max_score: number | null
+          p_due_at: string
+          p_instructions: string
+          p_max_score: number
           p_publish?: boolean
           p_title: string
         }
-        Returns: string
-      }
-      create_classroom_file_upload_intent: {
-        Args: {
-          p_byte_size: number
-          p_material_id: string | null
-          p_mime_type: string
-          p_original_filename: string
-          p_submission_id: string | null
-        }
-        Returns: {
-          file_id: string
-          object_path: string
-        }[]
-      }
-      add_classroom_assignment_link: {
-        Args: { p_assignment_id: string; p_title: string; p_url: string }
         Returns: string
       }
       create_classroom_assignment_resource_upload: {
@@ -3341,95 +4928,32 @@ export type Database = {
           p_mime_type: string
           p_original_filename: string
         }
-        Returns: { resource_id: string; object_path: string }[]
-      }
-      finalize_classroom_assignment_resource_upload: {
-        Args: { p_resource_id: string }
-        Returns: string
-      }
-      list_classroom_assignment_resources: {
-        Args: { p_classroom_id: string }
         Returns: {
+          object_path: string
           resource_id: string
-          assignment_id: string
-          kind: string
-          title: string
-          url: string | null
-          object_path: string | null
-          original_filename: string | null
-          mime_type: string | null
-          byte_size: number | null
-          created_at: string
+        }[]
+      }
+      create_classroom_file_upload_intent: {
+        Args: {
+          p_byte_size: number
+          p_material_id: string
+          p_mime_type: string
+          p_original_filename: string
+          p_submission_id: string
+        }
+        Returns: {
+          file_id: string
+          object_path: string
         }[]
       }
       create_classroom_material: {
         Args: {
-          p_body: string | null
+          p_body: string
           p_classroom_id: string
           p_publish?: boolean
           p_title: string
         }
         Returns: string
-      }
-      update_classroom_material: {
-        Args: {
-          p_body: string | null
-          p_classroom_id: string
-          p_material_id: string
-          p_publish: boolean
-          p_title: string
-        }
-        Returns: string
-      }
-      update_classroom_assignment: {
-        Args: {
-          p_assignment_id: string
-          p_classroom_id: string
-          p_due_at: string | null
-          p_instructions: string | null
-          p_max_score: number | null
-          p_publish: boolean
-          p_title: string
-        }
-        Returns: string
-      }
-      create_virtual_classroom: {
-        Args: {
-          p_course_subject_id: string | null
-          p_description: string | null
-          p_division_id: string
-          p_institution_id: string
-          p_owner_membership_id: string
-          p_title: string
-        }
-        Returns: string
-      }
-      update_virtual_classroom: {
-        Args: {
-          p_classroom_id: string
-          p_description: string | null
-          p_institution_id: string
-          p_owner_membership_id: string
-          p_title: string
-        }
-        Returns: undefined
-      }
-      list_institution_classrooms: {
-        Args: { p_institution_id: string }
-        Returns: {
-          academic_year_name: string
-          classroom_id: string
-          course_name: string
-          course_subject_id: string | null
-          created_at: string
-          description: string | null
-          division_id: string
-          division_name: string
-          teacher_membership_id: string | null
-          teacher_name: string | null
-          subject_name: string | null
-          title: string
-        }[]
       }
       create_course: {
         Args: {
@@ -3437,6 +4961,17 @@ export type Database = {
           p_institution_id: string
           p_level_id: string
           p_name: string
+          p_shift?: string
+        }
+        Returns: string
+      }
+      create_course_with_orientation: {
+        Args: {
+          p_grade_number?: number
+          p_institution_id: string
+          p_level_id: string
+          p_name: string
+          p_orientation_id?: string
           p_shift?: string
         }
         Returns: string
@@ -3452,8 +4987,8 @@ export type Database = {
       create_division: {
         Args: {
           p_academic_year_id: string
-          p_campus_id: string | null
-          p_capacity: number | null
+          p_campus_id: string
+          p_capacity: number
           p_course_id: string
           p_institution_id: string
           p_name: string
@@ -3471,46 +5006,25 @@ export type Database = {
       }
       create_grading_scale: {
         Args: {
-          p_description: string | null
+          p_description: string
           p_display_mode: string
           p_institution_id: string
           p_levels: Json
           p_maximum_value: number
           p_minimum_value: number
           p_name: string
-          p_passing_value: number | null
+          p_passing_value: number
         }
         Returns: string
       }
-      create_support_ticket_attachment_intent: {
+      create_prefect_guardian_appointment: {
         Args: {
-          p_byte_size: number
-          p_mime_type: string
-          p_original_filename: string
-          p_ticket_id: string
+          p_guardian_membership_id: string
+          p_reason: string
+          p_scheduled_at: string
+          p_student_id: string
         }
-        Returns: {
-          attachment_id: string
-          storage_bucket: string
-          storage_path: string
-        }[]
-      }
-      finalize_support_ticket_attachment: {
-        Args: { p_attachment_id: string }
         Returns: string
-      }
-      list_support_ticket_attachments: {
-        Args: { p_ticket_id: string }
-        Returns: {
-          byte_size: number
-          created_at: string
-          id: string
-          mime_type: string
-          original_filename: string
-          storage_bucket: string
-          storage_path: string
-          uploaded_at: string | null
-        }[]
       }
       create_student_enrollment: {
         Args: {
@@ -3526,6 +5040,71 @@ export type Database = {
         Args: { p_code?: string; p_institution_id: string; p_name: string }
         Returns: string
       }
+      create_support_ticket_attachment_intent: {
+        Args: {
+          p_byte_size: number
+          p_mime_type: string
+          p_original_filename: string
+          p_ticket_id: string
+        }
+        Returns: {
+          attachment_id: string
+          storage_bucket: string
+          storage_path: string
+        }[]
+      }
+      create_teacher_guardian_appointment: {
+        Args: {
+          p_guardian_membership_id: string
+          p_reason: string
+          p_scheduled_at: string
+          p_student_id: string
+        }
+        Returns: string
+      }
+      create_teacher_guardian_appointment_commitment: {
+        Args: {
+          p_appointment_id: string
+          p_details?: string
+          p_due_date?: string
+          p_responsible?: string
+          p_title: string
+        }
+        Returns: string
+      }
+      create_teacher_virtual_classroom: {
+        Args: {
+          p_course_subject_id: string
+          p_description: string
+          p_division_id: string
+          p_institution_id: string
+          p_title: string
+        }
+        Returns: string
+      }
+      create_virtual_classroom: {
+        Args: {
+          p_course_subject_id: string
+          p_description: string
+          p_division_id: string
+          p_institution_id: string
+          p_owner_membership_id: string
+          p_title: string
+        }
+        Returns: string
+      }
+      delete_education_level: {
+        Args: { p_institution_id: string; p_level_id: string }
+        Returns: undefined
+      }
+      delete_education_orientation: {
+        Args: { p_institution_id: string; p_orientation_id: string }
+        Returns: undefined
+      }
+      delete_my_student_assignment_draft_after_submission: {
+        Args: { p_assignment_id: string }
+        Returns: boolean
+      }
       end_staff_assignment: {
         Args: {
           p_assignment_id: string
@@ -3534,29 +5113,96 @@ export type Database = {
         }
         Returns: string
       }
+      finalize_admin_document_file: {
+        Args: { p_document_id: string; p_file_id: string }
+        Returns: string
+      }
+      finalize_classroom_assignment_resource_upload: {
+        Args: { p_resource_id: string }
+        Returns: string
+      }
       finalize_classroom_file_upload: {
         Args: { p_file_id: string }
         Returns: string
       }
+      finalize_support_ticket_attachment: {
+        Args: { p_attachment_id: string }
+        Returns: string
+      }
+      get_academic_year_backup: {
+        Args: { p_backup_id: string; p_institution_id: string }
+        Returns: Json
+      }
+      get_classroom_attendance_sheet: {
+        Args: { p_classroom_id: string; p_held_on: string }
+        Returns: Json
+      }
+      get_classroom_attendance_sheet_by_session: {
+        Args: { p_session_id: string }
+        Returns: Json
+      }
+      get_classroom_capabilities: {
+        Args: { p_classroom_id: string }
+        Returns: Json
+      }
       get_classroom_invite: {
         Args: { p_classroom_id: string }
-        Returns: { enabled: boolean; expires_at: string | null; join_code: string; join_token: string }[]
-      }
-      rotate_classroom_invite: {
-        Args: { p_classroom_id: string }
-        Returns: { enabled: boolean; expires_at: string | null; join_code: string; join_token: string }[]
-      }
-      join_classroom_by_invite: {
-        Args: { p_code?: string | null; p_token?: string | null }
-        Returns: string
+        Returns: {
+          enabled: boolean
+          expires_at: string
+          join_code: string
+          join_token: string
+        }[]
       }
       get_classroom_overview: {
         Args: { p_classroom_id: string }
         Returns: Json
       }
+      get_classroom_submission_history: {
+        Args: { p_submission_id: string }
+        Returns: Json
+      }
+      get_my_student_assignment_draft: {
+        Args: { p_assignment_id: string }
+        Returns: Json
+      }
+      get_teacher_classroom_preferences: {
+        Args: { p_classroom_id: string }
+        Returns: Json
+      }
       grade_classroom_submission: {
-        Args: { p_feedback?: string | null; p_score: number | null; p_submission_id: string }
+        Args: { p_feedback?: string; p_score: number; p_submission_id: string }
         Returns: string
+      }
+      import_students_to_division: {
+        Args: {
+          p_academic_year_id: string
+          p_division_id: string
+          p_institution_id: string
+          p_rows: Json
+        }
+        Returns: Json
+      }
+      import_students_with_enrollments: {
+        Args: {
+          p_division_id: string
+          p_institution_id: string
+          p_students: Json
+        }
+        Returns: number
+      }
+      join_classroom_by_invite: {
+        Args: { p_code?: string; p_token?: string }
+        Returns: string
+      }
+      list_academic_year_backups: {
+        Args: { p_academic_year_id: string; p_institution_id: string }
+        Returns: {
+          created_at: string
+          created_by: string
+          id: string
+          schema_version: number
+        }[]
       }
       list_accessible_classrooms: {
         Args: { p_institution_id: string }
@@ -3588,32 +5234,40 @@ export type Database = {
           role_keys: string[]
         }[]
       }
+      list_classroom_assignment_resources: {
+        Args: { p_classroom_id: string }
+        Returns: {
+          assignment_id: string
+          byte_size: number
+          created_at: string
+          kind: string
+          mime_type: string
+          object_path: string
+          original_filename: string
+          resource_id: string
+          title: string
+          url: string
+        }[]
+      }
+      list_classroom_assignment_roster: {
+        Args: { p_classroom_id: string }
+        Returns: {
+          assignment_id: string
+          body: string
+          feedback: string
+          review_status: string
+          score: number
+          student_first_name: string
+          student_id: string
+          student_last_name: string
+          student_number: string
+          submission_id: string
+          submitted: boolean
+          submitted_at: string
+        }[]
+      }
       list_classroom_attendance_month: {
         Args: { p_classroom_id: string; p_month: string }
-        Returns: Json
-      }
-      list_classroom_term_periods: {
-        Args: { p_classroom_id: string }
-        Returns: Json
-      }
-      list_classroom_term_gradebook: {
-        Args: { p_classroom_id: string; p_grading_period_id: string }
-        Returns: Json
-      }
-      save_classroom_term_gradebook: {
-        Args: { p_classroom_id: string; p_grading_period_id: string; p_rows: Json }
-        Returns: number
-      }
-      get_classroom_attendance_sheet: {
-        Args: { p_classroom_id: string; p_held_on: string }
-        Returns: Json
-      }
-      save_classroom_attendance_sheet: {
-        Args: { p_classroom_id: string; p_session_id: string; p_records: Json }
-        Returns: Json
-      }
-      list_classroom_people: {
-        Args: { p_classroom_id: string }
         Returns: Json
       }
       list_classroom_files: {
@@ -3630,109 +5284,7 @@ export type Database = {
           submission_id: string
         }[]
       }
-      list_classroom_teacher_candidates: {
-        Args: { p_classroom_id: string }
-        Returns: {
-          teacher_membership_id: string
-          teacher_name: string
-          is_auxiliary: boolean
-          can_edit_materials: boolean
-          can_edit_assignments: boolean
-          can_grade: boolean
-          can_attendance: boolean
-        }[]
-      }
-      set_classroom_teacher_permissions: {
-        Args: {
-          p_classroom_id: string
-          p_teacher_membership_id: string
-          p_can_edit_materials?: boolean
-          p_can_edit_assignments?: boolean
-          p_can_grade?: boolean
-          p_can_attendance?: boolean
-          p_is_active?: boolean
-        }
-        Returns: string
-      }
-      list_guardian_teacher_appointments: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          appointment_id: string
-          student_id: string
-          student_name: string
-          teacher_name: string
-          scheduled_at: string
-          reason: string
-          status: string
-          created_at: string
-          updated_at: string
-        }[]
-      }
-      list_teacher_guardian_appointments: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          appointment_id: string
-          student_id: string
-          student_name: string
-          guardian_name: string
-          scheduled_at: string
-          reason: string
-          status: string
-          created_at: string
-          updated_at: string
-        }[]
-      }
-      respond_teacher_guardian_appointment: {
-        Args: { p_appointment_id: string; p_response: string }
-        Returns: boolean
-      }
-      update_teacher_guardian_appointment: {
-        Args: { p_appointment_id: string; p_status: string }
-        Returns: boolean
-      }
-      list_teacher_guardian_contacts: {
-        Args: { p_division_id: string }
-        Returns: {
-          student_id: string
-          student_name: string
-          guardian_membership_id: string
-          guardian_name: string
-        }[]
-      }
-      create_teacher_guardian_appointment: {
-        Args: {
-          p_student_id: string
-          p_guardian_membership_id: string
-          p_scheduled_at: string
-          p_reason: string
-        }
-        Returns: string
-      }
-      get_classroom_capabilities: {
-        Args: { p_classroom_id: string }
-        Returns: Json
-      }
-      list_classroom_assignment_roster: {
-        Args: { p_classroom_id: string }
-        Returns: {
-          assignment_id: string
-          student_id: string
-          student_first_name: string
-          student_last_name: string
-          student_number: string | null
-          submission_id: string | null
-          submitted: boolean
-          submitted_at: string | null
-          body: string | null
-          review_status: string | null
-          score: number | null
-          feedback: string | null
-        }[]
-      }
-      set_classroom_submission_review_status: {
-        Args: { p_review_status: string | null; p_submission_id: string }
-        Returns: string
-      }
+      list_classroom_people: { Args: { p_classroom_id: string }; Returns: Json }
       list_classroom_submissions: {
         Args: { p_classroom_id: string }
         Returns: {
@@ -3741,6 +5293,7 @@ export type Database = {
           can_grade: boolean
           feedback: string
           graded_by: string
+          review_status: string
           score: number
           student_first_name: string
           student_id: string
@@ -3749,6 +5302,26 @@ export type Database = {
           submission_id: string
           submitted_at: string
         }[]
+      }
+      list_classroom_teacher_candidates: {
+        Args: { p_classroom_id: string }
+        Returns: {
+          can_attendance: boolean
+          can_edit_assignments: boolean
+          can_edit_materials: boolean
+          can_grade: boolean
+          is_auxiliary: boolean
+          teacher_membership_id: string
+          teacher_name: string
+        }[]
+      }
+      list_classroom_term_gradebook: {
+        Args: { p_classroom_id: string; p_grading_period_id: string }
+        Returns: Json
+      }
+      list_classroom_term_periods: {
+        Args: { p_classroom_id: string }
+        Returns: Json
       }
       list_conversation_messages: {
         Args: {
@@ -3764,6 +5337,105 @@ export type Database = {
           sender_membership_id: string
           sender_name: string
           sent_at: string
+        }[]
+      }
+      list_course_orientation_history_page: {
+        Args: {
+          p_actor_name?: string
+          p_course_id: string
+          p_from_date?: string
+          p_institution_id: string
+          p_page?: number
+          p_page_size?: number
+          p_to_date?: string
+        }
+        Returns: {
+          actor_name: string
+          actor_user_id: string
+          changed_at: string
+          course_id: string
+          course_name: string
+          history_id: number
+          new_orientation_name: string
+          previous_orientation_name: string
+          total_count: number
+        }[]
+      }
+      list_guardian_teacher_appointments: {
+        Args: never
+        Returns: {
+          appointment_id: string
+          created_at: string
+          reason: string
+          scheduled_at: string
+          status: string
+          student_id: string
+          student_name: string
+          teacher_name: string
+          updated_at: string
+        }[]
+      }
+      list_institution_admin_audit_events: {
+        Args: { p_institution_id: string; p_limit?: number }
+        Returns: {
+          action: string
+          actor_user_id: string
+          created_at: string
+          entity_id: string
+          entity_type: string
+          id: number
+          metadata: Json
+        }[]
+      }
+      list_institution_admin_audit_events_page: {
+        Args: {
+          p_action?: string
+          p_actor_user_id?: string
+          p_from_date?: string
+          p_institution_id: string
+          p_limit?: number
+          p_offset?: number
+          p_to_date?: string
+        }
+        Returns: {
+          action: string
+          actor_user_id: string
+          created_at: string
+          entity_id: string
+          entity_type: string
+          id: number
+          metadata: Json
+          total_count: number
+        }[]
+      }
+      list_institution_classrooms: {
+        Args: { p_institution_id: string }
+        Returns: {
+          academic_year_name: string
+          classroom_id: string
+          course_name: string
+          course_subject_id: string
+          created_at: string
+          description: string
+          division_id: string
+          division_name: string
+          subject_name: string
+          teacher_membership_id: string
+          teacher_name: string
+          title: string
+        }[]
+      }
+      list_institution_course_orientation_history: {
+        Args: { p_institution_id: string; p_limit_per_course?: number }
+        Returns: {
+          actor_name: string
+          actor_user_id: string
+          changed_at: string
+          course_id: string
+          course_name: string
+          history_id: number
+          new_orientation_name: string
+          previous_orientation_name: string
         }[]
       }
       list_messageable_contacts: {
@@ -3828,6 +5500,76 @@ export type Database = {
           session_id: string
         }[]
       }
+      list_my_teacher_guardian_appointment_commitments: {
+        Args: never
+        Returns: {
+          appointment_id: string
+          commitment_id: string
+          created_at: string
+          details: string
+          due_date: string
+          responsible: string
+          status: string
+          title: string
+          updated_at: string
+        }[]
+      }
+      list_my_teacher_guardian_appointment_details: {
+        Args: never
+        Returns: {
+          appointment_id: string
+          conversation: Json
+          created_at: string
+          guardian_name: string
+          guardian_proposed_at: string
+          guardian_response_note: string
+          reason: string
+          scheduled_at: string
+          status: string
+          student_id: string
+          student_name: string
+          teacher_name: string
+          updated_at: string
+        }[]
+      }
+      list_my_teacher_guardian_appointments: {
+        Args: never
+        Returns: {
+          created_at: string
+          division_name: string
+          guardian_response_note: string
+          id: string
+          other_party_name: string
+          reason: string
+          scheduled_at: string
+          status: string
+          student_name: string
+          teacher_name: string
+        }[]
+      }
+      list_prefect_guardian_appointments: {
+        Args: never
+        Returns: {
+          appointment_id: string
+          created_at: string
+          guardian_name: string
+          reason: string
+          scheduled_at: string
+          status: string
+          student_id: string
+          student_name: string
+          updated_at: string
+        }[]
+      }
+      list_prefect_guardian_contacts: {
+        Args: { p_division_id: string }
+        Returns: {
+          guardian_membership_id: string
+          guardian_name: string
+          student_id: string
+          student_name: string
+        }[]
+      }
       list_student_enrollment_events: {
         Args: { p_institution_id: string; p_student_id: string }
         Returns: {
@@ -3850,6 +5592,52 @@ export type Database = {
           student_number: string
         }[]
       }
+      list_support_ticket_attachments: {
+        Args: { p_ticket_id: string }
+        Returns: {
+          byte_size: number
+          created_at: string
+          id: string
+          mime_type: string
+          original_filename: string
+          storage_bucket: string
+          storage_path: string
+          uploaded_at: string
+        }[]
+      }
+      list_teacher_classroom_options: {
+        Args: { p_institution_id: string }
+        Returns: {
+          academic_year_name: string
+          course_subject_id: string
+          division_id: string
+          division_label: string
+          subject_label: string
+        }[]
+      }
+      list_teacher_guardian_appointments: {
+        Args: never
+        Returns: {
+          appointment_id: string
+          created_at: string
+          guardian_name: string
+          reason: string
+          scheduled_at: string
+          status: string
+          student_id: string
+          student_name: string
+          updated_at: string
+        }[]
+      }
+      list_teacher_guardian_contacts: {
+        Args: { p_division_id: string }
+        Returns: {
+          guardian_membership_id: string
+          guardian_name: string
+          student_id: string
+          student_name: string
+        }[]
+      }
       mark_conversation_read: {
         Args: { p_conversation_id: string; p_institution_id: string }
         Returns: number
@@ -3858,24 +5646,475 @@ export type Database = {
         Args: { p_institution_id: string; p_notification_id: string }
         Returns: boolean
       }
+      platform_approve_ai_change_plan: {
+        Args: { p_plan_id: string; p_request_id: string }
+        Returns: Json
+      }
+      platform_approve_clone_job: {
+        Args: { p_job_id: string; p_request_id: string }
+        Returns: Json
+      }
+      platform_approve_delegation: {
+        Args: { p_delegation_id: string; p_request_id: string }
+        Returns: Json
+      }
+      platform_approve_institution_admin: {
+        Args: {
+          p_institution_id: string
+          p_membership_id: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      platform_approve_superadmin_change: {
+        Args: { p_audit_request_id: string; p_request_id: string }
+        Returns: Json
+      }
+      platform_assign_institution_admin: {
+        Args: {
+          p_idempotency_key: string
+          p_institution_id: string
+          p_reason: string
+          p_request_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      platform_claim_ai_change_plan_execution: {
+        Args: { p_plan_id: string }
+        Returns: Json
+      }
+      platform_claim_clone_job: {
+        Args: { p_lease_seconds?: number }
+        Returns: Json
+      }
+      platform_claim_superadmin_change: {
+        Args: { p_audit_request_id: string; p_request_id: string }
+        Returns: Json
+      }
+      platform_create_ai_change_plan: {
+        Args: { p_instruction_redacted: string; p_plan: Json }
+        Returns: string
+      }
+      platform_create_institution: {
+        Args: {
+          p_display_name: string
+          p_idempotency_key: string
+          p_legal_name: string
+          p_reason: string
+          p_request_id: string
+          p_slug: string
+        }
+        Returns: Json
+      }
+      platform_create_superadmin_change: {
+        Args: {
+          p_action: string
+          p_reason: string
+          p_request_id: string
+          p_target_user_id: string
+        }
+        Returns: string
+      }
+      platform_finish_ai_change_plan_execution: {
+        Args: {
+          p_failure_code?: string
+          p_plan_id: string
+          p_result: Json
+          p_success: boolean
+        }
+        Returns: Json
+      }
+      platform_finish_clone_job: {
+        Args: { p_failure_code?: string; p_job_id: string; p_success: boolean }
+        Returns: Json
+      }
+      platform_finish_superadmin_change: {
+        Args: {
+          p_audit_request_id: string
+          p_failure_code: string
+          p_request_id: string
+          p_success: boolean
+        }
+        Returns: Json
+      }
+      platform_get_audit_event: { Args: { p_event_id: string }; Returns: Json }
+      platform_invite_institution_admin: {
+        Args: {
+          p_idempotency_key: string
+          p_institution_id: string
+          p_reason: string
+          p_request_id: string
+          p_user_id: string
+        }
+        Returns: Json
+      }
+      platform_list_ai_change_plans: { Args: never; Returns: Json }
+      platform_list_audit_events: {
+        Args: {
+          p_action?: string
+          p_actor_user_id?: string
+          p_before?: string
+          p_before_id?: string
+          p_institution_id?: string
+          p_limit?: number
+          p_outcome?: string
+          p_search?: string
+        }
+        Returns: {
+          action: string
+          actor_user_id: string
+          id: string
+          institution_id: string
+          metadata_redacted: Json
+          occurred_at: string
+          outcome: string
+          reason: string
+          request_id: string
+          target_id: string
+          target_type: string
+        }[]
+      }
+      platform_list_clone_jobs: { Args: never; Returns: Json }
+      platform_list_delegations: { Args: never; Returns: Json }
+      platform_list_institution_admins: {
+        Args: { p_institution_id: string }
+        Returns: {
+          assigned_at: string
+          display_name: string
+          email: string
+          membership_id: string
+          status: string
+          updated_at: string
+          user_id: string
+        }[]
+      }
+      platform_list_institutions: {
+        Args: {
+          p_before?: string
+          p_limit?: number
+          p_search?: string
+          p_status?: string
+        }
+        Returns: {
+          address_line: string
+          city: string
+          contact_email: string
+          contact_phone: string
+          country: string
+          created_at: string
+          display_name: string
+          id: string
+          legal_name: string
+          locale: string
+          logo_path: string
+          province: string
+          slug: string
+          status: string
+          tax_id: string
+          timezone: string
+          updated_at: string
+          website_url: string
+        }[]
+      }
+      platform_list_superadmin_change_requests: {
+        Args: { p_limit?: number }
+        Returns: {
+          approved_at: string
+          approved_by: string
+          approved_by_email: string
+          claimed_at: string
+          completed_at: string
+          created_at: string
+          executed_by: string
+          failure_code: string
+          reason: string
+          request_id: string
+          requested_action: string
+          requested_by: string
+          requested_by_email: string
+          status: string
+          target_email: string
+          target_user_id: string
+        }[]
+      }
+      platform_list_superadmins: {
+        Args: never
+        Returns: {
+          created_at: string
+          email: string
+          last_sign_in_at: string
+          user_id: string
+        }[]
+      }
+      platform_read_delegated_module: {
+        Args: { p_delegation_id: string; p_module_key: string }
+        Returns: Json
+      }
+      platform_request_clone: {
+        Args: {
+          p_display_name: string
+          p_legal_name: string
+          p_reason: string
+          p_request_id: string
+          p_slug: string
+          p_source_institution_id: string
+        }
+        Returns: Json
+      }
+      platform_request_clone_idempotent: {
+        Args: {
+          p_display_name: string
+          p_idempotency_key: string
+          p_legal_name: string
+          p_reason: string
+          p_request_id: string
+          p_slug: string
+          p_source_institution_id: string
+        }
+        Returns: Json
+      }
+      platform_request_delegation: {
+        Args: {
+          p_expires_at: string
+          p_institution_id: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: string
+      }
+      platform_request_delegation_idempotent: {
+        Args: {
+          p_expires_at: string
+          p_idempotency_key: string
+          p_institution_id: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      platform_request_delegation_scoped_idempotent: {
+        Args: {
+          p_expires_at: string
+          p_idempotency_key: string
+          p_institution_id: string
+          p_module_scope: string[]
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      platform_resolve_delegated_context: {
+        Args: { p_institution_id: string }
+        Returns: Json
+      }
+      platform_resolve_delegated_context_by_slug: {
+        Args: { p_slug: string }
+        Returns: Json
+      }
+      platform_revoke_delegation: {
+        Args: {
+          p_delegation_id: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      platform_revoke_institution_admin: {
+        Args: {
+          p_idempotency_key: string
+          p_institution_id: string
+          p_membership_id: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
+      platform_set_institution_admin_status: {
+        Args: {
+          p_expected_updated_at: string
+          p_idempotency_key: string
+          p_institution_id: string
+          p_membership_id: string
+          p_reason: string
+          p_request_id: string
+          p_status: string
+        }
+        Returns: Json
+      }
+      platform_set_institution_status: {
+        Args: {
+          p_expected_updated_at: string
+          p_idempotency_key: string
+          p_institution_id: string
+          p_reason: string
+          p_request_id: string
+          p_status: string
+        }
+        Returns: Json
+      }
+      platform_update_institution: {
+        Args: {
+          p_address_line: string
+          p_city: string
+          p_contact_email: string
+          p_contact_phone: string
+          p_country: string
+          p_display_name: string
+          p_expected_updated_at: string
+          p_idempotency_key: string
+          p_institution_id: string
+          p_legal_name: string
+          p_locale: string
+          p_logo_path: string
+          p_province: string
+          p_reason: string
+          p_request_id: string
+          p_tax_id: string
+          p_timezone: string
+          p_website_url: string
+        }
+        Returns: Json
+      }
+      platform_update_institution_admin: {
+        Args: {
+          p_display_name: string
+          p_expected_updated_at: string
+          p_idempotency_key: string
+          p_institution_id: string
+          p_membership_id: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: Json
+      }
       publish_report_card: { Args: { p_workflow_id: string }; Returns: string }
+      publish_report_card_with_audience: {
+        Args: { p_audience: string; p_workflow_id: string }
+        Returns: string
+      }
       reopen_grading_period: {
         Args: { p_grading_period_id: string; p_reason: string }
+        Returns: string
+      }
+      respond_teacher_guardian_appointment: {
+        Args: { p_appointment_id: string; p_response: string }
+        Returns: boolean
+      }
+      respond_teacher_guardian_appointment_with_details: {
+        Args: {
+          p_appointment_id: string
+          p_note?: string
+          p_proposed_at?: string
+          p_response: string
+        }
+        Returns: boolean
+      }
+      respond_to_teacher_guardian_appointment: {
+        Args: { p_appointment_id: string; p_decision: string; p_note?: string }
+        Returns: undefined
+      }
+      restore_academic_year_backup: {
+        Args: {
+          p_academic_year_id: string
+          p_backup_id: string
+          p_institution_id: string
+        }
+        Returns: Json
+      }
+      restore_academic_year_backup_package: {
+        Args: {
+          p_academic_year_id: string
+          p_institution_id: string
+          p_snapshot: Json
+        }
+        Returns: Json
+      }
+      rotate_classroom_invite: {
+        Args: { p_classroom_id: string }
+        Returns: {
+          enabled: boolean
+          expires_at: string
+          join_code: string
+          join_token: string
+        }[]
+      }
+      save_classroom_attendance_sheet: {
+        Args: { p_classroom_id: string; p_records: Json; p_session_id: string }
+        Returns: Json
+      }
+      save_classroom_term_gradebook: {
+        Args: {
+          p_classroom_id: string
+          p_grading_period_id: string
+          p_rows: Json
+        }
+        Returns: number
+      }
+      save_education_level: {
+        Args: {
+          p_code?: string
+          p_institution_id: string
+          p_level_id?: string
+          p_name?: string
+          p_sort_order?: number
+        }
+        Returns: string
+      }
+      save_education_orientation: {
+        Args: {
+          p_code?: string
+          p_education_level_id: string
+          p_institution_id: string
+          p_is_active?: boolean
+          p_name?: string
+          p_orientation_id?: string
+        }
         Returns: string
       }
       save_grade_records_batch: {
         Args: {
           p_assessment_id: string
-          p_change_reason?: string | null
+          p_change_reason?: string
           p_rows: Json
         }
         Returns: number
+      }
+      save_my_student_assignment_draft: {
+        Args: {
+          p_assignment_id: string
+          p_expected_revision: number
+          p_footer: string
+          p_header: string
+          p_html: string
+        }
+        Returns: Json
+      }
+      save_teacher_guardian_appointment_observation: {
+        Args: { p_appointment_id: string; p_observation: string }
+        Returns: boolean
       }
       send_conversation_message: {
         Args: {
           p_body: string
           p_conversation_id: string
           p_institution_id: string
+        }
+        Returns: string
+      }
+      set_classroom_submission_review_status: {
+        Args: { p_review_status: string; p_submission_id: string }
+        Returns: string
+      }
+      set_classroom_teacher_permissions: {
+        Args: {
+          p_can_attendance?: boolean
+          p_can_edit_assignments?: boolean
+          p_can_edit_materials?: boolean
+          p_can_grade?: boolean
+          p_classroom_id: string
+          p_is_active?: boolean
+          p_teacher_membership_id: string
         }
         Returns: string
       }
@@ -3887,6 +6126,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      set_report_card_publication_audience: {
+        Args: { p_audience: string; p_workflow_id: string }
+        Returns: undefined
+      }
       submit_classroom_assignment: {
         Args: { p_assignment_id: string; p_body: string }
         Returns: string
@@ -3894,10 +6137,35 @@ export type Database = {
       submit_report_card: {
         Args: {
           p_grading_period_id: string
-          p_rectification_reason?: string | null
+          p_rectification_reason?: string
           p_student_id: string
         }
         Returns: string
+      }
+      support_assign_ticket: {
+        Args: {
+          p_assignee_membership_id: string
+          p_expected_assignee_membership_id: string
+          p_ticket_id: string
+        }
+        Returns: string
+      }
+      support_list_assignable_members: {
+        Args: { p_ticket_id: string }
+        Returns: {
+          display_name: string
+          membership_id: string
+          role_label: string
+        }[]
+      }
+      support_list_ticket_assignment_history: {
+        Args: { p_ticket_id: string }
+        Returns: {
+          actor_name: string
+          created_at: string
+          new_assignee_name: string
+          previous_assignee_name: string
+        }[]
       }
       transfer_student_enrollment: {
         Args: {
@@ -3908,6 +6176,95 @@ export type Database = {
           p_student_id: string
         }
         Returns: string
+      }
+      update_classroom_assignment: {
+        Args: {
+          p_assignment_id: string
+          p_classroom_id: string
+          p_due_at: string
+          p_instructions: string
+          p_max_score: number
+          p_publish: boolean
+          p_title: string
+        }
+        Returns: string
+      }
+      update_classroom_material: {
+        Args: {
+          p_body: string
+          p_classroom_id: string
+          p_material_id: string
+          p_publish: boolean
+          p_title: string
+        }
+        Returns: string
+      }
+      update_course_orientation: {
+        Args: {
+          p_course_id: string
+          p_institution_id: string
+          p_orientation_id: string
+        }
+        Returns: Json
+      }
+      update_institution_profile: {
+        Args: {
+          p_address_line: string
+          p_city: string
+          p_contact_email: string
+          p_contact_phone: string
+          p_country: string
+          p_display_name: string
+          p_expected_updated_at: string
+          p_institution_id: string
+          p_legal_name: string
+          p_locale: string
+          p_province: string
+          p_tax_id: string
+          p_timezone: string
+          p_website_url: string
+        }
+        Returns: string
+      }
+      update_prefect_guardian_appointment: {
+        Args: { p_appointment_id: string; p_status: string }
+        Returns: boolean
+      }
+      update_teacher_classroom_preferences: {
+        Args: {
+          p_accent_theme: string
+          p_classroom_id: string
+          p_default_section: string
+          p_layout_density: string
+          p_show_header_stats: boolean
+        }
+        Returns: undefined
+      }
+      update_teacher_guardian_appointment: {
+        Args: { p_appointment_id: string; p_status: string }
+        Returns: boolean
+      }
+      update_teacher_guardian_appointment_commitment_status: {
+        Args: { p_commitment_id: string; p_status: string }
+        Returns: boolean
+      }
+      update_teacher_guardian_appointment_status: {
+        Args: { p_appointment_id: string; p_status: string }
+        Returns: undefined
+      }
+      update_teacher_owned_classroom: {
+        Args: { p_classroom_id: string; p_description: string; p_title: string }
+        Returns: undefined
+      }
+      update_virtual_classroom: {
+        Args: {
+          p_classroom_id: string
+          p_description: string
+          p_institution_id: string
+          p_owner_membership_id: string
+          p_title: string
+        }
+        Returns: undefined
       }
     }
     Enums: {
