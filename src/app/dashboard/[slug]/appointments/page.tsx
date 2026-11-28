@@ -321,7 +321,6 @@ export default async function AppointmentsPage({
                           </div>
                         </section>
                       )) : null}
-                    </div>
                     {historyStudentGroups.length ? (
                       <section className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -375,6 +374,7 @@ export default async function AppointmentsPage({
                         </div>
                       </section>
                     ) : null}
+                    </div>
                   ) : (
                     <p className="mt-3 rounded-xl border border-dashed border-violet-200 bg-white p-4 text-sm text-slate-600">No tenés compromisos asignados al tutor o a la familia por el momento.</p>
                   )}

@@ -19,11 +19,6 @@ type StudentProgress = {
 };
 type Filter = "all" | "pending" | "correction" | "complete";
 
-function dateLabel(value: string | null) {
-  if (!value) return "Sin vencimiento";
-  return new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(value));
-}
-
 export default async function ClassroomFollowUpPage({
   params, searchParams,
 }: {

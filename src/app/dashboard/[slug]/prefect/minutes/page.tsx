@@ -16,7 +16,6 @@ const typeLabels: Record<string,string> = {
   seguimiento:"Seguimiento", convivencia:"Convivencia", reunion_familiar:"Reunión con familia",
   acuerdo:"Acuerdos", intervencion:"Intervención institucional",
 };
-const statusLabels: Record<string,string> = { open:"Pendiente",in_progress:"En seguimiento",resolved:"Resuelta" };
 
 export default async function PrefectMinutesPage({params,searchParams}:{
   params:Promise<{slug:string}>;

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, AlertTriangle, BookOpenCheck, CalendarCheck, CalendarClock, ClipboardList, FileText, GraduationCap, History, Users } from "lucide-react";
+import { ArrowLeft, AlertTriangle, CalendarCheck, CalendarClock, ClipboardList, FileText, GraduationCap, History, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
 

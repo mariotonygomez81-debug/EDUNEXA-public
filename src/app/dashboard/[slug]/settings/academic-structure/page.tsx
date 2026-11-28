@@ -114,7 +114,6 @@ export default async function AcademicStructurePage({
     items.push(event);
     orientationHistoryByCourse.set(event.course_id, items);
   }
-  const orientationMap = new Map(orientations.map((item) => [item.id, item.name]));
 
   const levelMap = new Map(levels.map((item) => [item.id, item.name]));
   const yearMap = new Map(years.map((item) => [item.id, item.name]));

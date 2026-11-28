@@ -5,7 +5,10 @@ import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
 import StudentImporter from "./student-importer";
 type Year={id:string;name:string;status:string};
+type RelationName={name:string};
+type DivisionQueryRow={id:string;academic_year_id:string;name:string;courses:RelationName|RelationName[]|null;academic_years:RelationName|RelationName[]|null};
 type Division={id:string;academic_year_id:string;name:string;course_name:string;year_name:string};
+function relationName(value:RelationName|RelationName[]|null){return Array.isArray(value)?value[0]?.name??\"\":value?.name??\"\";}
 export default async function StudentImportPage({params,searchParams}:{params:Promise<{slug:string}>;searchParams:Promise<Record<string,string|undefined>>}){
  const {slug}=await params,q=await searchParams,supabase=await createClient();const {data:{user}}=await supabase.auth.getUser();if(!user)redirect("/login");
  const {data:institution}=await supabase.from("institutions").select("id,display_name").eq("slug",slug).maybeSingle();if(!institution)redirect("/dashboard");

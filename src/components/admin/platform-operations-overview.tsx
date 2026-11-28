@@ -437,7 +437,7 @@ export default function PlatformOperationsOverview() {
       }).sort((a,b) => new Date(a.occurred_at).getTime()-new Date(b.occurred_at).getTime());
       return { event, related };
     }).sort((a,b) => new Date(b.event.occurred_at).getTime()-new Date(a.event.occurred_at).getTime());
-  },[periodEvents]);
+  },[periodEvents,auditEvents]);
   const incidentImpact = useMemo(() => {
     const groups = new Map<string, { institutionId: string | null; action: string; failures: AuditEvent[] }>();
     for (const event of periodEvents) {

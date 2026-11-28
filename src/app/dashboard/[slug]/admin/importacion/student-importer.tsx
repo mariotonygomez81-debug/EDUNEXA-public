@@ -63,7 +63,7 @@ export default function StudentImporter({slug,years,divisions}:Props){
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="plantilla_alumnos_edunexa.xlsx";a.click();URL.revokeObjectURL(url);
  }
  function submit(){
-  const clean=rows.map(({row,errors,...student})=>student);
+  const clean=rows.map(({student_number,first_name,last_name,birth_date,email})=>({student_number,first_name,last_name,birth_date,email}));
   startTransition(()=>bulkImportStudents(slug,yearId,divisionId,clean));
  }
  return <div className="space-y-5">

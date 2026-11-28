@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, ClipboardCheck, FileText, ShieldAlert } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, ShieldAlert } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
 import PrintButton from "./print-button";
