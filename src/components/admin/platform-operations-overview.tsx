@@ -59,6 +59,9 @@ export default function PlatformOperationsOverview() {
   const [selectedCloneId,setSelectedCloneId] = useState("");
   const [cloneActionBusy,setCloneActionBusy] = useState(false);
   const [cloneActionMessage,setCloneActionMessage] = useState("");
+  const [cloneAuditEvents,setCloneAuditEvents] = useState<AuditEvent[]>([]);
+  const [cloneAuditLoading,setCloneAuditLoading] = useState(false);
+  const [cloneAuditError,setCloneAuditError] = useState("");
   const [privilegeRequests,setPrivilegeRequests] = useState<ApiRow[]>([]);
   const [selectedPrivilegeRequestId,setSelectedPrivilegeRequestId] = useState("");
   const [privilegeRequestFilter,setPrivilegeRequestFilter] = useState("all");
@@ -180,6 +183,38 @@ export default function PlatformOperationsOverview() {
   },[appliedAuditFilters]);
 
   const selectedClone=cloneJobs.find(row=>str(row.id)===selectedCloneId)||cloneJobs[0]||null;
+  useEffect(()=>{
+    const jobId=str(selectedClone?.id);
+    if(!jobId){setCloneAuditEvents([]);setCloneAuditError("");return;}
+    let cancelled=false;
+    async function loadCloneAudit(){
+      setCloneAuditLoading(true);setCloneAuditError("");setCloneAuditEvents([]);
+      try {
+        const rows:AuditEvent[]=[];
+        let cursor:AuditEvent|null=null;
+        while(true){
+          const params=new URLSearchParams({limit:"100",search:jobId,
+            ...(str(selectedClone?.target_institution_id)?{institutionId:str(selectedClone?.target_institution_id)}:{})});
+          if(cursor){params.set("before",cursor.occurred_at);params.set("beforeId",cursor.id);}
+          const response=await fetch("/api/platform/audit?"+params.toString(),{cache:"no-store"});
+          const payload=await response.json().catch(()=>({}));
+          if(!response.ok)throw new Error(typeof payload.error==="string"?payload.error:"No se pudo recuperar la auditoría de la clonación.");
+          const batch=Array.isArray(payload.events)?payload.events as AuditEvent[]:[];
+          rows.push(...batch.filter(event=>event.target_type==="clone_job"&&event.target_id===jobId));
+          if(batch.length<100)break;
+          const next=batch[batch.length-1];
+          if(cursor&&next.id===cursor.id&&next.occurred_at===cursor.occurred_at)throw new Error("La paginación de auditoría no avanzó.");
+          cursor=next;
+        }
+        rows.sort((a,b)=>new Date(a.occurred_at).getTime()-new Date(b.occurred_at).getTime()||a.id.localeCompare(b.id));
+        if(!cancelled)setCloneAuditEvents(rows);
+      }catch(cause){
+        if(!cancelled){setCloneAuditEvents([]);setCloneAuditError(cause instanceof Error?cause.message:"No se pudo recuperar la cronología.");}
+      }finally{if(!cancelled)setCloneAuditLoading(false);}
+    }
+    void loadCloneAudit();
+    return ()=>{cancelled=true;};
+  },[selectedClone?.id,selectedClone?.target_institution_id]);
   async function approveCloneJob() {
     if(!selectedClone||cloneActionBusy||str(selectedClone.status)!=="pending_approval")return;
     if(str(selectedClone.copy_mode)!=="configuration_only") {
@@ -865,6 +900,34 @@ export default function PlatformOperationsOverview() {
           </dl>
           {str(selectedClone.status)==="pending_approval"&&<button type="button" disabled={cloneActionBusy||str(selectedClone.copy_mode)!=="configuration_only"} onClick={()=>void approveCloneJob()} className="rounded-md border border-emerald-300/30 bg-emerald-300/10 px-3 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-50">{cloneActionBusy?"Procesando…":"Aprobar clonación"}</button>}
           {cloneActionMessage&&<p role="status" className="rounded-md border border-white/10 bg-slate-900/70 p-2 text-xs text-slate-300">{cloneActionMessage}</p>}
+          <div className="space-y-2 rounded-lg border border-white/10 bg-slate-950/50 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h5 className="text-xs font-bold text-white">Cronología de auditoría</h5>
+              <span className="text-[10px] text-slate-500">{cloneAuditEvents.length} eventos vinculados</span>
+            </div>
+            {cloneAuditLoading?<p className="text-xs text-slate-400">Recuperando eventos persistidos…</p>
+            :cloneAuditError?<p role="alert" className="text-xs text-rose-200">{cloneAuditError}</p>
+            :cloneAuditEvents.length===0?<p className="text-xs text-slate-400">No hay eventos de auditoría vinculados a este ID de trabajo.</p>
+            :<ol className="space-y-3">{cloneAuditEvents.map(event=>{
+              const metadata=event.metadata_redacted&&typeof event.metadata_redacted==="object"?event.metadata_redacted:{};
+              const attempt=typeof metadata.attempt==="number"?metadata.attempt:null;
+              const action=event.action;
+              const label=action==="platform.clone.approval_required"||action==="platform.clone.approval_required.migration"?"Solicitud registrada · pendiente de aprobación independiente"
+                :action==="platform.clone.approve"?"Aprobación independiente registrada"
+                :action==="platform.clone.worker.start"?(attempt!==null&&attempt>1?"Reintento automático · intento "+attempt:"Inicio del trabajador")
+                :action==="platform.clone.worker.exhausted"?"Intentos agotados tras vencimiento de lease"
+                :action==="platform.clone.worker.finish"?(str(metadata.status)==="queued"?"Intento fallido · trabajo reencolado":str(metadata.status)==="failed"?"Resultado final · clonación fallida":event.outcome==="success"?"Resultado final · clonación completada":"Resultado del trabajador")
+                :action;
+              return <li key={event.id} className="relative border-l border-white/15 pl-3">
+                <p className="text-xs font-semibold text-slate-200">{label}</p>
+                <p className="mt-0.5 text-[10px] text-slate-500">{date(event.occurred_at)} · {event.outcome||"Resultado no informado"}</p>
+                <p className="mt-0.5 break-all text-[10px] text-slate-400">{action}</p>
+                {typeof metadata.failure_code==="string"&&<p className="mt-0.5 break-all text-[10px] text-rose-200">Código de fallo: {metadata.failure_code}</p>}
+                {typeof metadata.attempt_count==="number"&&<p className="mt-0.5 text-[10px] text-slate-400">Intentos registrados: {metadata.attempt_count}</p>}
+              </li>;
+            })}</ol>}
+            <p className="text-[10px] leading-4 text-slate-500">Se muestran únicamente eventos persistidos cuyo objetivo es este ID de trabajo. Un vencimiento de lease se indica solo cuando existe el evento de agotamiento registrado; los reintentos se identifican por el número de intento del evento de inicio.</p>
+          </div>
           <p className="text-[10px] leading-5 text-slate-500">La RPC de aprobación aplica la segunda aprobación independiente. El trabajador procesa exclusivamente el registro de configuración permitido y mantiene fuera claves, datos personales, membresías y expedientes. La interfaz no reclama trabajos ni suplanta el secreto del trabajador.</p>
         </article>}
       </div>}
