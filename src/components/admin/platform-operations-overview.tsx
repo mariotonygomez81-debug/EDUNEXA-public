@@ -447,7 +447,7 @@ export default function PlatformOperationsOverview() {
     });
   },[privilegeLifecycleSummary]);
   const privilegePendingAge=useMemo(()=>{
-    const now=Date.parse("2026-11-28T20:07:58-03:00");
+    const now=Date.now();
     const ranges=[{key:"lt1d",label:"Menos de 24 horas",min:0,max:24*60*60*1000},{key:"1to3d",label:"De 1 a 3 días",min:24*60*60*1000,max:3*24*60*60*1000},{key:"3to7d",label:"De 3 a 7 días",min:3*24*60*60*1000,max:7*24*60*60*1000},{key:"gte7d",label:"7 días o más",min:7*24*60*60*1000,max:Infinity}];
     return (["grant","revoke"] as const).map(operation=>{
       const pendingRows=privilegeRequests.filter(row=>{
@@ -494,6 +494,18 @@ export default function PlatformOperationsOverview() {
         pendingTotal,recognized,unmapped:pendingTotal-recognized,stages:stageSummaries};
     });
   },[privilegeRequests]);
+  const privilegePendingStageComparison=useMemo(()=>privilegePendingStageAge.map(operation=>{
+    const stages=operation.stages.map(stage=>{
+      const older=stage.ranges.filter(range=>range.key==="3to7d"||range.key==="gte7d")
+        .reduce((sum,range)=>sum+range.count,0);
+      return {key:stage.key,label:stage.label,count:older,denominator:stage.denominator,
+        sufficient:stage.sufficient,share:stage.sufficient?older/stage.denominator*100:null};
+    });
+    const comparable=stages.length===3&&stages.every(stage=>stage.sufficient&&stage.share!==null);
+    const shares=comparable?stages.map(stage=>stage.share as number):[];
+    const spread=comparable?Math.max(...shares)-Math.min(...shares):null;
+    return {operation:operation.operation,label:operation.label,stages,comparable,spread};
+  }),[privilegePendingStageAge]);
   const privilegePerformanceTimeline=useMemo(()=>{
     const periods=new Map<string,{grant:Record<"approval"|"claim"|"completion"|"total",number[]>;revoke:Record<"approval"|"claim"|"completion"|"total",number[]>;requests:{grant:number;revoke:number}}>();
     const validTime=(value:unknown)=>{
@@ -1096,6 +1108,18 @@ export default function PlatformOperationsOverview() {
             </div>)}</div>
           </div>)}</div>
           <p className="text-[9px] leading-4 text-slate-500">Etapas determinadas solo por status: pending/pending_approval → created_at; approved/queued → approved_at; running/executing → claimed_at. Fechas ausentes, inválidas o futuras se excluyen del denominador de su etapa. Los rangos son descriptivos; no representan vencimientos ni causas. Corte temporal: momento de consulta. Datos limitados a las solicitudes ya cargadas (máximo 100).</p>
+        </div>
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <div><h5 className="text-xs font-bold text-slate-200">Comparación de antigüedad entre etapas</h5><p className="mt-1 text-[10px] text-slate-500">Participación de solicitudes con 3 días o más dentro de cada etapa; comparación separada por tipo de operación.</p></div>
+          <div className="grid gap-2 lg:grid-cols-2">{privilegePendingStageComparison.map(operation=><div key={operation.operation} className="rounded-md border border-white/10 bg-black/20 p-3">
+            <h6 className="text-xs font-semibold text-slate-200">{operation.label}</h6>
+            <div className="mt-3 space-y-2">{operation.stages.map(stage=><div key={stage.key} className="flex flex-wrap items-center justify-between gap-2 rounded bg-slate-900/80 p-2">
+              <span className="text-[10px] text-slate-300">{stage.label}</span>
+              <span className="text-[10px] tabular-nums text-slate-200">{stage.count}/{stage.denominator} · {stage.sufficient&&stage.share!==null?stage.share.toFixed(1)+"%":"Muestra insuficiente"}</span>
+            </div>)}</div>
+            <p className="mt-2 text-[10px] text-slate-400">{operation.comparable&&operation.spread!==null?"Diferencia entre la mayor y menor proporción: "+operation.spread.toFixed(1)+" puntos porcentuales.":"Comparación no disponible: cada una de las tres etapas necesita al menos 5 registros con fecha válida."}</p>
+          </div>)}</div>
+          <p className="text-[9px] leading-4 text-slate-500">El indicador agrega los rangos de 3–7 días y 7 días o más. Las diferencias son descriptivas y no atribuyen causas, vencimientos ni incumplimientos. Solo se calcula la amplitud entre etapas cuando las tres cumplen el umbral mínimo.</p>
         </div>
           <div><h5 className="text-xs font-bold text-slate-200">Evolución temporal del rendimiento</h5><p className="mt-1 text-[10px] text-slate-500">Agrupación mensual según la fecha real de creación. Solo aparecen meses presentes en las solicitudes cargadas.</p></div>
           {privilegePerformanceTimeline.length===0?<p className="rounded-md border border-white/10 p-3 text-[10px] text-slate-500">No hay solicitudes grant/revoke con fecha de creación válida para construir la evolución.</p>
