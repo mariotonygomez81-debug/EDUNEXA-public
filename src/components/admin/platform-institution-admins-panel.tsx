@@ -35,6 +35,9 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [message, setMessage] = useState("");
   const [adminSearch, setAdminSearch] = useState("");
   const [adminStatusFilter, setAdminStatusFilter] = useState("all");
+  const [transferFromId, setTransferFromId] = useState("");
+  const [transferToUserId, setTransferToUserId] = useState("");
+  const [transferReason, setTransferReason] = useState("");
 
   const selectedInstitution = institutions.find((item) => item.id === institutionId) ?? null;
 
@@ -136,6 +139,60 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
     } finally {
       setBusy("");
     }
+  }
+
+  async function transferAdministrator(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const current = administrators.find((admin) => admin.membership_id === transferFromId && admin.status === "active");
+    const targetUserId = transferToUserId.trim();
+    if (!selectedInstitution || selectedInstitution.status !== "active" || !current) {
+      setMessage("Seleccioná una institución activa y un responsable actual que siga activo."); return;
+    }
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(targetUserId)) {
+      setMessage("Ingresá un UUID válido del nuevo responsable en Supabase Auth."); return;
+    }
+    if (targetUserId.toLowerCase() === current.user_id.toLowerCase()) {
+      setMessage("El nuevo responsable debe ser una persona distinta del responsable actual."); return;
+    }
+    if (!reasonRequired(transferReason)) { setMessage("El motivo debe contener al menos 12 caracteres."); return; }
+    const targetLabel = targetUserId;
+    if (!window.confirm(`Se asignará primero el acceso a ${targetLabel}. Solo si la asignación se confirma se revocará a ${current.email || current.user_id}. Si la revocación falla, ambos quedarán activos. ¿Continuar?`)) return;
+    setBusy("transfer"); setMessage("");
+    let assignedMembershipId = "";
+    try {
+      const assigned = await fetch(`/api/platform/institutions/${institutionId}/administrators`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ userId: targetUserId, reason: transferReason.trim() }),
+      });
+      const assignedData = await assigned.json().catch(() => ({}));
+      if (!assigned.ok) throw new Error(typeof assignedData.error === "string" ? assignedData.error : "No se pudo confirmar la asignación del reemplazante.");
+      assignedMembershipId = assignedData.administrator?.membership_id ?? "";
+      if (!assignedMembershipId || assignedData.administrator?.user_id?.toLowerCase() !== targetUserId.toLowerCase()) {
+        await loadAdministrators();
+        setMessage("La respuesta de asignación no permitió identificar al nuevo responsable. No se revocó al anterior; revisá el listado antes de continuar.");
+        return;
+      }
+    } catch (error) {
+      await loadAdministrators();
+      setMessage(`${error instanceof Error ? error.message : "No se pudo confirmar la asignación."} No se intentó revocar al responsable actual.`);
+      return;
+    }
+    try {
+      const revoked = await fetch(`/api/platform/institutions/${institutionId}/administrators/${current.membership_id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ reason: transferReason.trim() }),
+      });
+      const revokedData = await revoked.json().catch(() => ({}));
+      if (!revoked.ok) throw new Error(typeof revokedData.error === "string" ? revokedData.error : "No se pudo confirmar la revocación del responsable anterior.");
+      setTransferToUserId(""); setTransferReason(""); setTransferFromId("");
+      await loadAdministrators(); router.refresh();
+      setMessage("Cambio completado: el nuevo responsable quedó asignado y el acceso del anterior fue revocado.");
+    } catch (error) {
+      await loadAdministrators(); router.refresh();
+      setMessage(`El nuevo responsable fue asignado, pero no se confirmó la revocación del anterior (${error instanceof Error ? error.message : "respuesta no confirmada"}). No se revirtió la asignación: revisá el listado; pueden quedar ambos responsables activos.`);
+    } finally { setBusy(""); }
   }
 
   async function inviteAdministrator(event: React.FormEvent<HTMLFormElement>) {
@@ -286,6 +343,17 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
             <input value={inviteLastName} onChange={(event) => setInviteLastName(event.target.value)} placeholder="Apellido" aria-label="Apellido del administrador" minLength={2} maxLength={80} required className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600"/>
             <input value={inviteReason} onChange={(event) => setInviteReason(event.target.value)} placeholder="Motivo de la invitación (mínimo 12 caracteres)" aria-label="Motivo de la invitación" minLength={12} maxLength={1000} required className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 md:col-span-2"/>
             <div className="md:col-span-2"><button type="submit" disabled={!!busy || !selectedInstitution || selectedInstitution.status !== "active"} className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50"><UserPlus size={15}/>{busy === "invite" ? "Enviando invitación…" : "Enviar invitación"}</button></div>
+          </form>
+
+          <form onSubmit={transferAdministrator} className="space-y-3 rounded-xl border border-amber-200/20 bg-amber-950/15 p-4">
+            <div><p className="text-xs font-bold text-amber-100">Reemplazar responsable institucional</p><p className="mt-1 text-[11px] leading-5 text-slate-400">Primero se asigna el nuevo administrador. El anterior solo se revoca después de confirmar esa asignación. Si la revocación no se completa, se conservan ambos accesos para evitar dejar al colegio sin responsable.</p></div>
+            <div className="grid gap-2 md:grid-cols-2">
+              <label className="space-y-1"><span className="text-[11px] font-semibold text-slate-300">Responsable actual</span><select value={transferFromId || administrators.find((admin) => admin.status === "active")?.membership_id || ""} onChange={(event) => setTransferFromId(event.target.value)} className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white" required><option value="" disabled>Seleccionar responsable activo</option>{administrators.filter((admin) => admin.status === "active").map((admin) => <option key={admin.membership_id} value={admin.membership_id}>{admin.display_name || admin.email || admin.user_id}</option>)}</select></label>
+              <label className="space-y-1"><span className="text-[11px] font-semibold text-slate-300">UUID del reemplazante</span><input value={transferToUserId} onChange={(event) => setTransferToUserId(event.target.value)} placeholder="UUID de usuario existente en Auth" className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600" required/></label>
+            </div>
+            <label className="block space-y-1"><span className="text-[11px] font-semibold text-slate-300">Motivo del cambio (mínimo 12 caracteres)</span><input value={transferReason} onChange={(event) => setTransferReason(event.target.value)} minLength={12} maxLength={1000} placeholder="Motivo institucional del reemplazo" className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600" required/></label>
+            <button type="submit" disabled={!!busy || !selectedInstitution || selectedInstitution.status !== "active" || !administrators.some((admin) => admin.status === "active")} className="rounded-lg border border-amber-200/25 bg-amber-200/10 px-4 py-2.5 text-sm font-bold text-amber-100 disabled:opacity-50">{busy === "transfer" ? "Realizando cambio seguro…" : "Asignar reemplazante y luego revocar anterior"}</button>
+            {administrators.filter((admin) => admin.status === "active").length === 0 && <p className="text-xs text-amber-200">No hay un responsable activo para reemplazar.</p>}
           </form>
 
           {message && <p role="status" className="rounded-lg border border-cyan-200/20 bg-cyan-200/[0.06] px-3 py-2 text-sm text-cyan-100">{message}</p>}
