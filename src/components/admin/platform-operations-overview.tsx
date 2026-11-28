@@ -21,6 +21,7 @@ type AuditEvent = {
   metadata_redacted: Record<string, unknown>;
 };
 const str = (value: unknown) => typeof value === "string" ? value : "";
+const csvCell = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
 const date = (value: string) => {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? "Fecha no disponible" : new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" }).format(parsed);
@@ -215,6 +216,34 @@ export default function PlatformOperationsOverview() {
     void loadCloneAudit();
     return ()=>{cancelled=true;};
   },[selectedClone?.id,selectedClone?.target_institution_id]);
+  function exportCloneAuditCsv() {
+    if(!selectedClone||cloneAuditEvents.length===0||cloneAuditLoading)return;
+    const header=["Fecha","Acción","Resultado","ID del trabajo","Institución destino","Intento","Intentos registrados","Código de fallo"];
+    const rows=cloneAuditEvents.map(event=>{
+      const metadata=event.metadata_redacted&&typeof event.metadata_redacted==="object"?event.metadata_redacted:{};
+      return [
+        event.occurred_at,
+        event.action,
+        event.outcome,
+        event.target_id,
+        event.institution_id,
+        typeof metadata.attempt==="number"?metadata.attempt:"",
+        typeof metadata.attempt_count==="number"?metadata.attempt_count:"",
+        typeof metadata.failure_code==="string"?metadata.failure_code:"",
+      ];
+    });
+    const csv="\\uFEFF"+[header,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+    const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;
+    link.download="edunexa-clonacion-"+str(selectedClone.id)+"-auditoria.csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   async function approveCloneJob() {
     if(!selectedClone||cloneActionBusy||str(selectedClone.status)!=="pending_approval")return;
     if(str(selectedClone.copy_mode)!=="configuration_only") {
@@ -903,7 +932,7 @@ export default function PlatformOperationsOverview() {
           <div className="space-y-2 rounded-lg border border-white/10 bg-slate-950/50 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h5 className="text-xs font-bold text-white">Cronología de auditoría</h5>
-              <span className="text-[10px] text-slate-500">{cloneAuditEvents.length} eventos vinculados</span>
+              <div className="flex items-center gap-2"><span className="text-[10px] text-slate-500">{cloneAuditEvents.length} eventos vinculados</span><button type="button" onClick={exportCloneAuditCsv} disabled={cloneAuditLoading||cloneAuditEvents.length===0} className="inline-flex items-center gap-1.5 rounded-md border border-white/15 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:bg-white/[.05] disabled:cursor-not-allowed disabled:opacity-40"><Download size={12}/>Exportar CSV</button></div>
             </div>
             {cloneAuditLoading?<p className="text-xs text-slate-400">Recuperando eventos persistidos…</p>
             :cloneAuditError?<p role="alert" className="text-xs text-rose-200">{cloneAuditError}</p>
