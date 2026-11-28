@@ -69,7 +69,7 @@ export default async function ReportCardsPage({
   const selectedPeriod = periods.find((item) => item.id === selectedPeriodId) ?? periods[0];
 
   // Bandeja institucional: concentra boletines que esperan aprobación o publicación.
-  let reviewQueue: ReviewWorkflow[] = [];
+  const reviewQueue: ReviewWorkflow[] = [];
   const canUseReviewQueue = canManageGrades || canApproveReportCards || canPublishReportCards;
   if (selectedPeriod && canUseReviewQueue) {
     for (let offset = 0; ; offset += 500) {

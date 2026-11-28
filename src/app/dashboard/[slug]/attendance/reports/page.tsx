@@ -130,9 +130,9 @@ export default async function AttendanceReportsPage({
     division.id, `${courseNames.get(division.course_id) ?? "Curso"} · ${division.name}`,
   ] as const));
 
-  let sessions: { id: string; division_id: string; held_on: string }[] = [];
+  const sessions: { id: string; division_id: string; held_on: string }[] = [];
   let records: { student_id: string; status: string; session_id: string }[] = [];
-  let students: { id: string; student_number: string | null; first_name: string; last_name: string }[] = [];
+  const students: { id: string; student_number: string | null; first_name: string; last_name: string }[] = [];
   let loadError = false;
   if (!invalidRange) {
     const selectedDivisionAllowed = !divisionFilter || accessibleDivisionIds.includes(divisionFilter);

@@ -320,7 +320,7 @@ export default async function AppointmentsPage({
                             })}
                           </div>
                         </section>
-                      ))}
+                      )) : null}
                     </div>
                     {historyStudentGroups.length ? (
                       <section className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">

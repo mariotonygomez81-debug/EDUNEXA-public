@@ -74,9 +74,9 @@ export default async function PrefectAttendanceAlertsPage({ params, searchParams
   const courseNames = new Map((courses ?? []).map((item) => [item.id, item.name]));
   const divisionNames = new Map((divisions ?? []).map((item) => [item.id, `${courseNames.get(item.course_id) ?? "Curso"} · ${item.name}`]));
 
-  let sessions: Session[] = [];
+  const sessions: Session[] = [];
   let records: RecordRow[] = [];
-  let students: Student[] = [];
+  const students: Student[] = [];
   let loadError = false;
   const scopeIds = selectedDivision ? [selectedDivision] : divisionIds;
   if (!invalidRange && scopeIds.length) {

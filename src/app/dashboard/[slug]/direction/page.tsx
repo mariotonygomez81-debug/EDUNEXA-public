@@ -81,7 +81,6 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
       .eq("institution_id", institution.id).eq("status", "active"),
   ]);
   const boardDivisions = (allDivisions ?? []) as Division[];
-  const boardDivisionIds = boardDivisions.map((row) => row.id);
   const boardCourseIds = [...new Set(boardDivisions.map((row) => row.course_id))];
   const [{ data: boardCourses }, { data: attendanceSessions }] = await Promise.all([
     boardCourseIds.length
@@ -128,8 +127,8 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
     ?? boardPeriods.find((period) => period.ends_on <= todayForBoard)
     ?? boardPeriods[0]
     ?? null;
-  let gradeSummary = new Map<string, { subject: string; total: number; count: number }>();
-  let conductSummary = new Map<string, { muy_satisfactorio: number; satisfactorio: number; en_proceso: number; requiere_acompanamiento: number }>();
+  const gradeSummary = new Map<string, { subject: string; total: number; count: number }>();
+  const conductSummary = new Map<string, { muy_satisfactorio: number; satisfactorio: number; en_proceso: number; requiere_acompanamiento: number }>();
   let conductAvailable = permissions.has("prefect_conduct.manage");
   if (currentBoardPeriod) {
     const { data: boardAssessments } = await supabase.from("assessments")
