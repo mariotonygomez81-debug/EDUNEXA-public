@@ -341,6 +341,48 @@ export default function PlatformOperationsOverview() {
       days: [...days.entries()].slice(-14).map(([day, counts]) => ({ day, ...counts })),
     };
   }, [periodEvents, activeInstitutionId]);
+  const institutionComparison = useMemo(() => {
+    const groups = new Map<string, AuditEvent[]>();
+    for (const event of periodEvents) {
+      if (!event.institution_id) continue;
+      const current = groups.get(event.institution_id) || [];
+      current.push(event);
+      groups.set(event.institution_id, current);
+    }
+    const institutions = [...groups.entries()].map(([id, events]) => {
+      const failures = events.filter(event => event.outcome === "failed");
+      const actionCounts = new Map<string, number>();
+      for (const event of failures) {
+        const action = event.action || "Acción no informada";
+        actionCounts.set(action, (actionCounts.get(action) || 0) + 1);
+      }
+      const topAction = [...actionCounts.entries()].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]))[0];
+      const latest = [...events].sort((a,b) => new Date(b.occurred_at).getTime()-new Date(a.occurred_at).getTime())[0];
+      return { id, events: events.length, failures: failures.length, transactions: new Set(failures.map(event=>event.request_id || event.id)).size,
+        topAction: topAction?.[0] || "Sin fallos", topActionCount: topAction?.[1] || 0, latest: latest?.occurred_at || "" };
+    }).sort((a,b) => b.failures-a.failures || b.events-a.events || a.id.localeCompare(b.id));
+    const actionMap = new Map<string, Map<string, number>>();
+    for (const event of periodEvents) {
+      if (event.outcome !== "failed" || !event.institution_id) continue;
+      const action = event.action || "Acción no informada";
+      const byInstitution = actionMap.get(action) || new Map<string,number>();
+      byInstitution.set(event.institution_id, (byInstitution.get(event.institution_id) || 0) + 1);
+      actionMap.set(action, byInstitution);
+    }
+    const actions = [...actionMap.entries()].map(([action, counts]) => ({
+      action, total: [...counts.values()].reduce((sum,count)=>sum+count,0), institutions: counts.size
+    })).sort((a,b)=>b.total-a.total || a.action.localeCompare(b.action)).slice(0,8);
+    const days = [...new Set(periodEvents.filter(event=>event.institution_id)
+      .map(event=>event.occurred_at.slice(0,10)))].sort().slice(-14);
+    const trendInstitutions = institutions.slice(0,6).map(institution => ({
+      ...institution,
+      days: days.map(day => {
+        const events = groups.get(institution.id)!.filter(event=>event.occurred_at.slice(0,10)===day);
+        return { day, total: events.length, failures: events.filter(event=>event.outcome==="failed").length };
+      })
+    }));
+    return { institutions, actions, days, trendInstitutions };
+  }, [periodEvents]);
   const openIncident = useCallback(async (eventId: string) => {
     setIncidentLoading(true); setIncidentError(""); setSelectedIncident(null); setIncidentTimeline([]);
     try {
@@ -474,6 +516,54 @@ export default function PlatformOperationsOverview() {
           }} className="rounded-md border border-cyan-200/20 px-3 py-2 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/10">Ver fallos</button>
         </article>)}</div>}
       <p className="text-[10px] leading-5 text-slate-500">Los conteos se calculan sobre las páginas de auditoría cargadas y el período seleccionado. Los éxitos posteriores solo indican eventos correctos relacionados por request ID u objetivo; no prueban por sí solos la resolución del incidente. Cargá más eventos para ampliar el análisis.</p>
+    </section>
+
+    <section className="space-y-3 rounded-xl border border-violet-200/15 bg-violet-950/10 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h3 className="text-sm font-bold text-white">Comparación entre instituciones</h3>
+          <p className="mt-1 text-xs text-slate-400">Ranking de fallos, acciones más recurrentes y evolución temporal sobre el mismo conjunto de auditoría.</p></div>
+        <span className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-slate-400">{institutionComparison.institutions.length} instituciones</span>
+      </div>
+      {institutionComparison.institutions.length===0
+        ? <p className="rounded-lg border border-white/10 p-4 text-center text-xs text-slate-400">No hay eventos institucionales en las páginas cargadas.</p>
+        : <>
+          <div className="overflow-x-auto rounded-lg border border-white/10">
+            <table className="w-full min-w-[680px] text-left text-xs">
+              <thead className="bg-white/5 text-[10px] uppercase text-slate-400"><tr><th className="px-3 py-2">Institución</th><th className="px-3 py-2">Fallos</th><th className="px-3 py-2">Transacciones</th><th className="px-3 py-2">Acción más recurrente</th><th className="px-3 py-2">Último evento</th><th className="px-3 py-2"></th></tr></thead>
+              <tbody>{institutionComparison.institutions.slice(0,15).map(item=><tr key={item.id} className="border-t border-white/5">
+                <td className="px-3 py-2 font-mono text-[10px] text-slate-300">{item.id}</td>
+                <td className="px-3 py-2 font-semibold text-rose-100">{item.failures}</td>
+                <td className="px-3 py-2 text-slate-300">{item.transactions}</td>
+                <td className="px-3 py-2 text-slate-300">{item.topAction}<span className="ml-1 text-slate-500">({item.topActionCount})</span></td>
+                <td className="px-3 py-2 text-slate-400">{item.latest?date(item.latest):"—"}</td>
+                <td className="px-3 py-2"><button type="button" onClick={()=>setSelectedInstitutionId(item.id)} className="text-[10px] font-semibold text-cyan-200 hover:underline">Analizar</button></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
+          <div className="grid gap-3 xl:grid-cols-2">
+            <div className="rounded-lg border border-white/10 bg-black/20 p-3">
+              <h4 className="text-xs font-semibold text-violet-100">Acciones con más fallos entre instituciones</h4>
+              {institutionComparison.actions.length===0?<p className="mt-2 text-xs text-slate-500">No se registran fallos institucionales.</p>:<div className="mt-2 space-y-2">{institutionComparison.actions.map(item=><div key={item.action} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-white/5 pb-2 last:border-0">
+                <span className="break-words text-xs text-slate-300">{item.action}</span><span className="text-sm font-semibold text-rose-100">{item.total} fallos</span><span className="text-[10px] text-slate-500">{item.institutions} inst.</span>
+              </div>)}</div>}
+            </div>
+            <div className="rounded-lg border border-white/10 bg-black/20 p-3">
+              <h4 className="text-xs font-semibold text-violet-100">Evolución diaria · hasta 6 instituciones con más fallos</h4>
+              {institutionComparison.days.length===0?<p className="mt-2 text-xs text-slate-500">Sin actividad temporal para comparar.</p>:<div className="mt-2 space-y-3">{institutionComparison.trendInstitutions.map(item=>{
+                const peak=Math.max(1,...item.days.map(day=>day.total));
+                return <div key={item.id}>
+                  <p className="mb-1 truncate font-mono text-[10px] text-slate-400">{item.id}</p>
+                  <div className="flex h-3 items-end gap-px">{item.days.map(day=><div key={day.day} title={day.day+": "+day.total+" eventos, "+day.failures+" fallos"} className="flex-1 overflow-hidden rounded-t-sm bg-white/10" style={{height:Math.max(2,day.total/peak*100)+"%"}}>
+                    <div className="w-full bg-rose-300" style={{height:day.total?day.failures/day.total*100+"%":"0%"}}/>
+                  </div>)}</div>
+                  <p className="mt-1 text-[9px] text-slate-500">{item.failures} fallos · {item.events} eventos en el período</p>
+                </div>;
+              })}</div>}
+              <p className="mt-2 text-[10px] text-slate-500">Cada barra representa un día con actividad compartido entre instituciones; el segmento rojo indica fallos.</p>
+            </div>
+          </div>
+        </>}
+      <p className="text-[10px] leading-5 text-slate-500">Comparación limitada a las páginas de auditoría cargadas y al período seleccionado. Se muestran hasta 15 instituciones y 6 series temporales; las acciones resumen los 8 tipos más recurrentes. Cargá más eventos para ampliar la cobertura.</p>
     </section>
 
     <section className="space-y-3 rounded-xl border border-cyan-200/15 bg-cyan-950/10 p-4">
