@@ -193,19 +193,33 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
   }
 
   async function changeStatus(institution: PlatformInstitution, nextStatus: "active" | "suspended") {
-    const reasonText=window.prompt(nextStatus==="suspended"?"Motivo de suspensión (mínimo 12 caracteres):":"Motivo de activación (mínimo 12 caracteres):");
-    if(!reasonText||reasonText.trim().length<12){setMessage("La operación requiere un motivo de al menos 12 caracteres.");return;}
-    setBusy(institution.id);setMessage("");
-    try{
-      const response=await fetch(`/api/platform/institutions/${institution.id}/status`,{
-        method:"PATCH",headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},
-        body:JSON.stringify({status:nextStatus,expectedUpdatedAt:institution.updated_at,reason:reasonText.trim()}),
+    const actionLabel = nextStatus === "suspended" ? "suspender" : "activar";
+    const reasonText = window.prompt(nextStatus === "suspended" ? "Motivo de suspensión (mínimo 12 caracteres):" : "Motivo de activación (mínimo 12 caracteres):");
+    if (!reasonText || reasonText.trim().length < 12) {
+      setMessage("La operación requiere un motivo de al menos 12 caracteres.");
+      return;
+    }
+    const confirmation = nextStatus === "suspended"
+      ? `Vas a suspender "${institution.display_name}" (${institution.slug}). El estado de toda la institución cambiará a suspendido. Motivo: ${reasonText.trim()}\n\n¿Confirmás esta operación?`
+      : `Vas a activar "${institution.display_name}" (${institution.slug}). El estado de toda la institución cambiará a activo. Motivo: ${reasonText.trim()}\n\n¿Confirmás esta operación?`;
+    if (!window.confirm(confirmation)) return;
+    setBusy(institution.id);
+    setMessage("");
+    try {
+      const response = await fetch(`/api/platform/institutions/${institution.id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ status: nextStatus, expectedUpdatedAt: institution.updated_at, reason: reasonText.trim() }),
       });
-      const data=await response.json().catch(()=>({}));
-      if(!response.ok)throw new Error(typeof data.error==="string"?data.error:"No se pudo cambiar el estado.");
-      setMessage(nextStatus==="active"?"Institución activada.":"Institución suspendida.");router.refresh();
-    }catch(error){setMessage(error instanceof Error?error.message:"Error al cambiar el estado.");}
-    finally{setBusy("");}
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo cambiar el estado.");
+      setMessage(nextStatus === "active" ? "Institución activada y cambio registrado." : "Institución suspendida y cambio registrado.");
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : `Error al ${actionLabel} la institución.`);
+    } finally {
+      setBusy("");
+    }
   }
 
   const fieldClass="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-cyan-300/50 focus:outline-none";
