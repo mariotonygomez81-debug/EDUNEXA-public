@@ -1287,6 +1287,42 @@ export default function PlatformOperationsOverview() {
               <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-cyan-100">Comparación cronológica del incidente</h5><span className="text-[10px] text-slate-500">{incidentTimeline.length} evento{incidentTimeline.length===1?"":"s"} relacionados</span></div>
               <p className="text-[10px] text-slate-500">Cada evento se clasifica frente al inmediatamente anterior usando request_id, acción y objetivo exacto. Un request_id compartido vincula la solicitud, pero no convierte automáticamente un evento en reintento.</p>
               {incidentTimeline.length>0&&(()=>{
+                const requestGroups=new Map<string,{requestId:string;events:AuditEvent[];firstIndex:number}>();
+                incidentTimeline.forEach((event,index)=>{
+                  if(!event.request_id)return;
+                  const existing=requestGroups.get(event.request_id);
+                  if(existing)existing.events.push(event);
+                  else requestGroups.set(event.request_id,{requestId:event.request_id,events:[event],firstIndex:index});
+                });
+                const groups=[...requestGroups.values()].filter(group=>group.events.length>1).sort((a,b)=>a.firstIndex-b.firstIndex);
+                return <div className="rounded-lg border border-cyan-200/15 bg-cyan-200/[.025] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-cyan-100">Solicitudes agrupadas por request_id</p><span className="text-[10px] text-slate-500">{groups.length} solicitud{groups.length===1?"":"es"} con varios eventos</span></div>
+                  <p className="mt-1 text-[10px] leading-4 text-slate-400">Se agrupan únicamente eventos con el mismo request_id no vacío. El grupo representa una solicitud compartida; no implica que sus eventos sean reintentos.</p>
+                  {groups.length===0?<p className="mt-2 text-[10px] text-slate-500">No hay request_id repetidos en esta cronología. Los eventos sin request_id se mantienen independientes.</p>
+                    :<div className="mt-3 space-y-2">{groups.map(group=>{
+                      const actions=[...new Set(group.events.map(event=>event.action).filter(Boolean))];
+                      const targets=[...new Map(group.events.filter(event=>event.target_type&&event.target_id).map(event=>[event.target_type+":"+event.target_id,{type:event.target_type,id:event.target_id}])).values()];
+                      const successful=group.events.filter(event=>event.outcome==="success").length;
+                      const failed=group.events.filter(event=>event.outcome==="failed").length;
+                      const other=group.events.length-successful-failed;
+                      return <div key={group.requestId} className="rounded-md border border-white/10 bg-slate-950/50 p-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2"><span className="break-all font-mono text-[10px] text-cyan-100">{group.requestId}</span><span className="text-[10px] text-slate-400">{group.events.length} eventos · {successful} correctos · {failed} fallidos · {other} otros</span></div>
+                        <p className="mt-1 text-[10px] text-slate-400">Acciones: {actions.length?actions.join(" · "):"Sin acción registrada"}</p>
+                        <p className="mt-1 text-[10px] text-slate-400">Objetivos: {targets.length?targets.map(target=>target.type+":"+target.id).join(" · "):"Sin objetivo completo registrado"}</p>
+                        <ol className="mt-2 space-y-1 border-l border-cyan-200/20 pl-3">{group.events.map(event=>{
+                          const index=incidentTimeline.findIndex(candidate=>candidate.id===event.id);
+                          const previous=index>0?incidentTimeline[index-1]:null;
+                          const relation=classifyAuditRelation(previous,event);
+                          return <li key={event.id} className="text-[10px] leading-4 text-slate-300">
+                            <span className="text-slate-500">#{index+1} · {date(event.occurred_at)}</span> — {event.action||"Acción no registrada"} · {event.target_type||"tipo sin dato"}:{event.target_id||"ID sin dato"} · {event.outcome||"resultado sin dato"}
+                            <span className="block text-slate-500">Relación con evento cronológico anterior: {relation.label}</span>
+                          </li>;
+                        })}</ol>
+                      </div>;
+                    })}</div>}
+                </div>;
+              })()}
+              {incidentTimeline.length>0&&(()=>{
                 const initial=incidentTimeline[0];
                 const later=incidentTimeline.slice(1);
                 const successful=later.filter(entry=>entry.outcome==="success").length;
