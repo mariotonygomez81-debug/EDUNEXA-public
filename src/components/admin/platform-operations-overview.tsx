@@ -63,29 +63,36 @@ const flattenAuditMetadata = (value: unknown, prefix = "", result: Record<string
 const classifyAuditRelation = (previous: AuditEvent | null, current: AuditEvent) => {
   if(!previous) return {label:"Evento inicial",detail:"Punto de partida de esta cronología.",kind:"initial" as const};
   const sameRequest=Boolean(previous.request_id)&&previous.request_id===current.request_id;
-  const sameTarget=Boolean(previous.target_type&&previous.target_id&&current.target_type&&current.target_id)
+  const hasPreviousTarget=Boolean(previous.target_type&&previous.target_id);
+  const hasCurrentTarget=Boolean(current.target_type&&current.target_id);
+  const sameTarget=hasPreviousTarget&&hasCurrentTarget
     &&previous.target_type===current.target_type&&previous.target_id===current.target_id;
+  const targetChanged=hasPreviousTarget&&hasCurrentTarget&&!sameTarget;
+  const targetIncomplete=!hasPreviousTarget||!hasCurrentTarget;
   const sameAction=Boolean(previous.action)&&previous.action===current.action;
   const beforeMetadata=previous.metadata_redacted&&typeof previous.metadata_redacted==="object"?previous.metadata_redacted:{};
   const currentMetadata=current.metadata_redacted&&typeof current.metadata_redacted==="object"?current.metadata_redacted:{};
   const beforeAttempt=beforeMetadata.attempt;
   const currentAttempt=currentMetadata.attempt;
   if(sameRequest&&sameTarget&&sameAction&&typeof beforeAttempt==="number"&&typeof currentAttempt==="number"&&currentAttempt>beforeAttempt) {
-    return {label:"Reintento identificado",detail:"Mismo request_id, acción y objetivo; el número de intento aumenta de "+beforeAttempt+" a "+currentAttempt+".",kind:"retry" as const};
+    return {label:"Reintento identificado",detail:"Coinciden request_id, acción y objetivo exacto; la marca explícita de intento aumenta de "+beforeAttempt+" a "+currentAttempt+".",kind:"retry" as const};
   }
   if(sameRequest&&sameTarget&&!sameAction) {
-    return {label:"Continuación de la solicitud",detail:"Coinciden request_id y objetivo; cambia la acción registrada.",kind:"continuation" as const};
+    return {label:"Continuación de la solicitud",detail:"El request_id y el objetivo exacto coinciden, pero cambia la acción registrada; se interpreta como otro paso de la misma solicitud, no como reintento.",kind:"continuation" as const};
+  }
+  if(sameRequest&&targetChanged) {
+    return {label:"Continuación · cambia el objetivo",detail:"El request_id coincide y el objetivo registrado cambia de "+previous.target_type+":"+previous.target_id+" a "+current.target_type+":"+current.target_id+". Se vincula a la misma solicitud, sin asumir que sea un reintento.",kind:"continuation" as const};
+  }
+  if(sameRequest&&targetIncomplete) {
+    return {label:"Misma solicitud · objetivo incompleto",detail:"El request_id coincide, pero al menos uno de los eventos no tiene tipo e ID de objetivo suficientes para confirmar si afecta al mismo recurso.",kind:"same-request-incomplete" as const};
   }
   if(sameRequest&&sameTarget) {
-    return {label:"Misma solicitud y objetivo",detail:"Coinciden request_id, acción y objetivo. Sin una marca explícita de intento no se puede afirmar que sea un reintento.",kind:"same-operation" as const};
-  }
-  if(sameRequest&&!sameTarget) {
-    return {label:"Misma solicitud · otro objetivo",detail:"Comparte request_id, pero el tipo o ID del objetivo es distinto.",kind:"same-request-other-target" as const};
+    return {label:"Misma solicitud y mismo paso",detail:"Coinciden request_id, acción y objetivo exacto. Sin una marca explícita de intento creciente no se puede afirmar que sea un reintento.",kind:"same-operation" as const};
   }
   if(sameTarget) {
-    return {label:"Operación independiente sobre el mismo objetivo",detail:"El objetivo coincide, pero request_id es distinto o no está disponible; no se atribuye a la misma operación.",kind:"same-target-independent" as const};
+    return {label:"Operación independiente sobre el mismo objetivo",detail:"El objetivo exacto coincide, pero request_id es distinto o no está disponible; no se atribuye a la misma operación.",kind:"same-target-independent" as const};
   }
-  return {label:"Operación independiente",detail:"No coincide request_id ni el objetivo exacto con el evento inmediatamente anterior.",kind:"independent" as const};
+  return {label:"Operación independiente",detail:"No coincide request_id y tampoco hay evidencia de un objetivo exacto compartido con el evento inmediatamente anterior.",kind:"independent" as const};
 };
 const statusText: Record<string,string> = {
   pending_approval: "Pendiente de segunda aprobación", pending: "Pendiente de aprobación",
