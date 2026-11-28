@@ -317,7 +317,6 @@ export default async function AppointmentsPage({
                                                             ) : null}
                                                           </article>
                                                         );
-                              );
                             })}
                           </div>
                         </section>

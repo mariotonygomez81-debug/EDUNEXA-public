@@ -131,7 +131,11 @@ export default async function MessagesPage({
             </div>
           ) : null}
 
-          {selectedStudentId && !selectedStudent ? (\n            <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">No tenés un vínculo autorizado con el alumno solicitado.</p>\n          ) : studentConversationsError ? (\n            <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">No fue posible cargar el historial autorizado de este alumno.</p>\n          ) : contactsResult.error ? (
+          {selectedStudentId && !selectedStudent ? (
+            <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">No tenés un vínculo autorizado con el alumno solicitado.</p>
+          ) : studentConversationsError ? (
+            <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800">No fue posible cargar el historial autorizado de este alumno.</p>
+          ) : contactsResult.error ? (
             <p className="text-sm text-amber-800">No fue posible cargar los contactos habilitados.</p>
           ) : contacts.length ? (
             <form action={createDirectConversation} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
