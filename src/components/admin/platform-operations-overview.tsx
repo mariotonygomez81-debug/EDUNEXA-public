@@ -45,6 +45,10 @@ export default function PlatformOperationsOverview() {
   const [items,setItems] = useState<Item[]>([]);
   const [alerts,setAlerts] = useState<AlertItem[]>([]);
   const [auditEvents,setAuditEvents] = useState<AuditEvent[]>([]);
+  const [delegations,setDelegations] = useState<ApiRow[]>([]);
+  const [selectedDelegationId,setSelectedDelegationId] = useState("");
+  const [delegationStatusFilter,setDelegationStatusFilter] = useState("all");
+  const [delegationSearch,setDelegationSearch] = useState("");
   const [selectedIncident,setSelectedIncident] = useState<AuditEvent|null>(null);
   const [incidentTimeline,setIncidentTimeline] = useState<AuditEvent[]>([]);
   const [incidentLoading,setIncidentLoading] = useState(false);
@@ -80,6 +84,7 @@ export default function PlatformOperationsOverview() {
       if (responses.some(response => !response.ok)) throw new Error("No se pudo recuperar el estado completo de las operaciones globales. No se muestran resultados parciales.");
       const [cloneData,delegationData,planData,requestData,auditData] = await Promise.all(responses.map(response => response.json()));
       const auditRows = Array.isArray(auditData.events) ? auditData.events as AuditEvent[] : [];
+      const delegationRows = Array.isArray(delegationData.delegations) ? delegationData.delegations as ApiRow[] : [];
       const next: Item[] = [];
       const nextAlerts: AlertItem[] = [];
       const add = (row: ApiRow, kind: Item["kind"], title: string, detail: string, href: string) => {
@@ -147,7 +152,7 @@ export default function PlatformOperationsOverview() {
         const rank=(item:AlertItem)=>item.tone==="critical"?0:item.group==="expiry"?1:item.group==="action"?2:3;
         return rank(a)-rank(b) || new Date(a.timestamp).getTime()-new Date(b.timestamp).getTime();
       });
-      setItems(next); setAlerts(nextAlerts); setAuditEvents(auditRows); setAuditHasMore(auditRows.length===100); setAuditPageError(""); setSelectedIncident(null);
+      setItems(next); setAlerts(nextAlerts); setDelegations(delegationRows); setAuditEvents(auditRows); setAuditHasMore(auditRows.length===100); setAuditPageError(""); setSelectedIncident(null);
     } catch (cause) {
       setError(cause instanceof Error?cause.message:"No se pudo actualizar el seguimiento.");
       setItems([]); setAlerts([]); setAuditEvents([]);
@@ -304,6 +309,37 @@ export default function PlatformOperationsOverview() {
     }).sort((a,b) => b.failureCount - a.failureCount
       || new Date(b.latestFailure.occurred_at).getTime() - new Date(a.latestFailure.occurred_at).getTime());
   }, [periodEvents]);
+  const delegationInbox = useMemo(() => {
+    const now=Date.now();
+    const normalized=delegations.map(row=>{
+      const id=str(row.id), status=str(row.status).toLowerCase(), expiresAt=str(row.expires_at);
+      const expires=expiresAt?new Date(expiresAt).getTime():Number.NaN;
+      const revokedAt=str(row.revoked_at)||str(row.completed_at);
+      const expired=Number.isFinite(expires)&&expires<=now&&status==="active";
+      const daysRemaining=Number.isFinite(expires)?Math.ceil((expires-now)/86_400_000):null;
+      const lifecycle=revokedAt||["revoked","cancelled","canceled"].includes(status)?"revoked":expired?"expired":status==="active"?"active":status==="pending"?"pending":status;
+      return {row,id,status,expiresAt,expires,revokedAt,daysRemaining,lifecycle};
+    });
+    const query=delegationSearch.trim().toLowerCase();
+    return normalized.filter(item=>{
+      if(delegationStatusFilter!=="all"&&item.lifecycle!==delegationStatusFilter)return false;
+      if(!query)return true;
+      return [item.id,str(item.row.institution_name),str(item.row.institution_slug),str(item.row.institution_id),
+        str(item.row.target_user_id),str(item.row.target_email),str(item.row.actor_user_id),str(item.row.reason),str(item.row.status)]
+        .join(" ").toLowerCase().includes(query);
+    }).sort((a,b)=>{
+      const rank=(item:typeof normalized[number])=>item.lifecycle==="expired"?0:item.lifecycle==="active"?1:item.lifecycle==="pending"?2:3;
+      return rank(a)-rank(b)||(a.expires-b.expires);
+    });
+  },[delegations,delegationSearch,delegationStatusFilter]);
+  const selectedDelegation = delegationInbox.find(item=>item.id===selectedDelegationId)||delegationInbox[0]||null;
+  const delegationAudit = useMemo(()=>{
+    if(!selectedDelegation)return [];
+    const requestId=str(selectedDelegation.row.request_id);
+    return auditEvents.filter(event=>(Boolean(selectedDelegation.id)&&event.target_id===selectedDelegation.id)
+      ||(Boolean(requestId)&&event.request_id===requestId))
+      .sort((a,b)=>new Date(b.occurred_at).getTime()-new Date(a.occurred_at).getTime());
+  },[auditEvents,selectedDelegation]);
   const institutionOptions = useMemo(() => [...new Set(periodEvents
     .map(event => event.institution_id).filter((value): value is string => Boolean(value)))]
     .sort((a,b) => a.localeCompare(b)), [periodEvents]);
@@ -766,6 +802,49 @@ export default function PlatformOperationsOverview() {
         </article>)}</div>}
       {auditHasMore&&<div className="flex justify-center"><button type="button" onClick={()=>void loadMoreAudit()} disabled={auditLoadingMore} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{auditLoadingMore?"Cargando…":"Cargar más eventos"}</button></div>}
       <p className="text-[10px] leading-5 text-slate-600">Se consultan páginas de hasta 100 eventos mediante el cursor compuesto de fecha e ID. El período se aplica a los eventos cargados; cargá páginas adicionales para ampliar el rango consultado.</p>
+    </section>
+
+    <section className="space-y-3 rounded-xl border border-amber-200/15 bg-amber-950/10 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-white">Bandeja de delegaciones globales</h3><p className="mt-1 text-xs text-slate-400">Consulta operativa de vigencia y antecedentes; no ejecuta altas, revocaciones ni renovaciones.</p></div><span className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-slate-400">{delegationInbox.length} registros</span></div>
+      <div className="grid gap-2 md:grid-cols-[1fr_220px]">
+        <label className="space-y-1 text-[11px] text-slate-400">Buscar delegación, institución o destinatario<input value={delegationSearch} onChange={event=>setDelegationSearch(event.target.value)} placeholder="UUID, institución, correo o motivo" className="w-full rounded-md border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"/></label>
+        <label className="space-y-1 text-[11px] text-slate-400">Estado operativo<select value={delegationStatusFilter} onChange={event=>setDelegationStatusFilter(event.target.value)} className="w-full rounded-md border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"><option value="all">Todos</option><option value="active">Activas</option><option value="pending">Pendientes</option><option value="expired">Vencidas</option><option value="revoked">Revocadas / cerradas</option></select></label>
+      </div>
+      {delegationInbox.length===0?<p className="rounded-lg border border-white/10 p-4 text-center text-xs text-slate-400">{error?"Delegaciones no disponibles":"No hay delegaciones que coincidan con la búsqueda y el estado seleccionados."}</p>
+      :<div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="max-h-[520px] space-y-2 overflow-y-auto pr-1">{delegationInbox.map(item=>{
+          const label=item.lifecycle==="active"?"Activa":item.lifecycle==="pending"?"Pendiente":item.lifecycle==="expired"?"Vencida":item.lifecycle==="revoked"?"Revocada / cerrada":item.status||"Estado no informado";
+          const tone=item.lifecycle==="expired"?"border-rose-200/25 text-rose-100":item.lifecycle==="active"?"border-emerald-200/20 text-emerald-100":item.lifecycle==="pending"?"border-amber-200/20 text-amber-100":"border-white/10 text-slate-300";
+          return <button type="button" key={item.id} onClick={()=>setSelectedDelegationId(item.id)} className={"w-full rounded-lg border p-3 text-left "+(selectedDelegation?.id===item.id?"border-cyan-200/40 bg-cyan-200/[.06]":"border-white/10 bg-black/20 hover:bg-white/[.04]")}>
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className="break-all font-mono text-[10px] text-slate-300">{item.id||"Sin ID"}</span><span className={"rounded-full border px-2 py-1 text-[10px] "+tone}>{label}</span></div>
+            <p className="mt-2 text-xs font-semibold text-white">{str(item.row.institution_name)||str(item.row.institution_slug)||str(item.row.institution_id)||"Institución no informada"}</p>
+            <p className="mt-1 break-all text-[10px] text-slate-400">{str(item.row.target_email)||str(item.row.target_user_id)||"Destinatario no informado"}</p>
+            <p className="mt-1 text-[10px] text-slate-500">{item.expiresAt?"Vence: "+date(item.expiresAt):"Sin vencimiento informado"}{item.lifecycle==="active"&&item.daysRemaining!==null?" · "+(item.daysRemaining<0?"vencida":item.daysRemaining===0?"vence hoy":"restan "+item.daysRemaining+" días"):""}</p>
+          </button>;
+        })}</div>
+        {selectedDelegation&&<article className="space-y-3 rounded-lg border border-white/10 bg-black/20 p-3">
+          <div><div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-xs font-bold text-amber-100">Ficha de delegación</h4><span className="font-mono text-[10px] text-slate-500">{selectedDelegation.id}</span></div><p className="mt-1 text-xs text-slate-300">{str(selectedDelegation.row.institution_name)||str(selectedDelegation.row.institution_slug)||str(selectedDelegation.row.institution_id)||"Institución no informada"}</p></div>
+          <dl className="grid gap-2 text-xs sm:grid-cols-2">
+            <div><dt className="text-slate-500">Estado persistido</dt><dd className="mt-0.5 text-slate-200">{str(selectedDelegation.row.status)||"No informado"}</dd></div>
+            <div><dt className="text-slate-500">Vencimiento</dt><dd className="mt-0.5 text-slate-200">{selectedDelegation.expiresAt?date(selectedDelegation.expiresAt):"No informado"}</dd></div>
+            <div><dt className="text-slate-500">Creación</dt><dd className="mt-0.5 text-slate-200">{str(selectedDelegation.row.created_at)?date(str(selectedDelegation.row.created_at)):"No informada"}</dd></div>
+            <div><dt className="text-slate-500">Revocación / cierre</dt><dd className="mt-0.5 text-slate-200">{selectedDelegation.revokedAt?date(selectedDelegation.revokedAt):"Sin dato de cierre"}</dd></div>
+            <div><dt className="text-slate-500">Destinatario</dt><dd className="mt-0.5 break-all text-slate-200">{str(selectedDelegation.row.target_email)||str(selectedDelegation.row.target_user_id)||"No informado"}</dd></div>
+            <div><dt className="text-slate-500">Solicitante / actor</dt><dd className="mt-0.5 break-all text-slate-200">{str(selectedDelegation.row.actor_user_id)||str(selectedDelegation.row.created_by)||"No informado"}</dd></div>
+            <div className="sm:col-span-2"><dt className="text-slate-500">Motivo</dt><dd className="mt-0.5 whitespace-pre-wrap break-words text-slate-200">{str(selectedDelegation.row.reason)||"Sin motivo registrado"}</dd></div>
+            <div className="sm:col-span-2"><dt className="text-slate-500">Request ID</dt><dd className="mt-0.5 break-all font-mono text-slate-300">{str(selectedDelegation.row.request_id)||"No informado"}</dd></div>
+          </dl>
+          <div className="border-t border-white/10 pt-3"><div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-semibold text-slate-200">Antecedentes en auditoría</h5><span className="text-[10px] text-slate-500">{delegationAudit.length} eventos coincidentes</span></div>
+            {delegationAudit.length===0?<p className="mt-2 text-xs text-slate-500">No se encontraron eventos coincidentes por ID de objetivo o request ID entre las páginas de auditoría cargadas. No se infieren antecedentes ausentes.</p>
+            :<ol className="mt-2 max-h-64 space-y-2 overflow-y-auto">{delegationAudit.map(event=><li key={event.id} className="rounded-md border border-white/5 p-2">
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-200">{event.action} · {event.outcome}</span><span className="text-[10px] text-slate-500">{date(event.occurred_at)}</span></div>
+              <p className="mt-1 break-all text-[10px] text-slate-500">Actor: {event.actor_user_id||"—"} · Evento: {event.id}</p><p className="mt-1 text-[10px] text-slate-400">{event.reason||"Sin motivo registrado"}</p>
+              <button type="button" onClick={()=>void openIncident(event.id)} className="mt-2 text-[10px] font-semibold text-cyan-200 hover:underline">Abrir detalle y cronología</button>
+            </li>)}</ol>}
+          </div>
+        </article>}
+      </div>}
+      <p className="text-[10px] leading-5 text-slate-500">Fuente: listado existente de delegaciones y páginas de auditoría ya cargadas. El estado «vencida» se deriva solo cuando una delegación activa tiene expires_at anterior al momento actual. No se ejecutan acciones administrativas desde esta bandeja.</p>
     </section>
 
     <section className="space-y-3">
