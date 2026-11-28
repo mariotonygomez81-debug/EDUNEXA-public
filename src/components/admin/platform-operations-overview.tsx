@@ -60,6 +60,33 @@ const flattenAuditMetadata = (value: unknown, prefix = "", result: Record<string
   if(prefix)result[prefix]=value===undefined?"undefined":JSON.stringify(value);
   return result;
 };
+const classifyAuditRelation = (previous: AuditEvent | null, current: AuditEvent) => {
+  if(!previous) return {label:"Evento inicial",detail:"Punto de partida de esta cronología.",kind:"initial" as const};
+  const sameRequest=Boolean(previous.request_id)&&previous.request_id===current.request_id;
+  const sameTarget=Boolean(previous.target_type&&previous.target_id&&current.target_type&&current.target_id)
+    &&previous.target_type===current.target_type&&previous.target_id===current.target_id;
+  const sameAction=Boolean(previous.action)&&previous.action===current.action;
+  const beforeMetadata=previous.metadata_redacted&&typeof previous.metadata_redacted==="object"?previous.metadata_redacted:{};
+  const currentMetadata=current.metadata_redacted&&typeof current.metadata_redacted==="object"?current.metadata_redacted:{};
+  const beforeAttempt=beforeMetadata.attempt;
+  const currentAttempt=currentMetadata.attempt;
+  if(sameRequest&&sameTarget&&sameAction&&typeof beforeAttempt==="number"&&typeof currentAttempt==="number"&&currentAttempt>beforeAttempt) {
+    return {label:"Reintento identificado",detail:"Mismo request_id, acción y objetivo; el número de intento aumenta de "+beforeAttempt+" a "+currentAttempt+".",kind:"retry" as const};
+  }
+  if(sameRequest&&sameTarget&&!sameAction) {
+    return {label:"Continuación de la solicitud",detail:"Coinciden request_id y objetivo; cambia la acción registrada.",kind:"continuation" as const};
+  }
+  if(sameRequest&&sameTarget) {
+    return {label:"Misma solicitud y objetivo",detail:"Coinciden request_id, acción y objetivo. Sin una marca explícita de intento no se puede afirmar que sea un reintento.",kind:"same-operation" as const};
+  }
+  if(sameRequest&&!sameTarget) {
+    return {label:"Misma solicitud · otro objetivo",detail:"Comparte request_id, pero el tipo o ID del objetivo es distinto.",kind:"same-request-other-target" as const};
+  }
+  if(sameTarget) {
+    return {label:"Operación independiente sobre el mismo objetivo",detail:"El objetivo coincide, pero request_id es distinto o no está disponible; no se atribuye a la misma operación.",kind:"same-target-independent" as const};
+  }
+  return {label:"Operación independiente",detail:"No coincide request_id ni el objetivo exacto con el evento inmediatamente anterior.",kind:"independent" as const};
+};
 const statusText: Record<string,string> = {
   pending_approval: "Pendiente de segunda aprobación", pending: "Pendiente de aprobación",
   approved: "Aprobada · pendiente de ejecución", queued: "Aprobado · en cola de ejecución",
@@ -883,9 +910,11 @@ export default function PlatformOperationsOverview() {
         if(!response.ok)throw new Error(typeof payload.error==="string"?payload.error:"No se pudo recuperar la secuencia del objetivo.");
         const batch=Array.isArray(payload.events)?payload.events as AuditEvent[]:[];
         if(batch.length===0)break;
-        const matching=batch.filter(candidate=>targetId
-          ? candidate.target_type===detail.target_type&&candidate.target_id===targetId
-          : candidate.request_id===requestId);
+        const matching=batch.filter(candidate=>{
+          const sameTarget=Boolean(targetId)&&candidate.target_type===detail.target_type&&candidate.target_id===targetId;
+          const sameRequest=Boolean(requestId)&&candidate.request_id===requestId;
+          return sameTarget||sameRequest;
+        });
         relatedRows.push(...matching);
         if(batch.length<100)break;
         const oldest=batch[batch.length-1];
@@ -1238,7 +1267,7 @@ export default function PlatformOperationsOverview() {
               <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-black/30 p-3 text-[10px] leading-5 text-slate-300">{JSON.stringify(selectedIncident.metadata_redacted??{},null,2)}</pre>
             </div>            <div className="space-y-2 border-t border-white/10 pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-bold text-cyan-100">Comparación cronológica del incidente</h5><span className="text-[10px] text-slate-500">{incidentTimeline.length} evento{incidentTimeline.length===1?"":"s"} relacionados</span></div>
-              <p className="text-[10px] text-slate-500">Se agrupan eventos posteriores del mismo objetivo exacto y también los que comparten request ID, aunque afecten otros recursos. Cada valor se contrasta con el evento inmediatamente anterior.</p>
+              <p className="text-[10px] text-slate-500">Cada evento se clasifica frente al inmediatamente anterior usando request_id, acción y objetivo exacto. Un request_id compartido vincula la solicitud, pero no convierte automáticamente un evento en reintento.</p>
               {incidentTimeline.length>0&&(()=>{
                 const initial=incidentTimeline[0];
                 const later=incidentTimeline.slice(1);
@@ -1265,6 +1294,7 @@ export default function PlatformOperationsOverview() {
                 ];
                 return <article key={entry.id} className="rounded-lg border border-white/10 bg-black/20 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-white">{index===0?"Evento fallido inicial":entry.outcome==="success"?"Evento posterior · correcto":entry.outcome==="failed"?"Evento posterior · fallido":"Evento posterior · "+entry.outcome}</p><span className="text-[10px] text-slate-500">{date(entry.occurred_at)}</span></div>
+                  {(()=>{const relation=classifyAuditRelation(previous,entry);const tone=relation.kind==="retry"?"border-amber-200/25 bg-amber-200/10 text-amber-100":relation.kind==="continuation"||relation.kind==="same-operation"?"border-cyan-200/20 bg-cyan-200/[.06] text-cyan-100": "border-white/10 bg-white/[.03] text-slate-300";return <div className="mt-2 rounded-md border border-white/5 bg-slate-950/40 p-2"><span className={"inline-flex rounded-full border px-2 py-1 text-[9px] font-semibold "+tone}>{relation.label}</span><p className="mt-1 text-[10px] leading-4 text-slate-400">{relation.detail}</p></div>;})()}
                   <p className="mt-1 break-all text-[10px] text-slate-400">{entry.action} · {entry.target_type} · {entry.target_id||entry.request_id||"Sin identificador"}</p>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">{fields.map(([label,before,after])=><div key={label} className="rounded-md border border-white/5 p-2">
                     <p className="text-[10px] font-semibold text-slate-400">{label} {before!==after&&previous?<span className="text-amber-200">· Cambió</span>:null}</p>
