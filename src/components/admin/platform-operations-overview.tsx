@@ -124,6 +124,9 @@ export default function PlatformOperationsOverview() {
   const [selectedIncident,setSelectedIncident] = useState<AuditEvent|null>(null);
   const [incidentTimeline,setIncidentTimeline] = useState<AuditEvent[]>([]);
   const [selectedIncidentRequestId,setSelectedIncidentRequestId] = useState("");
+  const [timelineEventDetail,setTimelineEventDetail] = useState<AuditEvent|null>(null);
+  const [timelineEventDetailLoadingId,setTimelineEventDetailLoadingId] = useState("");
+  const [timelineEventDetailError,setTimelineEventDetailError] = useState("");
   const [incidentLoading,setIncidentLoading] = useState(false);
   const [incidentError,setIncidentError] = useState("");
   const [auditAction,setAuditAction] = useState("");
@@ -896,6 +899,7 @@ export default function PlatformOperationsOverview() {
   }, [periodEvents]);
   const openIncident = useCallback(async (eventId: string) => {
     setSelectedIncidentRequestId("");
+    setTimelineEventDetail(null);setTimelineEventDetailError("");
     setIncidentLoading(true); setIncidentError(""); setSelectedIncident(null); setIncidentTimeline([]);
     try {
       const detailResponse = await fetch("/api/platform/audit/"+encodeURIComponent(eventId),{cache:"no-store"});
@@ -956,6 +960,21 @@ export default function PlatformOperationsOverview() {
   const selectedRequestEvents=selectedIncidentRequestId
     ?incidentTimeline.filter(event=>event.request_id===selectedIncidentRequestId)
     :incidentTimeline;
+  const openTimelineEventDetail=useCallback(async (eventId:string)=>{
+    setTimelineEventDetailLoadingId(eventId);
+    setTimelineEventDetailError("");
+    try {
+      const response=await fetch("/api/platform/audit/"+encodeURIComponent(eventId),{cache:"no-store"});
+      const payload=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(typeof payload.error==="string"?payload.error:"No se pudo recuperar el detalle del evento.");
+      const detail=Array.isArray(payload.event)?payload.event[0]:payload.event;
+      if(!detail||detail.id!==eventId)throw new Error("El evento solicitado no está disponible en el detalle de auditoría.");
+      setTimelineEventDetail(detail as AuditEvent);
+    } catch(cause) {
+      setTimelineEventDetail(null);
+      setTimelineEventDetailError(cause instanceof Error?cause.message:"No se pudo recuperar el detalle del evento.");
+    } finally {setTimelineEventDetailLoadingId("");}
+  },[]);
   const exportIncidentComparison = useCallback(() => {
     if(!selectedIncident || selectedRequestEvents.length===0) return;
     const columns=[
@@ -1360,6 +1379,8 @@ export default function PlatformOperationsOverview() {
                   <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-white">{index===0?"Evento fallido inicial":entry.outcome==="success"?"Evento posterior · correcto":entry.outcome==="failed"?"Evento posterior · fallido":"Evento posterior · "+entry.outcome}</p><span className="text-[10px] text-slate-500">{date(entry.occurred_at)}</span></div>
                   {(()=>{const relation=classifyAuditRelation(previous,entry);const tone=relation.kind==="retry"?"border-amber-200/25 bg-amber-200/10 text-amber-100":relation.kind==="continuation"||relation.kind==="same-operation"?"border-cyan-200/20 bg-cyan-200/[.06] text-cyan-100": "border-white/10 bg-white/[.03] text-slate-300";return <div className="mt-2 rounded-md border border-white/5 bg-slate-950/40 p-2"><span className={"inline-flex rounded-full border px-2 py-1 text-[9px] font-semibold "+tone}>{relation.label}</span><p className="mt-1 text-[10px] leading-4 text-slate-400">{relation.detail}</p></div>;})()}
                   <p className="mt-1 break-all text-[10px] text-slate-400">{entry.action} · {entry.target_type} · {entry.target_id||entry.request_id||"Sin identificador"}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2"><button type="button" onClick={()=>void openTimelineEventDetail(entry.id)} disabled={timelineEventDetailLoadingId===entry.id} className="rounded-md border border-cyan-200/20 px-2.5 py-1.5 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/10 disabled:opacity-50">{timelineEventDetailLoadingId===entry.id?"Cargando detalle…":timelineEventDetail?.id===entry.id?"Actualizar detalle":"Ver detalle de este evento"}</button>{timelineEventDetailError&&timelineEventDetailLoadingId===""&&<p role="alert" className="text-[10px] text-rose-200">{timelineEventDetailError}</p>}</div>
+                  {timelineEventDetail?.id===entry.id&&<div className="mt-2 space-y-2 rounded-md border border-cyan-200/15 bg-cyan-950/20 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-bold text-cyan-100">Detalle del evento · {timelineEventDetail.id}</p><button type="button" onClick={()=>setTimelineEventDetail(null)} className="text-[10px] text-slate-400 hover:text-white">Cerrar</button></div><dl className="grid gap-2 text-[10px] sm:grid-cols-2"><div><dt className="text-slate-500">Fecha</dt><dd className="mt-0.5 break-words text-slate-200">{date(timelineEventDetail.occurred_at)}</dd></div><div><dt className="text-slate-500">Acción</dt><dd className="mt-0.5 break-words text-slate-200">{timelineEventDetail.action||"—"}</dd></div><div><dt className="text-slate-500">Resultado</dt><dd className="mt-0.5 text-slate-200">{timelineEventDetail.outcome||"—"}</dd></div><div><dt className="text-slate-500">Actor UUID</dt><dd className="mt-0.5 break-all text-slate-200">{timelineEventDetail.actor_user_id||"—"}</dd></div><div><dt className="text-slate-500">Objetivo</dt><dd className="mt-0.5 break-all text-slate-200">{timelineEventDetail.target_type||"—"} · {timelineEventDetail.target_id||"—"}</dd></div><div><dt className="text-slate-500">Institución UUID</dt><dd className="mt-0.5 break-all text-slate-200">{timelineEventDetail.institution_id||"—"}</dd></div><div className="sm:col-span-2"><dt className="text-slate-500">Request ID</dt><dd className="mt-0.5 break-all font-mono text-slate-200">{timelineEventDetail.request_id||"—"}</dd></div><div className="sm:col-span-2"><dt className="text-slate-500">Motivo</dt><dd className="mt-0.5 whitespace-pre-wrap break-words text-slate-200">{timelineEventDetail.reason||"Sin motivo registrado"}</dd></div></dl><div><p className="text-[10px] font-semibold text-slate-300">Metadata redactada</p><pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md bg-black/30 p-2 text-[10px] leading-4 text-slate-300">{JSON.stringify(timelineEventDetail.metadata_redacted??{},null,2)}</pre></div></div>}
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">{fields.map(([label,before,after])=><div key={label} className="rounded-md border border-white/5 p-2">
                     <p className="text-[10px] font-semibold text-slate-400">{label} {before!==after&&previous?<span className="text-amber-200">· Cambió</span>:null}</p>
                     <p className="mt-1 break-all whitespace-pre-wrap text-[10px] text-slate-500">Anterior: {before}</p>
