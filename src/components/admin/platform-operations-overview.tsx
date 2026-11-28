@@ -473,6 +473,20 @@ export default function PlatformOperationsOverview() {
       })) as Record<typeof metrics[number],{grantAverage:number|null;revokeAverage:number|null;grantSamples:number;revokeSamples:number;difference:number|null;comparable:boolean}>
     }));
   },[privilegeRequests]);
+  const privilegeDelayConcentration=useMemo(()=>{
+    const stages=["approval","claim","completion"] as const;
+    const labels={approval:"Creación → aprobación",claim:"Aprobación → toma",completion:"Toma → finalización"};
+    return (["grant","revoke"] as const).map(operation=>{
+      const metrics=stages.map(stage=>{
+        const metric=privilegeLifecycleSummary.operations[operation].metrics[stage];
+        return {key:stage,label:labels[stage],average:metric.average,samples:metric.samples};
+      });
+      const enough=metrics.every(metric=>metric.samples>=2&&metric.average!==null);
+      const highest=enough?Math.max(...metrics.map(metric=>metric.average!)):null;
+      const leaders=highest===null?[]:metrics.filter(metric=>metric.average===highest);
+      return {operation,label:privilegeLifecycleSummary.operations[operation].label,total:privilegeLifecycleSummary.operations[operation].total,metrics,enough,highest,leaders};
+    });
+  },[privilegeLifecycleSummary]);
   const selectedPrivilegeRequest=privilegeRequestInbox.find(row=>str(row.request_id)===selectedPrivilegeRequestId)||privilegeRequestInbox[0]||null;
   const privilegeRequestAudit=useMemo(()=>{
     if(!selectedPrivilegeRequest)return [];
@@ -994,6 +1008,20 @@ export default function PlatformOperationsOverview() {
             })}</div>
           </div>)}</div>}
           <p className="text-[9px] leading-4 text-slate-500">Cada promedio mensual requiere al menos 2 intervalos válidos de ese tipo. La diferencia requiere además 2 intervalos válidos tanto en altas como en revocaciones. No se completan meses sin registros ni se extrapolan períodos fuera del listado actual (máximo 100 solicitudes recientes).</p>
+        </div>
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <div><h5 className="text-xs font-bold text-slate-200">Concentración de demoras por etapa</h5><p className="mt-1 text-[10px] text-slate-500">Compara las tres etapas del ciclo por separado para altas y revocaciones, usando los intervalos válidos ya resumidos.</p></div>
+          <div className="grid gap-2 lg:grid-cols-2">{privilegeDelayConcentration.map(operation=><div key={operation.operation} className="rounded-md border border-white/10 bg-black/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2"><h6 className="text-xs font-semibold text-slate-200">{operation.label}</h6><span className="text-[10px] text-slate-500">{operation.total} solicitudes cargadas</span></div>
+            <div className="mt-2 space-y-2">{operation.metrics.map(metric=><div key={metric.key} className="flex items-center justify-between gap-2 border-t border-white/5 pt-2 text-[10px]">
+              <span className="text-slate-400">{metric.label}</span><span className="text-right text-slate-200">{metric.samples>=2?durationLabel(metric.average):"Muestras insuficientes"} <span className="text-slate-500">({metric.samples})</span></span>
+            </div>)}</div>
+            <div className="mt-3 rounded bg-slate-900/70 p-2 text-[10px] leading-4">
+              <span className="font-semibold text-slate-300">Etapa de mayor demora: </span>
+              {operation.enough?<span className="text-cyan-100">{operation.leaders.map(item=>item.label).join(" / ")} · {durationLabel(operation.highest)}{operation.leaders.length>1?" (empate)":""}</span>:<span className="text-slate-400">No determinable: cada una de las tres etapas necesita al menos 2 intervalos válidos.</span>}
+            </div>
+          </div>)}</div>
+          <p className="text-[9px] leading-4 text-slate-500">La etapa destacada es únicamente la de mayor promedio observado; no indica causas ni explica por qué se produce la demora. El análisis utiliza las solicitudes recientes cargadas (máximo 100) y no incorpora otros registros ni fechas inferidas.</p>
         </div>
         <p className="text-[10px] leading-5 text-slate-500">Los promedios se calculan solo cuando existen ambas marcas temporales y el orden cronológico es válido. Las aprobadas/en ejecución sin cierre se cuentan como pendientes; estados no reconocidos quedan separados. El endpoint actual entrega hasta 100 solicitudes recientes, por lo que el resumen representa ese conjunto cargado, no el histórico completo.</p>
       </div>
