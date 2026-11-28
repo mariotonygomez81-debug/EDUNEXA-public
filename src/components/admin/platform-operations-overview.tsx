@@ -268,6 +268,41 @@ export default function PlatformOperationsOverview() {
       return { event, related };
     }).sort((a,b) => new Date(b.event.occurred_at).getTime()-new Date(a.event.occurred_at).getTime());
   },[periodEvents]);
+  const incidentImpact = useMemo(() => {
+    const groups = new Map<string, { institutionId: string | null; action: string; failures: AuditEvent[] }>();
+    for (const event of periodEvents) {
+      if (event.outcome !== "failed") continue;
+      const institutionId = event.institution_id || null;
+      const key = (institutionId || "global") + "::" + event.action;
+      const current = groups.get(key) ?? { institutionId, action: event.action || "Acción no informada", failures: [] };
+      current.failures.push(event);
+      groups.set(key, current);
+    }
+    return [...groups.values()].map(group => {
+      const transactions = new Set(group.failures.map(event => event.request_id || event.id));
+      const targets = new Set(group.failures.filter(event => event.target_id)
+        .map(event => event.target_type + ":" + event.target_id));
+      const successfulFollowups = new Set(periodEvents.filter(candidate => candidate.outcome === "success"
+        && group.failures.some(failure => {
+          const afterFailure = new Date(candidate.occurred_at).getTime() >= new Date(failure.occurred_at).getTime();
+          const sameRequest = Boolean(failure.request_id) && candidate.request_id === failure.request_id;
+          const sameTarget = Boolean(failure.target_id) && candidate.target_type === failure.target_type
+            && candidate.target_id === failure.target_id;
+          return afterFailure && (sameRequest || sameTarget);
+        })).map(event => event.id));
+      const latestFailure = [...group.failures].sort((a,b) =>
+        new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime())[0];
+      return {
+        ...group,
+        failureCount: group.failures.length,
+        transactionCount: transactions.size,
+        targetCount: targets.size,
+        successfulFollowupCount: successfulFollowups.size,
+        latestFailure,
+      };
+    }).sort((a,b) => b.failureCount - a.failureCount
+      || new Date(b.latestFailure.occurred_at).getTime() - new Date(a.latestFailure.occurred_at).getTime());
+  }, [periodEvents]);
   const openIncident = useCallback(async (eventId: string) => {
     setIncidentLoading(true); setIncidentError(""); setSelectedIncident(null); setIncidentTimeline([]);
     try {
@@ -372,6 +407,35 @@ export default function PlatformOperationsOverview() {
       <button type="button" onClick={()=>void refresh()} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{loading?<Loader2 size={14} className="animate-spin"/>:<RefreshCw size={14}/>}Actualizar</button>
     </header>
     {error&&<p role="alert" className="rounded-lg border border-rose-200/20 bg-rose-200/5 p-3 text-sm text-rose-100">{error}</p>}
+
+    <section className="space-y-3 rounded-xl border border-amber-200/15 bg-amber-950/10 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h3 className="text-sm font-bold text-white">Impacto institucional por operación</h3>
+          <p className="mt-1 text-xs text-slate-400">Agrupa los fallos por institución y acción registrada para identificar dónde se concentran y cuántas transacciones u objetivos aparecen afectados.</p></div>
+        <span className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-slate-400">{incidentImpact.length} grupos</span>
+      </div>
+      {incidentImpact.length===0
+        ? <p className="rounded-lg border border-white/10 p-4 text-center text-xs text-slate-400">No hay fallos en los eventos y el período actualmente cargados.</p>
+        : <div className="space-y-2">{incidentImpact.slice(0,20).map(group=><article key={(group.institutionId||"global")+"::"+group.action} className="grid gap-3 rounded-lg border border-white/10 bg-black/20 p-3 md:grid-cols-[minmax(0,1.2fr)_repeat(4,minmax(90px,.55fr))_auto] md:items-center">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-amber-100">{group.action}</p>
+            <p className="mt-1 break-all text-[10px] text-slate-500">{group.institutionId?"Institución · "+group.institutionId:"Operación global · sin institución asociada"}</p>
+            <p className="mt-1 text-[10px] text-slate-500">Último fallo: {date(group.latestFailure.occurred_at)}</p>
+          </div>
+          <div><p className="text-xl font-bold text-rose-100">{group.failureCount}</p><p className="text-[10px] text-slate-500">Fallos</p></div>
+          <div><p className="text-xl font-bold text-white">{group.transactionCount}</p><p className="text-[10px] text-slate-500">Transacciones</p></div>
+          <div><p className="text-xl font-bold text-white">{group.targetCount}</p><p className="text-[10px] text-slate-500">Objetivos</p></div>
+          <div><p className="text-xl font-bold text-emerald-100">{group.successfulFollowupCount}</p><p className="text-[10px] text-slate-500">Éxitos posteriores vinculados</p></div>
+          <button type="button" onClick={()=>{
+            const institution=group.institutionId||"";
+            setAuditInstitution(institution);
+            setAuditAction(group.action);
+            setAuditOutcome("failed");
+            setAppliedAuditFilters(current=>({...current,institution,action:group.action,outcome:"failed"}));
+          }} className="rounded-md border border-cyan-200/20 px-3 py-2 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/10">Ver fallos</button>
+        </article>)}</div>}
+      <p className="text-[10px] leading-5 text-slate-500">Los conteos se calculan sobre las páginas de auditoría cargadas y el período seleccionado. Los éxitos posteriores solo indican eventos correctos relacionados por request ID u objetivo; no prueban por sí solos la resolución del incidente. Cargá más eventos para ampliar el análisis.</p>
+    </section>
 
     <section className="space-y-3 rounded-xl border border-rose-200/15 bg-rose-950/10 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
