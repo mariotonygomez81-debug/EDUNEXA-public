@@ -46,6 +46,10 @@ export default function PlatformOperationsOverview() {
   const [alerts,setAlerts] = useState<AlertItem[]>([]);
   const [auditEvents,setAuditEvents] = useState<AuditEvent[]>([]);
   const [delegations,setDelegations] = useState<ApiRow[]>([]);
+  const [privilegeRequests,setPrivilegeRequests] = useState<ApiRow[]>([]);
+  const [selectedPrivilegeRequestId,setSelectedPrivilegeRequestId] = useState("");
+  const [privilegeRequestFilter,setPrivilegeRequestFilter] = useState("all");
+  const [privilegeRequestSearch,setPrivilegeRequestSearch] = useState("");
   const [selectedDelegationId,setSelectedDelegationId] = useState("");
   const [delegationStatusFilter,setDelegationStatusFilter] = useState("all");
   const [delegationSearch,setDelegationSearch] = useState("");
@@ -85,6 +89,7 @@ export default function PlatformOperationsOverview() {
       const [cloneData,delegationData,planData,requestData,auditData] = await Promise.all(responses.map(response => response.json()));
       const auditRows = Array.isArray(auditData.events) ? auditData.events as AuditEvent[] : [];
       const delegationRows = Array.isArray(delegationData.delegations) ? delegationData.delegations as ApiRow[] : [];
+      const privilegeRows = Array.isArray(requestData.requests) ? requestData.requests as ApiRow[] : [];
       const next: Item[] = [];
       const nextAlerts: AlertItem[] = [];
       const add = (row: ApiRow, kind: Item["kind"], title: string, detail: string, href: string) => {
@@ -152,7 +157,7 @@ export default function PlatformOperationsOverview() {
         const rank=(item:AlertItem)=>item.tone==="critical"?0:item.group==="expiry"?1:item.group==="action"?2:3;
         return rank(a)-rank(b) || new Date(a.timestamp).getTime()-new Date(b.timestamp).getTime();
       });
-      setItems(next); setAlerts(nextAlerts); setDelegations(delegationRows); setAuditEvents(auditRows); setAuditHasMore(auditRows.length===100); setAuditPageError(""); setSelectedIncident(null);
+      setItems(next); setAlerts(nextAlerts); setDelegations(delegationRows); setPrivilegeRequests(privilegeRows); setAuditEvents(auditRows); setAuditHasMore(auditRows.length===100); setAuditPageError(""); setSelectedIncident(null);
     } catch (cause) {
       setError(cause instanceof Error?cause.message:"No se pudo actualizar el seguimiento.");
       setItems([]); setAlerts([]); setAuditEvents([]);
@@ -340,6 +345,29 @@ export default function PlatformOperationsOverview() {
       ||(Boolean(requestId)&&event.request_id===requestId))
       .sort((a,b)=>new Date(b.occurred_at).getTime()-new Date(a.occurred_at).getTime());
   },[auditEvents,selectedDelegation]);
+  const privilegeRequestInbox = useMemo(()=>{
+    const query=privilegeRequestSearch.trim().toLowerCase();
+    return privilegeRequests.filter(row=>{
+      const status=str(row.status).toLowerCase();
+      const rejected=["rejected","denied"].includes(status);
+      const pending=["pending","pending_approval"].includes(status);
+      const approved=["approved","queued","running","executing"].includes(status);
+      const failed=status==="failed";
+      const category=rejected?"rejected":pending?"pending":approved?"approved":failed?"failed":"closed";
+      if(privilegeRequestFilter!=="all"&&category!==privilegeRequestFilter)return false;
+      if(!query)return true;
+      return [str(row.request_id),str(row.target_user_id),str(row.target_email),str(row.requested_by),
+        str(row.requested_by_email),str(row.approved_by),str(row.approved_by_email),str(row.requested_action),
+        str(row.reason),str(row.status),str(row.failure_code)].join(" ").toLowerCase().includes(query);
+    }).sort((a,b)=>new Date(str(b.created_at)).getTime()-new Date(str(a.created_at)).getTime());
+  },[privilegeRequests,privilegeRequestFilter,privilegeRequestSearch]);
+  const selectedPrivilegeRequest=privilegeRequestInbox.find(row=>str(row.request_id)===selectedPrivilegeRequestId)||privilegeRequestInbox[0]||null;
+  const privilegeRequestAudit=useMemo(()=>{
+    if(!selectedPrivilegeRequest)return [];
+    const id=str(selectedPrivilegeRequest.request_id);
+    return auditEvents.filter(event=>event.request_id===id||event.target_id===id)
+      .sort((a,b)=>new Date(b.occurred_at).getTime()-new Date(a.occurred_at).getTime());
+  },[auditEvents,selectedPrivilegeRequest]);
   const institutionOptions = useMemo(() => [...new Set(periodEvents
     .map(event => event.institution_id).filter((value): value is string => Boolean(value)))]
     .sort((a,b) => a.localeCompare(b)), [periodEvents]);
@@ -845,6 +873,57 @@ export default function PlatformOperationsOverview() {
         </article>}
       </div>}
       <p className="text-[10px] leading-5 text-slate-500">Fuente: listado existente de delegaciones y páginas de auditoría ya cargadas. El estado «vencida» se deriva solo cuando una delegación activa tiene expires_at anterior al momento actual. No se ejecutan acciones administrativas desde esta bandeja.</p>
+    </section>
+
+    <section className="space-y-3 rounded-xl border border-violet-200/15 bg-violet-950/10 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-white">Bandeja de solicitudes de privilegios</h3><p className="mt-1 text-xs text-slate-400">Seguimiento de cambios globales de Superadministrador y sus antecedentes.</p></div><span className="rounded-full border border-white/10 px-2.5 py-1 text-xs text-slate-400">{privilegeRequestInbox.length} solicitudes</span></div>
+      <div className="grid gap-2 md:grid-cols-[1fr_220px]">
+        <label className="space-y-1 text-[11px] text-slate-400">Buscar por solicitud, usuario, actor o motivo<input value={privilegeRequestSearch} onChange={event=>setPrivilegeRequestSearch(event.target.value)} placeholder="UUID, correo o motivo" className="w-full rounded-md border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"/></label>
+        <label className="space-y-1 text-[11px] text-slate-400">Estado<select value={privilegeRequestFilter} onChange={event=>setPrivilegeRequestFilter(event.target.value)} className="w-full rounded-md border border-white/10 bg-slate-900 px-2.5 py-2 text-xs text-white"><option value="all">Todos</option><option value="pending">Pendientes</option><option value="approved">Aprobadas / en ejecución</option><option value="rejected">Rechazadas</option><option value="failed">Fallidas</option><option value="closed">Cerradas / otros</option></select></label>
+      </div>
+      {privilegeRequestInbox.length===0?<p className="rounded-lg border border-white/10 p-4 text-center text-xs text-slate-400">{error?"Solicitudes no disponibles":"No hay solicitudes que coincidan con los filtros."}</p>
+      :<div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="max-h-[520px] space-y-2 overflow-y-auto pr-1">{privilegeRequestInbox.map(row=>{
+          const id=str(row.request_id),status=str(row.status).toLowerCase();
+          const rejected=["rejected","denied"].includes(status),pending=["pending","pending_approval"].includes(status);
+          const failed=status==="failed",approved=["approved","queued","running","executing"].includes(status);
+          const label=rejected?"Rechazada":pending?"Pendiente":failed?"Fallida":approved?"Aprobada / en curso":str(row.status)||"Estado no informado";
+          const tone=rejected||failed?"border-rose-200/25 text-rose-100":pending?"border-amber-200/20 text-amber-100":approved?"border-emerald-200/20 text-emerald-100":"border-white/10 text-slate-300";
+          return <button type="button" key={id} onClick={()=>setSelectedPrivilegeRequestId(id)} className={"w-full rounded-lg border p-3 text-left "+(selectedPrivilegeRequest?.request_id===id?"border-violet-200/40 bg-violet-200/[.06]":"border-white/10 bg-black/20 hover:bg-white/[.04]")}>
+            <div className="flex flex-wrap items-center justify-between gap-2"><span className="break-all font-mono text-[10px] text-slate-300">{id}</span><span className={"rounded-full border px-2 py-1 text-[10px] "+tone}>{label}</span></div>
+            <p className="mt-2 text-xs font-semibold text-white">{str(row.requested_action)==="grant"?"Alta de Superadministrador":str(row.requested_action)==="revoke"?"Revocación de privilegio":"Cambio de privilegio"}</p>
+            <p className="mt-1 break-all text-[10px] text-slate-400">{str(row.target_email)||str(row.target_user_id)||"Usuario no informado"} · {str(row.requested_by_email)||str(row.requested_by)||"Solicitante no informado"}</p>
+            <p className="mt-1 text-[10px] text-slate-500">{str(row.created_at)?date(str(row.created_at)):"Fecha no informada"}</p>
+          </button>;
+        })}</div>
+        {selectedPrivilegeRequest&&<article className="space-y-3 rounded-lg border border-white/10 bg-black/20 p-3">
+          <div><h4 className="text-xs font-bold text-violet-100">Detalle de solicitud</h4><p className="mt-1 break-all font-mono text-[10px] text-slate-500">{str(selectedPrivilegeRequest.request_id)}</p></div>
+          <dl className="grid gap-2 text-xs sm:grid-cols-2">
+            <div><dt className="text-slate-500">Acción solicitada</dt><dd className="mt-0.5 text-slate-200">{str(selectedPrivilegeRequest.requested_action)||"No informada"}</dd></div>
+            <div><dt className="text-slate-500">Estado persistido</dt><dd className="mt-0.5 text-slate-200">{str(selectedPrivilegeRequest.status)||"No informado"}</dd></div>
+            <div><dt className="text-slate-500">Usuario destino</dt><dd className="mt-0.5 break-all text-slate-200">{str(selectedPrivilegeRequest.target_email)||str(selectedPrivilegeRequest.target_user_id)||"No informado"}</dd></div>
+            <div><dt className="text-slate-500">Solicitante</dt><dd className="mt-0.5 break-all text-slate-200">{str(selectedPrivilegeRequest.requested_by_email)||str(selectedPrivilegeRequest.requested_by)||"No informado"}</dd></div>
+            <div><dt className="text-slate-500">Aprobador</dt><dd className="mt-0.5 break-all text-slate-200">{str(selectedPrivilegeRequest.approved_by_email)||str(selectedPrivilegeRequest.approved_by)||"Sin aprobación registrada"}</dd></div>
+            <div><dt className="text-slate-500">Ejecutor</dt><dd className="mt-0.5 break-all text-slate-200">{str(selectedPrivilegeRequest.executed_by)||"Sin ejecución registrada"}</dd></div>
+            <div><dt className="text-slate-500">Creación</dt><dd className="mt-0.5 text-slate-200">{str(selectedPrivilegeRequest.created_at)?date(str(selectedPrivilegeRequest.created_at)):"No informada"}</dd></div>
+            <div><dt className="text-slate-500">Aprobación</dt><dd className="mt-0.5 text-slate-200">{str(selectedPrivilegeRequest.approved_at)?date(str(selectedPrivilegeRequest.approved_at)):"Sin aprobación registrada"}</dd></div>
+            <div><dt className="text-slate-500">Toma de ejecución</dt><dd className="mt-0.5 text-slate-200">{str(selectedPrivilegeRequest.claimed_at)?date(str(selectedPrivilegeRequest.claimed_at)):"No registrada"}</dd></div>
+            <div><dt className="text-slate-500">Finalización</dt><dd className="mt-0.5 text-slate-200">{str(selectedPrivilegeRequest.completed_at)?date(str(selectedPrivilegeRequest.completed_at)):"No registrada"}</dd></div>
+            <div className="sm:col-span-2"><dt className="text-slate-500">Motivo</dt><dd className="mt-0.5 whitespace-pre-wrap break-words text-slate-200">{str(selectedPrivilegeRequest.reason)||"Sin motivo registrado"}</dd></div>
+            <div className="sm:col-span-2"><dt className="text-slate-500">Código de fallo</dt><dd className="mt-0.5 break-all text-slate-200">{str(selectedPrivilegeRequest.failure_code)||"Sin fallo registrado"}</dd></div>
+          </dl>
+          <div className="rounded-md border border-amber-200/15 bg-amber-200/[.04] p-2"><p className="text-[10px] text-amber-100">Vencimiento: el contrato de lectura actual no expone una fecha de vencimiento para estas solicitudes. No se calcula ni se inventa un plazo límite.</p></div>
+          <div className="border-t border-white/10 pt-3"><div className="flex flex-wrap items-center justify-between gap-2"><h5 className="text-xs font-semibold text-slate-200">Antecedentes de auditoría</h5><span className="text-[10px] text-slate-500">{privilegeRequestAudit.length} eventos coincidentes</span></div>
+            {privilegeRequestAudit.length===0?<p className="mt-2 text-xs text-slate-500">No se encontraron eventos coincidentes por request ID o ID objetivo entre las páginas cargadas.</p>
+            :<ol className="mt-2 max-h-64 space-y-2 overflow-y-auto">{privilegeRequestAudit.map(event=><li key={event.id} className="rounded-md border border-white/5 p-2">
+              <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs font-semibold text-slate-200">{event.action} · {event.outcome}</span><span className="text-[10px] text-slate-500">{date(event.occurred_at)}</span></div>
+              <p className="mt-1 break-all text-[10px] text-slate-500">Actor: {event.actor_user_id||"—"} · Evento: {event.id}</p><p className="mt-1 text-[10px] text-slate-400">{event.reason||"Sin motivo registrado"}</p>
+              <button type="button" onClick={()=>void openIncident(event.id)} className="mt-2 text-[10px] font-semibold text-cyan-200 hover:underline">Abrir detalle y cronología</button>
+            </li>)}</ol>}
+          </div>
+        </article>}
+      </div>}
+      <p className="text-[10px] leading-5 text-slate-500">Fuente: /api/platform/superadmins/requests?limit=100 y auditoría existente. El listado de solicitudes está limitado a 100 registros recientes; los antecedentes dependen de las páginas de auditoría cargadas. Esta bandeja es de consulta y no aprueba, rechaza ni ejecuta cambios de privilegios.</p>
     </section>
 
     <section className="space-y-3">
