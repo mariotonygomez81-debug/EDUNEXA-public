@@ -378,9 +378,11 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   async function toggleAdministratorTrace(admin: Administrator) {
     if (adminTraceId === admin.membership_id) {
       setAdminTraceId(null);
+      setExpandedTraceAuditId(null);
       return;
     }
     setAdminTraceId(admin.membership_id);
+    setExpandedTraceAuditId(null);
     if (!adminTraces[admin.membership_id]) await loadAdministratorTrace(admin);
   }
 
