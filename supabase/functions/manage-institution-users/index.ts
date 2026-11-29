@@ -74,6 +74,16 @@ Deno.serve(async (req: Request) => {
       return response({ error: "Institution not found or inactive." }, 404, origin);
     }
 
+    const superadminImportAction = actor.app_metadata?.platform_role === "superadmin"
+      && ["list_import_roles", "invite"].includes(action);
+    if (action === "list_import_roles") {
+      if (!superadminImportAction) return response({ error: "Platform superadministrator access required." }, 403, origin);
+      const { data: roleRows, error: roleError } = await admin.from("roles")
+        .select("id,key,name").in("key", [...allowedRoles]).order("name");
+      if (roleError) throw roleError;
+      return response({ roles: (roleRows ?? []).map(role => ({ key: role.key, name: role.name })) }, 200, origin);
+    }
+
     if (["list_guardians", "link_guardian", "unlink_guardian"].includes(action)) {
       const { data: actorMembership, error: actorMembershipError } = await admin
         .from("memberships").select("id").eq("institution_id", institution.id)
@@ -187,21 +197,23 @@ Deno.serve(async (req: Request) => {
       return response({ error: "Email confirmation does not activate institutional access. An institution administrator must approve the invitation." }, 410, origin);
     }
 
-    const { data: actorMembership, error: actorMembershipError } = await admin
-      .from("memberships").select("id").eq("institution_id", institution.id)
-      .eq("user_id", actor.id).eq("status", "active").maybeSingle();
-    if (actorMembershipError || !actorMembership) return response({ error: "Institution access denied." }, 403, origin);
+    if (!superadminImportAction) {
+      const { data: actorMembership, error: actorMembershipError } = await admin
+        .from("memberships").select("id").eq("institution_id", institution.id)
+        .eq("user_id", actor.id).eq("status", "active").maybeSingle();
+      if (actorMembershipError || !actorMembership) return response({ error: "Institution access denied." }, 403, origin);
 
-    const { data: actorRoles, error: actorRolesError } = await admin
-      .from("membership_roles").select("role_id").eq("membership_id", actorMembership.id);
-    if (actorRolesError) throw actorRolesError;
-    const actorRoleIds = (actorRoles ?? []).map((r) => r.role_id);
-    const { data: grants, error: grantsError } = await admin
-      .from("role_permissions").select("permissions!inner(key)")
-      .in("role_id", actorRoleIds);
-    if (grantsError) throw grantsError;
-    const canManage = (grants ?? []).some((g) => firstRelation(g.permissions)?.key === "memberships.manage");
-    if (!canManage) return response({ error: "You cannot manage institutional accounts." }, 403, origin);
+      const { data: actorRoles, error: actorRolesError } = await admin
+        .from("membership_roles").select("role_id").eq("membership_id", actorMembership.id);
+      if (actorRolesError) throw actorRolesError;
+      const actorRoleIds = (actorRoles ?? []).map((r) => r.role_id);
+      const { data: grants, error: grantsError } = await admin
+        .from("role_permissions").select("permissions!inner(key)")
+        .in("role_id", actorRoleIds);
+      if (grantsError) throw grantsError;
+      const canManage = (grants ?? []).some((g) => firstRelation(g.permissions)?.key === "memberships.manage");
+      if (!canManage) return response({ error: "You cannot manage institutional accounts." }, 403, origin);
+    }
 
     const { data: roleRows, error: roleError } = await admin.from("roles")
       .select("id,key,name").in("key", [...allowedRoles]);
