@@ -1,5 +1,6 @@
--- EDUNEXA: audited, idempotent Superadministrador CSV invitation rows.
--- Reuses the existing manage-institution-users invitation lifecycle; no new roles or membership states.
+-- EDUNEXA: idempotent, append-only Superadministrador CSV import audit.
+-- Reuses the existing manage-institution-users invitation lifecycle and existing profile keys.
+-- Repository migration only; do not apply without explicit authorization.
 
 create or replace function public.platform_user_import_claim(
   p_actor_id uuid,
@@ -38,7 +39,7 @@ begin
     or length(btrim(coalesce(p_first_name,'')))<2 or length(p_first_name)>80
     or length(btrim(coalesce(p_last_name,'')))<2 or length(p_last_name)>80
     or length(btrim(coalesce(p_reason,'')))<12 or length(p_reason)>1000
-    or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}
+    or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}$'
     or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200 then
     raise exception using errcode='22023',message='invalid_platform_user_import_row';
   end if;
@@ -58,11 +59,11 @@ begin
 
   v_claim:=private.platform_idempotency_claim(
     p_actor_id,p_idempotency_key,'platform.user_import.invite',
-    jsonb_build_object(
-      'institution_id',p_institution_id,'email_hash',md5(p_email),
+    pg_catalog.jsonb_build_object(
+      'institution_id',p_institution_id,'email_hash',pg_catalog.md5(p_email),
       'role_key',p_role_key,'director_subprofile',nullif(p_director_subprofile,''),
-      'first_name_hash',md5(lower(btrim(p_first_name))),
-      'last_name_hash',md5(lower(btrim(p_last_name)))
+      'first_name_hash',pg_catalog.md5(lower(btrim(p_first_name))),
+      'last_name_hash',pg_catalog.md5(lower(btrim(p_last_name)))
     )
   );
   if coalesce((v_claim->>'claimed')::boolean,false)=false then
@@ -72,10 +73,10 @@ begin
   perform private.platform_audit_append(
     'platform.user_import.row.request','user_import_row',p_request_id,p_institution_id,
     p_reason,p_request_id,'started',
-    jsonb_build_object('email_hash',md5(p_email),'role_key',p_role_key,
+    pg_catalog.jsonb_build_object('email_hash',pg_catalog.md5(p_email),'role_key',p_role_key,
       'director_subprofile',nullif(p_director_subprofile,''),'actor_id',p_actor_id)
   );
-  return jsonb_build_object('claimed',true,'request_id',p_request_id);
+  return pg_catalog.jsonb_build_object('claimed',true,'request_id',p_request_id);
 end;
 $$;
 
@@ -108,14 +109,15 @@ begin
   ) then
     raise exception using errcode='42501',message='platform_superadmin_required';
   end if;
-  if coalesce(p_outcome,'') not in ('success','failed') or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}
+  if coalesce(p_outcome,'') not in ('success','failed')
+    or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}$'
     or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
+    or p_email is null or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
     or p_detail is null or length(p_detail)>1000 then
     raise exception using errcode='22023',message='invalid_platform_user_import_result';
   end if;
 
-  v_result:=jsonb_build_object(
+  v_result:=pg_catalog.jsonb_build_object(
     'ok',p_outcome='success',
     'status',case when p_outcome='success' then 'sent' else 'error' end,
     'request_id',p_request_id,
@@ -127,597 +129,12 @@ begin
   perform private.platform_audit_append(
     'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
     p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
+    pg_catalog.jsonb_build_object('email_hash',pg_catalog.md5(lower(btrim(p_email))),'role_key',p_role_key,
       'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
   );
   return v_result;
 end;
 $$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
-
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_row';
-  end if;
-  if not exists(select 1 from public.roles r where r.key=p_role_key) then
-    raise exception using errcode='22023',message='institution_role_not_configured';
-  end if;
-  if (p_role_key='director' and coalesce(p_director_subprofile,'') not in (
-    'rector','vicerrector','secretaria','director_proyectos','director_deportes','representante_legal','pedagoga'
-  )) or (p_role_key<>'director' and coalesce(p_director_subprofile,'')<>'') then
-    raise exception using errcode='22023',message='invalid_director_subprofile';
-  end if;
-  select i.status into v_institution_status
-  from public.institutions i where i.id=p_institution_id;
-  if not found or v_institution_status<>'active' then
-    raise exception using errcode='P0002',message='active_institution_not_found';
-  end if;
-
-  v_claim:=private.platform_idempotency_claim(
-    p_actor_id,p_idempotency_key,'platform.user_import.invite',
-    jsonb_build_object(
-      'institution_id',p_institution_id,'email_hash',md5(p_email),
-      'role_key',p_role_key,'director_subprofile',nullif(p_director_subprofile,''),
-      'first_name_hash',md5(lower(btrim(p_first_name))),
-      'last_name_hash',md5(lower(btrim(p_last_name)))
-    )
-  );
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then
-    return v_claim;
-  end if;
-
-  perform private.platform_audit_append(
-    'platform.user_import.row.request','user_import_row',p_request_id,p_institution_id,
-    p_reason,p_request_id,'started',
-    jsonb_build_object('email_hash',md5(p_email),'role_key',p_role_key,
-      'director_subprofile',nullif(p_director_subprofile,''),'actor_id',p_actor_id)
-  );
-  return jsonb_build_object('claimed',true,'request_id',p_request_id);
-end;
-$$;
-
-create or replace function public.platform_user_import_complete(
-  p_actor_id uuid,
-  p_institution_id uuid,
-  p_email text,
-  p_role_key text,
-  p_request_id text,
-  p_idempotency_key text,
-  p_outcome text,
-  p_detail text,
-  p_user_id uuid,
-  p_membership_id uuid
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path=''
-as $$
-declare
-  v_result jsonb;
-begin
-  if coalesce(auth.role(),'') <> 'service_role' then
-    raise exception using errcode='42501',message='platform_user_import_service_only';
-  end if;
-  if not exists (
-    select 1 from auth.users u
-    where u.id=p_actor_id and u.raw_app_meta_data->>'platform_role'='superadmin'
-  ) then
-    raise exception using errcode='42501',message='platform_superadmin_required';
-  end if;
-  if coalesce(p_outcome,'') not in ('success','failed') or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
-    or p_detail is null or length(p_detail)>1000 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_result';
-  end if;
-
-  v_result:=jsonb_build_object(
-    'ok',p_outcome='success',
-    'status',case when p_outcome='success' then 'sent' else 'error' end,
-    'request_id',p_request_id,
-    'membership_id',p_membership_id,
-    'user_id',p_user_id,
-    'detail',p_detail
-  );
-  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
-  perform private.platform_audit_append(
-    'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
-    p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
-      'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
-  );
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
-
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
-    or p_detail is null or length(p_detail)>1000 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_result';
-  end if;
-
-  v_result:=jsonb_build_object(
-    'ok',p_outcome='success',
-    'status',case when p_outcome='success' then 'sent' else 'error' end,
-    'request_id',p_request_id,
-    'membership_id',p_membership_id,
-    'user_id',p_user_id,
-    'detail',p_detail
-  );
-  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
-  perform private.platform_audit_append(
-    'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
-    p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
-      'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
-  );
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
-
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_row';
-  end if;
-  if not exists(select 1 from public.roles r where r.key=p_role_key) then
-    raise exception using errcode='22023',message='institution_role_not_configured';
-  end if;
-  if (p_role_key='director' and coalesce(p_director_subprofile,'') not in (
-    'rector','vicerrector','secretaria','director_proyectos','director_deportes','representante_legal','pedagoga'
-  )) or (p_role_key<>'director' and coalesce(p_director_subprofile,'')<>'') then
-    raise exception using errcode='22023',message='invalid_director_subprofile';
-  end if;
-  select i.status into v_institution_status
-  from public.institutions i where i.id=p_institution_id;
-  if not found or v_institution_status<>'active' then
-    raise exception using errcode='P0002',message='active_institution_not_found';
-  end if;
-
-  v_claim:=private.platform_idempotency_claim(
-    p_actor_id,p_idempotency_key,'platform.user_import.invite',
-    jsonb_build_object(
-      'institution_id',p_institution_id,'email_hash',md5(p_email),
-      'role_key',p_role_key,'director_subprofile',nullif(p_director_subprofile,''),
-      'first_name_hash',md5(lower(btrim(p_first_name))),
-      'last_name_hash',md5(lower(btrim(p_last_name)))
-    )
-  );
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then
-    return v_claim;
-  end if;
-
-  perform private.platform_audit_append(
-    'platform.user_import.row.request','user_import_row',p_request_id,p_institution_id,
-    p_reason,p_request_id,'started',
-    jsonb_build_object('email_hash',md5(p_email),'role_key',p_role_key,
-      'director_subprofile',nullif(p_director_subprofile,''),'actor_id',p_actor_id)
-  );
-  return jsonb_build_object('claimed',true,'request_id',p_request_id);
-end;
-$$;
-
-create or replace function public.platform_user_import_complete(
-  p_actor_id uuid,
-  p_institution_id uuid,
-  p_email text,
-  p_role_key text,
-  p_request_id text,
-  p_idempotency_key text,
-  p_outcome text,
-  p_detail text,
-  p_user_id uuid,
-  p_membership_id uuid
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path=''
-as $$
-declare
-  v_result jsonb;
-begin
-  if coalesce(auth.role(),'') <> 'service_role' then
-    raise exception using errcode='42501',message='platform_user_import_service_only';
-  end if;
-  if not exists (
-    select 1 from auth.users u
-    where u.id=p_actor_id and u.raw_app_meta_data->>'platform_role'='superadmin'
-  ) then
-    raise exception using errcode='42501',message='platform_superadmin_required';
-  end if;
-  if coalesce(p_outcome,'') not in ('success','failed') or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
-    or p_detail is null or length(p_detail)>1000 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_result';
-  end if;
-
-  v_result:=jsonb_build_object(
-    'ok',p_outcome='success',
-    'status',case when p_outcome='success' then 'sent' else 'error' end,
-    'request_id',p_request_id,
-    'membership_id',p_membership_id,
-    'user_id',p_user_id,
-    'detail',p_detail
-  );
-  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
-  perform private.platform_audit_append(
-    'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
-    p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
-      'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
-  );
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
-
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
-    or p_detail is null or length(p_detail)>1000 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_result';
-  end if;
-
-  v_result:=jsonb_build_object(
-    'ok',p_outcome='success',
-    'status',case when p_outcome='success' then 'sent' else 'error' end,
-    'request_id',p_request_id,
-    'membership_id',p_membership_id,
-    'user_id',p_user_id,
-    'detail',p_detail
-  );
-  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
-  perform private.platform_audit_append(
-    'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
-    p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
-      'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
-  );
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
-
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
-    or p_detail is null or length(p_detail)>1000 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_result';
-  end if;
-
-  v_result:=jsonb_build_object(
-    'ok',p_outcome='success',
-    'status',case when p_outcome='success' then 'sent' else 'error' end,
-    'request_id',p_request_id,
-    'membership_id',p_membership_id,
-    'user_id',p_user_id,
-    'detail',p_detail
-  );
-  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
-  perform private.platform_audit_append(
-    'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
-    p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
-      'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
-  );
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
-
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_row';
-  end if;
-  if not exists(select 1 from public.roles r where r.key=p_role_key) then
-    raise exception using errcode='22023',message='institution_role_not_configured';
-  end if;
-  if (p_role_key='director' and coalesce(p_director_subprofile,'') not in (
-    'rector','vicerrector','secretaria','director_proyectos','director_deportes','representante_legal','pedagoga'
-  )) or (p_role_key<>'director' and coalesce(p_director_subprofile,'')<>'') then
-    raise exception using errcode='22023',message='invalid_director_subprofile';
-  end if;
-  select i.status into v_institution_status
-  from public.institutions i where i.id=p_institution_id;
-  if not found or v_institution_status<>'active' then
-    raise exception using errcode='P0002',message='active_institution_not_found';
-  end if;
-
-  v_claim:=private.platform_idempotency_claim(
-    p_actor_id,p_idempotency_key,'platform.user_import.invite',
-    jsonb_build_object(
-      'institution_id',p_institution_id,'email_hash',md5(p_email),
-      'role_key',p_role_key,'director_subprofile',nullif(p_director_subprofile,''),
-      'first_name_hash',md5(lower(btrim(p_first_name))),
-      'last_name_hash',md5(lower(btrim(p_last_name)))
-    )
-  );
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then
-    return v_claim;
-  end if;
-
-  perform private.platform_audit_append(
-    'platform.user_import.row.request','user_import_row',p_request_id,p_institution_id,
-    p_reason,p_request_id,'started',
-    jsonb_build_object('email_hash',md5(p_email),'role_key',p_role_key,
-      'director_subprofile',nullif(p_director_subprofile,''),'actor_id',p_actor_id)
-  );
-  return jsonb_build_object('claimed',true,'request_id',p_request_id);
-end;
-$$;
-
-create or replace function public.platform_user_import_complete(
-  p_actor_id uuid,
-  p_institution_id uuid,
-  p_email text,
-  p_role_key text,
-  p_request_id text,
-  p_idempotency_key text,
-  p_outcome text,
-  p_detail text,
-  p_user_id uuid,
-  p_membership_id uuid
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path=''
-as $$
-declare
-  v_result jsonb;
-begin
-  if coalesce(auth.role(),'') <> 'service_role' then
-    raise exception using errcode='42501',message='platform_user_import_service_only';
-  end if;
-  if not exists (
-    select 1 from auth.users u
-    where u.id=p_actor_id and u.raw_app_meta_data->>'platform_role'='superadmin'
-  ) then
-    raise exception using errcode='42501',message='platform_superadmin_required';
-  end if;
-  if coalesce(p_outcome,'') not in ('success','failed') or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}$'
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
-    or p_detail is null or length(p_detail)>1000 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_result';
-  end if;
-
-  v_result:=jsonb_build_object(
-    'ok',p_outcome='success',
-    'status',case when p_outcome='success' then 'sent' else 'error' end,
-    'request_id',p_request_id,
-    'membership_id',p_membership_id,
-    'user_id',p_user_id,
-    'detail',p_detail
-  );
-  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
-  perform private.platform_audit_append(
-    'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
-    p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
-      'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
-  );
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
-
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
-    or p_detail is null or length(p_detail)>1000 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_result';
-  end if;
-
-  v_result:=jsonb_build_object(
-    'ok',p_outcome='success',
-    'status',case when p_outcome='success' then 'sent' else 'error' end,
-    'request_id',p_request_id,
-    'membership_id',p_membership_id,
-    'user_id',p_user_id,
-    'detail',p_detail
-  );
-  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
-  perform private.platform_audit_append(
-    'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
-    p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
-      'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
-  );
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
-
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
-    or p_detail is null or length(p_detail)>1000 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_result';
-  end if;
-
-  v_result:=jsonb_build_object(
-    'ok',p_outcome='success',
-    'status',case when p_outcome='success' then 'sent' else 'error' end,
-    'request_id',p_request_id,
-    'membership_id',p_membership_id,
-    'user_id',p_user_id,
-    'detail',p_detail
-  );
-  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
-  perform private.platform_audit_append(
-    'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
-    p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
-      'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
-  );
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
-
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
-    or p_detail is null or length(p_detail)>1000 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_result';
-  end if;
-
-  v_result:=jsonb_build_object(
-    'ok',p_outcome='success',
-    'status',case when p_outcome='success' then 'sent' else 'error' end,
-    'request_id',p_request_id,
-    'membership_id',p_membership_id,
-    'user_id',p_user_id,
-    'detail',p_detail
-  );
-  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
-  perform private.platform_audit_append(
-    'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
-    p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
-      'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
-  );
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
-
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_row';
-  end if;
-  if not exists(select 1 from public.roles r where r.key=p_role_key) then
-    raise exception using errcode='22023',message='institution_role_not_configured';
-  end if;
-  if (p_role_key='director' and coalesce(p_director_subprofile,'') not in (
-    'rector','vicerrector','secretaria','director_proyectos','director_deportes','representante_legal','pedagoga'
-  )) or (p_role_key<>'director' and coalesce(p_director_subprofile,'')<>'') then
-    raise exception using errcode='22023',message='invalid_director_subprofile';
-  end if;
-  select i.status into v_institution_status
-  from public.institutions i where i.id=p_institution_id;
-  if not found or v_institution_status<>'active' then
-    raise exception using errcode='P0002',message='active_institution_not_found';
-  end if;
-
-  v_claim:=private.platform_idempotency_claim(
-    p_actor_id,p_idempotency_key,'platform.user_import.invite',
-    jsonb_build_object(
-      'institution_id',p_institution_id,'email_hash',md5(p_email),
-      'role_key',p_role_key,'director_subprofile',nullif(p_director_subprofile,''),
-      'first_name_hash',md5(lower(btrim(p_first_name))),
-      'last_name_hash',md5(lower(btrim(p_last_name)))
-    )
-  );
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then
-    return v_claim;
-  end if;
-
-  perform private.platform_audit_append(
-    'platform.user_import.row.request','user_import_row',p_request_id,p_institution_id,
-    p_reason,p_request_id,'started',
-    jsonb_build_object('email_hash',md5(p_email),'role_key',p_role_key,
-      'director_subprofile',nullif(p_director_subprofile,''),'actor_id',p_actor_id)
-  );
-  return jsonb_build_object('claimed',true,'request_id',p_request_id);
-end;
-$$;
-
-create or replace function public.platform_user_import_complete(
-  p_actor_id uuid,
-  p_institution_id uuid,
-  p_email text,
-  p_role_key text,
-  p_request_id text,
-  p_idempotency_key text,
-  p_outcome text,
-  p_detail text,
-  p_user_id uuid,
-  p_membership_id uuid
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path=''
-as $$
-declare
-  v_result jsonb;
-begin
-  if coalesce(auth.role(),'') <> 'service_role' then
-    raise exception using errcode='42501',message='platform_user_import_service_only';
-  end if;
-  if not exists (
-    select 1 from auth.users u
-    where u.id=p_actor_id and u.raw_app_meta_data->>'platform_role'='superadmin'
-  ) then
-    raise exception using errcode='42501',message='platform_superadmin_required';
-  end if;
-  if coalesce(p_outcome,'') not in ('success','failed') or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}$'
-    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
-    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
-    or p_detail is null or length(p_detail)>1000 then
-    raise exception using errcode='22023',message='invalid_platform_user_import_result';
-  end if;
-
-  v_result:=jsonb_build_object(
-    'ok',p_outcome='success',
-    'status',case when p_outcome='success' then 'sent' else 'error' end,
-    'request_id',p_request_id,
-    'membership_id',p_membership_id,
-    'user_id',p_user_id,
-    'detail',p_detail
-  );
-  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
-  perform private.platform_audit_append(
-    'platform.user_import.row.result','user_import_row',coalesce(p_membership_id::text,p_request_id),
-    p_institution_id,p_detail,p_request_id,p_outcome,
-    jsonb_build_object('email_hash',md5(lower(btrim(p_email))),'role_key',p_role_key,
-      'membership_id',p_membership_id,'user_id',p_user_id,'detail',p_detail)
-  );
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
-revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
-grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
-grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
 
 create or replace function public.platform_user_import_validation_audit(
   p_actor_id uuid,
@@ -751,9 +168,9 @@ begin
   ) then
     raise exception using errcode='42501',message='platform_superadmin_required';
   end if;
-  if p_institution_id is null or p_role_key not in (
-    'institution_admin','director','administrative','teacher','prefect','student','guardian'
-  ) or not exists(select 1 from public.roles r where r.key=p_role_key)
+  if p_institution_id is null
+    or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
+    or not exists(select 1 from public.roles r where r.key=p_role_key)
     or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}$'
     or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
     or p_rows is null or pg_catalog.jsonb_typeof(p_rows)<>'array'
@@ -767,7 +184,7 @@ begin
   v_claim:=private.platform_idempotency_claim(
     p_actor_id,p_idempotency_key,'platform.user_import.validation',
     pg_catalog.jsonb_build_object('institution_id',p_institution_id,'role_key',p_role_key,
-      'rows_hash',md5(p_rows::text))
+      'rows_hash',pg_catalog.md5(p_rows::text))
   );
   if coalesce((v_claim->>'claimed')::boolean,false)=false then
     return v_claim->'result';
@@ -790,7 +207,7 @@ begin
       p_institution_id,'CSV validation preview',p_request_id,
       case when v_status='ready' then 'success' else 'rejected' end,
       pg_catalog.jsonb_build_object(
-        'row_number',v_row_number,'email_hash',md5(lower(coalesce(v_row->>'email',''))),
+        'row_number',v_row_number,'email_hash',pg_catalog.md5(lower(coalesce(v_row->>'email',''))),
         'role_key',p_role_key,'status',v_status,'detail',left(coalesce(v_row->>'detail',''),1000)
       )
     );
@@ -802,5 +219,9 @@ begin
 end;
 $$;
 
+revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) from public,anon,authenticated;
+revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
 revoke all on function public.platform_user_import_validation_audit(uuid,uuid,text,text,text,jsonb) from public,anon,authenticated;
+grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
+grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
 grant execute on function public.platform_user_import_validation_audit(uuid,uuid,text,text,text,jsonb) to service_role;
