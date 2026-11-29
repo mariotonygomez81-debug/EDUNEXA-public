@@ -256,7 +256,20 @@ Deno.serve(async (req: Request) => {
         return { row_number: rowNumber, email, first_name: firstName, last_name: lastName,
           status: detail ? "error" : "ready", detail };
       });
-      return response({ rows: validatedRows, role_key: roleKey }, 200, origin);
+      const validationRequestId = clean(body.request_id, 80);
+      const validationIdempotencyKey = clean(body.idempotency_key, 200);
+      if (!/^[0-9a-f-]{36}$/i.test(validationRequestId) || validationIdempotencyKey.length < 16) {
+        return response({ error: "Validation request id and idempotency key are required." }, 400, origin);
+      }
+      const { error: validationAuditError } = await admin.rpc("platform_user_import_validation_audit", {
+        p_actor_id: actor.id, p_institution_id: institution.id, p_role_key: roleKey,
+        p_request_id: validationRequestId, p_idempotency_key: validationIdempotencyKey,
+        p_rows: validatedRows.map(row => ({
+          row_number: row.row_number, email: row.email, status: row.status, detail: row.detail,
+        })),
+      });
+      if (validationAuditError) throw validationAuditError;
+      return response({ rows: validatedRows, role_key: roleKey, request_id: validationRequestId }, 200, origin);
     }
 
     if (action === "validate_import_rows") {
