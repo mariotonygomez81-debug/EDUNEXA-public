@@ -121,7 +121,7 @@ export default function InstitutionUsersManager({ slug }: { slug: string }) {
     try {
       const records = parseCsv(await file.text());
       if (records.length < 2) throw new Error("El CSV debe incluir encabezados y al menos una fila.");
-      const headers = records[0].map(value => value.toLocaleLowerCase("es").replace(/^\\uFEFF/, "").trim());
+      const headers = records[0].map(value => value.toLocaleLowerCase("es").replace(/^\uFEFF/, "").trim());
       const emailIndex = headers.indexOf("email");
       const firstIndex = headers.indexOf("first_name") >= 0 ? headers.indexOf("first_name") : headers.indexOf("nombre");
       const lastIndex = headers.indexOf("last_name") >= 0 ? headers.indexOf("last_name") : headers.indexOf("apellido");
@@ -136,7 +136,7 @@ export default function InstitutionUsersManager({ slug }: { slug: string }) {
       }));
       if (rows.length > 20) throw new Error("El importador admite hasta 20 invitaciones por archivo para respetar el límite horario del servicio.");
       setImportRows(rows.map(row => {
-        const valid = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(row.email) && row.firstName.length >= 2 && row.lastName.length >= 2;
+        const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email) && row.firstName.length >= 2 && row.lastName.length >= 2;
         return valid ? row : { ...row, status: "error" as const, error: "Revisá correo, nombre y apellido." };
       }));
     } catch (cause) {
