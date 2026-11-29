@@ -194,7 +194,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   }
 
   async function loadMoreInvitationHistory() {
-    if (!institutionId || historyLoadingMore || (!historyHasMore.invite && !historyHasMore.approve)) return;
+    if (!institutionId || historyLoadingMore || historySearching || (!historyHasMore.invite && !historyHasMore.approve)) return;
     setHistoryLoadingMore(true);
     try {
       const feeds = (["invite", "approve"] as const).filter((kind) => historyHasMore[kind]);
@@ -553,7 +553,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
             })()}
             {(historyHasMore.invite || historyHasMore.approve) && (
               <div className="border-t border-white/10 p-3 text-center">
-                <button type="button" onClick={() => void loadMoreInvitationHistory()} disabled={historyLoadingMore || loading} className="rounded-lg border border-violet-200/20 px-4 py-2 text-xs font-semibold text-violet-100 disabled:opacity-50">
+                <button type="button" onClick={() => void loadMoreInvitationHistory()} disabled={historyLoadingMore || historySearching || loading} className="rounded-lg border border-violet-200/20 px-4 py-2 text-xs font-semibold text-violet-100 disabled:opacity-50">
                   {historyLoadingMore ? "Cargando historial…" : "Cargar 50 registros más por tipo"}
                 </button>
               </div>
