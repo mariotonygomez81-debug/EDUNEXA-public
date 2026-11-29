@@ -37,7 +37,11 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const router = useRouter();
   const activeInstitutions = useMemo(() => institutions.filter((item) => item.status === "active"), [institutions]);
   const [institutionId, setInstitutionId] = useState(activeInstitutions[0]?.id ?? institutions[0]?.id ?? "");
-  const [administrators, setAdministrators] = useState<Administrator[]>([]);\n  const [invitationTrail, setInvitationTrail] = useState<Record<string, InvitationTrail>>({});
+  const [administrators, setAdministrators] = useState<Administrator[]>([]);
+  const [invitationTrail, setInvitationTrail] = useState<Record<string, InvitationTrail>>({});
+  const [invitationHistory, setInvitationHistory] = useState<InvitationAudit[]>([]);
+  const [historyFilter, setHistoryFilter] = useState<"all" | "invite" | "approve">("all");
+  const [historyOutcome, setHistoryOutcome] = useState("all");
   const [userId, setUserId] = useState("");
   const [reason, setReason] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -53,6 +57,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   async function loadAdministrators() {
     if (!institutionId) {
       setAdministrators([]);
+      setInvitationTrail({});
+      setInvitationHistory([]);
       return;
     }
     setLoading(true);
@@ -68,6 +74,13 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       ]);
       if (!adminsResponse.ok) throw new Error(typeof adminsData.error === "string" ? adminsData.error : "No se pudo cargar el registro de administradores.");
       setAdministrators(Array.isArray(adminsData.administrators) ? adminsData.administrators : []);
+      const historyEvents = [
+        ...(invitedResponse.ok && Array.isArray(invitedData.events) ? invitedData.events as InvitationAudit[] : []),
+        ...(approvedResponse.ok && Array.isArray(approvedData.events) ? approvedData.events as InvitationAudit[] : []),
+      ];
+      const uniqueHistory = Array.from(new Map(historyEvents.map((event) => [event.id, event])).values())
+        .sort((a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime());
+      setInvitationHistory(uniqueHistory);
       const trail: Record<string, InvitationTrail> = {};
       if (invitedResponse.ok && Array.isArray(invitedData.events)) for (const event of invitedData.events as InvitationAudit[]) {
         if (event.target_id && event.outcome === "success") trail[event.target_id] = { ...trail[event.target_id], invited: event };
@@ -79,6 +92,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       if (!invitedResponse.ok || !approvedResponse.ok) setMessage("Administradores cargados. La bitácora de invitaciones no está disponible en este momento.");
     } catch (error) {
       setAdministrators([]);
+      setInvitationHistory([]);
+      setInvitationTrail({});
       setMessage(error instanceof Error ? error.message : "Error al consultar administradores.");
     } finally {
       setLoading(false);
@@ -86,7 +101,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   }
 
   useEffect(() => {
-    if (!institutionId) { setAdministrators([]); setInvitationTrail({}); return; }
+    if (!institutionId) { setAdministrators([]); setInvitationTrail({}); setInvitationHistory([]); return; }
     void loadAdministrators();
   }, [institutionId]);
 
@@ -312,6 +327,61 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                 ))}
               </div>
             )}
+          </div>
+
+          <div className="overflow-hidden rounded-xl border border-white/10">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white/[0.04] px-4 py-3">
+              <div>
+                <p className="text-sm font-semibold text-white">Historial de invitaciones y aprobaciones</p>
+                <p className="mt-1 text-[11px] text-slate-400">Eventos de auditoría de esta institución; se muestran únicamente registros existentes.</p>
+              </div>
+              <span className="text-xs text-slate-400">{invitationHistory.length} registros consultados · máximo 100 por tipo</span>
+            </div>
+            <div className="flex flex-wrap gap-2 border-b border-white/10 p-3">
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                Tipo
+                <select aria-label="Filtrar tipo de evento" value={historyFilter} onChange={(event) => setHistoryFilter(event.target.value as "all" | "invite" | "approve")} className="rounded-lg border border-white/10 bg-slate-950 px-2 py-1.5 text-white">
+                  <option value="all">Todos</option>
+                  <option value="invite">Invitaciones</option>
+                  <option value="approve">Aprobaciones</option>
+                </select>
+              </label>
+              <label className="flex items-center gap-2 text-xs text-slate-300">
+                Resultado registrado
+                <select aria-label="Filtrar resultado" value={historyOutcome} onChange={(event) => setHistoryOutcome(event.target.value)} className="rounded-lg border border-white/10 bg-slate-950 px-2 py-1.5 text-white">
+                  <option value="all">Todos</option>
+                  <option value="success">Correcto</option>
+                  <option value="rejected">Rechazado</option>
+                  <option value="started">Iniciado</option>
+                  <option value="failed">Fallido</option>
+                </select>
+              </label>
+            </div>
+            {(() => {
+              const filtered = invitationHistory.filter((event) => {
+                const matchesType = historyFilter === "all"
+                  || (historyFilter === "invite" && event.action === "platform.institution.admin.invite")
+                  || (historyFilter === "approve" && event.action === "platform.institution.admin.approve");
+                return matchesType && (historyOutcome === "all" || event.outcome === historyOutcome);
+              });
+              return filtered.length ? (
+                <div className="divide-y divide-white/[0.07]">
+                  {filtered.map((event) => (
+                    <div key={event.id} className="grid gap-1 p-3 text-xs sm:grid-cols-[1fr_auto] sm:items-center">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-200">{event.action === "platform.institution.admin.invite" ? "Invitación registrada" : "Aprobación registrada"}</p>
+                        <p className="mt-1 break-all text-slate-400">Membresía: {event.target_id || "No informada"} · Actor: {event.actor_user_id || "No informado"}</p>
+                        <p className="mt-1 text-[11px] text-slate-500">Evento: {event.id}</p>
+                      </div>
+                      <div className="text-left sm:text-right">
+                        <p className="text-slate-300">{dateLabel(event.occurred_at)}</p>
+                        <p className="mt-1 text-slate-400">Resultado: {event.outcome || "No informado"}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : <p className="p-4 text-sm text-slate-400">No hay eventos que coincidan con los filtros seleccionados.</p>;
+            })()}
           </div>
         </>
       )}
