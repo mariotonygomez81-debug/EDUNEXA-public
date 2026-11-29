@@ -128,3 +128,15 @@ El resumen cuantitativo dispone de una exportación CSV local, generada exclusiv
 Los conteos de actor y membresías son independientes y pueden superponerse si el mismo evento aparece en más de una consulta. El CSV los etiqueta como cantidades por origen y advierte expresamente que no deben sumarse para obtener eventos únicos. El único total único exportado es el de la línea de tiempo consolidada, ya deduplicada por `event_id`.
 
 La exportación no realiza consultas adicionales, no carga páginas, no modifica los filtros ni los estados y no estima registros ausentes. Si el estado de paginación de la lista de membresías todavía no está disponible, el CSV lo identifica como no determinado en lugar de asumir que la lista está completa.
+
+### Historial de exportaciones de cobertura por identidad: disponibilidad y límites
+
+Se inspeccionaron los contratos del Centro Global de Identidades y la bitácora append-only disponible en el repositorio:
+
+- Las rutas actuales permiten consultar la bitácora global, consultar el detalle de un evento y consultar eventos por `membership_id` exacto. Estas consultas registran sus propias lecturas mediante las RPC existentes.
+- Las migraciones versionadas contienen eventos de auditoría para operaciones institucionales, membresías e importaciones, pero no definen un evento, RPC ni contrato de lectura específico para exportaciones CSV de cobertura por identidad.
+- La exportación del resumen de cobertura construye y descarga un `Blob` en el navegador; no invoca una ruta del servidor ni registra una acción en la bitácora.
+
+Por lo tanto, la interfaz identifica el **Historial de exportaciones auditadas** como **No disponible**. No presenta una lista vacía que pueda confundirse con un historial consultado, ni fabrica registros locales como si fueran eventos persistidos. El botón se identifica como exportación CSV local y advierte que la descarga no genera un evento de auditoría del servidor.
+
+No se incorporó un endpoint, RPC, tabla ni evento nuevo. Habilitar un historial persistente requerirá un contrato backend explícito, autorizado y versionado, con escritura append-only y una consulta de lectura protegida; esa capacidad queda pendiente y no se simula en esta etapa.
