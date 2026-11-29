@@ -38,6 +38,10 @@ export default function DelegatedSupportWorkspace({
       const response = await fetch(`/api/platform/delegations/${delegationId}/modules/${moduleKey}`, { cache: "no-store" });
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "No se pudo consultar el módulo.");
+      if (Date.now() >= expiration.getTime()) {
+        setExpired(true);
+        throw new Error("La autorización delegada venció durante la consulta.");
+      }
       setModuleData(result.module as Record<string, unknown>);
     } catch (error) {
       setModuleError(error instanceof Error ? error.message : "Consulta no disponible.");
