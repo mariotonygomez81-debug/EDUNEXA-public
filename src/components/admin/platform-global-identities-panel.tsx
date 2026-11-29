@@ -23,6 +23,12 @@ type GlobalMembership = {
 };
 type Cursor = { created_at: string; id: string };
 type Page = { limit: number; has_more: boolean; next_cursor: Cursor | null };
+type AuditEvent = {
+  id: string; occurred_at: string; actor_user_id: string | null; action: string;
+  target_type: string | null; target_id: string | null; institution_id: string | null;
+  reason: string | null; request_id: string | null; outcome: string; metadata_redacted: Record<string, unknown> | null;
+};
+type AuditEventDetail = AuditEvent;
 
 const dateTime = (value: string | null | undefined) => {
   if (!value) return "No informado";
@@ -115,6 +121,14 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   const [relatedPage, setRelatedPage] = useState<Page | null>(null);
   const [relatedLoading, setRelatedLoading] = useState(false);
   const [relatedError, setRelatedError] = useState("");
+  const [activity, setActivity] = useState<AuditEvent[]>([]);
+  const [activityHasMore, setActivityHasMore] = useState(false);
+  const [activityCursor, setActivityCursor] = useState<{ occurred_at: string; id: string } | null>(null);
+  const [activityLoading, setActivityLoading] = useState(false);
+  const [activityError, setActivityError] = useState("");
+  const [auditDetail, setAuditDetail] = useState<AuditEventDetail | null>(null);
+  const [auditDetailLoading, setAuditDetailLoading] = useState(false);
+  const [auditDetailError, setAuditDetailError] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -180,11 +194,53 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
     }
   }
 
+  async function loadIdentityActivity(userId: string, cursor: { occurred_at: string; id: string } | null = null, append = false) {
+    setActivityLoading(true);
+    setActivityError("");
+    try {
+      const params = new URLSearchParams({ actorUserId: userId, limit: "51" });
+      if (cursor) { params.set("before", cursor.occurred_at); params.set("beforeId", cursor.id); }
+      const response = await fetch(`/api/platform/audit?${params.toString()}`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo consultar la actividad auditada de la identidad.");
+      const rows = Array.isArray(data.events) ? data.events as AuditEvent[] : [];
+      const visible = rows.slice(0, 50);
+      const hasMore = rows.length > 50;
+      setActivity(current => append
+        ? [...current, ...visible.filter(event => !current.some(existing => existing.id === event.id))]
+        : visible);
+      setActivityHasMore(hasMore);
+      setActivityCursor(visible.length ? { occurred_at: visible[visible.length - 1].occurred_at, id: visible[visible.length - 1].id } : null);
+    } catch (cause) {
+      setActivityError(cause instanceof Error ? cause.message : "Error al consultar actividad auditada.");
+      if (!append) { setActivity([]); setActivityHasMore(false); setActivityCursor(null); }
+    } finally { setActivityLoading(false); }
+  }
+
+  async function openAuditDetail(eventId: string) {
+    setAuditDetailLoading(true);
+    setAuditDetailError("");
+    setAuditDetail(null);
+    try {
+      const response = await fetch(`/api/platform/audit/${encodeURIComponent(eventId)}`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo abrir el detalle auditado.");
+      setAuditDetail(data.event as AuditEventDetail);
+    } catch (cause) {
+      setAuditDetailError(cause instanceof Error ? cause.message : "Error al abrir el evento.");
+    } finally { setAuditDetailLoading(false); }
+  }
+
   function openDetails(item: GlobalMembership) {
     setSelected(item);
     setRelatedMemberships([]);
     setRelatedPage(null);
+    setActivity([]);
+    setActivityCursor(null);
+    setActivityHasMore(false);
+    setAuditDetail(null);
     void loadUserMemberships(item.user_id);
+    void loadIdentityActivity(item.user_id);
   }
 
   const selectedRoles = selected?.roles?.length
@@ -280,6 +336,20 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
             {relatedMemberships.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="text-slate-400"><tr><th className="p-2">Institución</th><th className="p-2">ID membresía</th><th className="p-2">Perfiles de esa institución</th><th className="p-2">Subperfil</th><th className="p-2">Estado</th><th className="p-2">Actualizada</th></tr></thead><tbody>{relatedMemberships.map(membership => <tr key={membership.membership_id} className="border-t border-white/10"><td className="p-2 text-slate-200">{membership.institution_name}<span className="block text-slate-500">{membership.institution_slug}</span></td><td className="p-2 break-all font-mono text-slate-400">{membership.membership_id}</td><td className="p-2 text-slate-300">{membership.roles?.length ? membership.roles.map(role => role.name || role.key).join(", ") : "Sin perfiles"}</td><td className="p-2 text-slate-300">{membership.director_subprofile || "—"}</td><td className="p-2 text-slate-300">{membership.membership_status}</td><td className="p-2 whitespace-nowrap text-slate-400">{dateTime(membership.updated_at)}</td></tr>)}</tbody></table></div>}
             {relatedPage?.has_more && relatedPage.next_cursor && <div className="flex justify-center"><button type="button" disabled={relatedLoading} onClick={() => void loadUserMemberships(selected.user_id, relatedPage.next_cursor, true)} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{relatedLoading ? "Cargando…" : "Cargar más membresías"}</button></div>}
             {relatedPage?.has_more && <p className="text-xs text-amber-200">Hay más páginas pendientes; la lista de membresías asociadas todavía es parcial.</p>}
+          </section>
+          <section className="space-y-3 rounded-lg border border-white/10 bg-black/10 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h5 className="font-semibold text-white">Actividad auditada de esta identidad</h5><p className="text-xs text-slate-400">Vinculación exacta por actor_user_id = {selected.user_id}. No incluye operaciones donde la identidad solo sea objetivo o destinataria.</p></div>
+              <span className="text-xs text-slate-400">{activity.length} eventos cargados</span>
+            </div>
+            {activityError && <p role="alert" className="text-sm text-rose-200">{activityError}</p>}
+            {activityLoading && <p className="text-sm text-slate-400">Consultando eventos de auditoría…</p>}
+            {!activityLoading && !activity.length && !activityError && <p className="text-sm text-slate-500">No se encontraron eventos donde esta cuenta Auth figure como actor en la consulta disponible.</p>}
+            {activity.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="text-slate-400"><tr><th className="p-2">Fecha</th><th className="p-2">Acción</th><th className="p-2">Resultado</th><th className="p-2">Objetivo registrado</th><th className="p-2">Institución</th><th className="p-2">Detalle</th></tr></thead><tbody>{activity.map(event => <tr key={event.id} className="border-t border-white/10"><td className="p-2 whitespace-nowrap text-slate-400">{dateTime(event.occurred_at)}</td><td className="p-2 text-slate-200">{event.action}</td><td className="p-2 text-slate-300">{event.outcome}</td><td className="p-2 text-slate-400">{event.target_type || "—"}{event.target_id ? <span className="block break-all font-mono text-[10px]">{event.target_id}</span> : null}</td><td className="p-2 break-all text-slate-400">{event.institution_id || "Global / no informado"}</td><td className="p-2"><button type="button" onClick={() => void openAuditDetail(event.id)} className="rounded-lg border border-cyan-200/25 px-2.5 py-1.5 font-semibold text-cyan-100">Ver evento</button></td></tr>)}</tbody></table></div>}
+            {activityHasMore && <p className="text-xs text-amber-200">Hay más eventos de actor pendientes. La cobertura mostrada es parcial hasta cargar las páginas siguientes.</p>}
+            {activityHasMore && activityCursor && <div className="flex justify-center"><button type="button" disabled={activityLoading} onClick={() => void loadIdentityActivity(selected.user_id, activityCursor, true)} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{activityLoading ? "Cargando…" : "Cargar más actividad"}</button></div>}
+            {(auditDetailLoading || auditDetailError || auditDetail) && <div className="space-y-2 rounded-lg border border-cyan-200/15 bg-cyan-950/20 p-3"><div className="flex items-center justify-between gap-2"><h6 className="text-sm font-semibold text-cyan-100">Detalle de evento (lectura auditada)</h6><button type="button" onClick={() => setAuditDetail(null)} className="text-xs text-slate-400">Cerrar</button></div>{auditDetailLoading && <p className="text-xs text-slate-400">Consultando detalle…</p>}{auditDetailError && <p role="alert" className="text-xs text-rose-200">{auditDetailError}</p>}{auditDetail && <dl className="grid gap-2 sm:grid-cols-2">{field("ID", auditDetail.id)}{field("Fecha", dateTime(auditDetail.occurred_at))}{field("Actor Auth", auditDetail.actor_user_id)}{field("Acción", auditDetail.action)}{field("Resultado", auditDetail.outcome)}{field("Objetivo", [auditDetail.target_type, auditDetail.target_id].filter(Boolean).join(" / "))}{field("Institución", auditDetail.institution_id)}{field("Motivo", auditDetail.reason)}{field("Request ID", auditDetail.request_id)}<div className="sm:col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Metadata redactada</dt><dd className="mt-1 overflow-x-auto rounded bg-black/20 p-2 font-mono text-xs text-slate-300"><pre className="whitespace-pre-wrap">{JSON.stringify(auditDetail.metadata_redacted ?? {}, null, 2)}</pre></dd></div></dl>}</div>}
+            <p className="text-xs text-amber-200">Cobertura limitada al actor exacto. La RPC de listado no permite filtrar por target_type + target_id; por eso no se atribuyen aquí eventos de membresía como si fueran actividad de esta persona.</p>
           </section>
           <p className="text-xs text-slate-500">La vista no permite modificar la cuenta Auth, el perfil personal ni ninguna membresía. Cada ámbito conserva su aislamiento institucional y requiere un contrato de escritura independiente.</p>
         </section>
