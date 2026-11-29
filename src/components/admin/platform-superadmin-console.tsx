@@ -320,7 +320,7 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
     try {
       const records = parsePlatformCsv(await file.text());
       if (records.length < 2) throw new Error("El CSV debe incluir encabezados y al menos una fila.");
-      const headers = records[0].map(value => value.toLocaleLowerCase("es").replace(/^\\uFEFF/, "").trim());
+      const headers = records[0].map(value => value.toLocaleLowerCase("es").replace(/^\uFEFF/, "").trim());
       const emailIndex = headers.indexOf("email");
       const firstIndex = headers.indexOf("first_name") >= 0 ? headers.indexOf("first_name") : headers.indexOf("nombre");
       const lastIndex = headers.indexOf("last_name") >= 0 ? headers.indexOf("last_name") : headers.indexOf("apellido");
@@ -334,7 +334,7 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
       if (parsed.length > 20) throw new Error("El servicio admite hasta 20 invitaciones por hora y por actor e institución; dividí el archivo en lotes de hasta 20.");
       const seen = new Set<string>();
       setRows(parsed.map(item => {
-        const emailValid = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item.email);
+        const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email);
         if (!emailValid || item.firstName.length < 2 || item.lastName.length < 2) return { ...item, status: "error" as const, detail: "Correo, nombre o apellido inválido." };
         if (seen.has(item.email)) return { ...item, status: "error" as const, detail: "Correo duplicado dentro del archivo." };
         seen.add(item.email);
@@ -506,6 +506,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <ToolCard title="ABM de plataformas" description="Crear, editar, activar y suspender instituciones, con historial de cambios." icon={Building2} tone="cyan" href="/dashboard/platform/institutions"/>
         <ToolCard title="Administradores de colegios" description="Asignar administradores existentes, revocar accesos y revisar responsables por institución." icon={Users} tone="violet" href="/dashboard/platform/administrators"/>
+        <ToolCard title="Importación masiva de usuarios" description="Cargar CSV por institución y perfil, validar filas y enviar invitaciones con auditoría." icon={FileSpreadsheet} tone="cyan" href="#platform-user-import"/>
         <ToolCard title="Superadministradores" description="Solicitar y aprobar altas o revocaciones con dos responsables, ejecución controlada y registro de resultado." icon={KeyRound} tone="amber" href="#superadmin-governance"/>
         <ToolCard title="Acceso delegado a colegios" description="Solicitar, aprobar y revocar acceso temporal de solo lectura con alcance por módulo." icon={Network} tone="cyan" href="#operations-panel"/>
         <ToolCard title="Clonación de plataformas" description="Clonar únicamente configuración institucional permitida; nunca copia alumnos ni expedientes." icon={Layers3} tone="violet" href="#operations-panel"/>
