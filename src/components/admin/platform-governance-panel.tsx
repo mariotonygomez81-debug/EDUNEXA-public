@@ -25,6 +25,14 @@ const dateLabel = (value: string | null) => value
   ? new Intl.DateTimeFormat("es-AR",{dateStyle:"medium",timeStyle:"short"}).format(new Date(value))
   : "—";
 
+const AUDIT_PAGE_SIZE = 30;
+const auditCsvCell = (value: unknown) => {
+  const text = value === null || value === undefined
+    ? ""
+    : typeof value === "string" ? value : JSON.stringify(value);
+  return `"${text.replace(/"/g, '""')}"`;
+};
+
 export default function PlatformGovernancePanel() {
   const [superadmins,setSuperadmins] = useState<Superadmin[]>([]);
   const [requests,setRequests] = useState<ChangeRequest[]>([]);
@@ -43,6 +51,8 @@ export default function PlatformGovernancePanel() {
   const [auditActor,setAuditActor] = useState("");
   const [auditOutcome,setAuditOutcome] = useState("");
   const [auditHasMore,setAuditHasMore] = useState(false);
+  const [auditLoadingMore,setAuditLoadingMore] = useState(false);
+  const [auditError,setAuditError] = useState("");
   const [selectedAuditEvent,setSelectedAuditEvent] = useState<AuditEvent|null>(null);
 
   const refresh = useCallback(async () => {
@@ -65,8 +75,9 @@ export default function PlatformGovernancePanel() {
       setSuperadmins(Array.isArray(adminsData.superadmins)?adminsData.superadmins:[]);
       setRequests(Array.isArray(requestsData.requests)?requestsData.requests:[]);
       const auditRows=Array.isArray(auditData.events)?auditData.events:[];
-      setEvents(auditRows);
-      setAuditHasMore(auditRows.length===30);
+      setEvents(auditRows.slice(0,AUDIT_PAGE_SIZE));
+      setAuditHasMore(auditRows.length>AUDIT_PAGE_SIZE);
+      setAuditError("");
       setSelectedAuditEvent(null);
     } catch(error) {
       setLoadError(error instanceof Error?error.message:"No se pudo actualizar la consola.");
