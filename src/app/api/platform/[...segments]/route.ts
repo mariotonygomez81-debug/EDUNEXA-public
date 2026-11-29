@@ -96,59 +96,6 @@ export async function GET(request: Request, route: RouteContext) {
     }
     return json({ roles: Array.isArray(data?.roles) ? data.roles : [] });
   }
-  if (segments.length === 2 && segments[0] === "user-import" && segments[1] === "validate") {
-    const slug = text(body.institution);
-    const roleKey = text(body.roleKey);
-    const directorSubprofile = text(body.directorSubprofile);
-    const rows = Array.isArray(body.rows) ? body.rows : [];
-    if (!slug || slug.length > 80 || !roleKey || rows.length < 1 || rows.length > 20 || !key || key.length > 200) {
-      return json({ error: "Institución, perfil, entre 1 y 20 filas e Idempotency-Key son obligatorios." }, 400);
-    }
-    const validationRequestId = requestId();
-    const { data, error } = await auth.supabase.functions.invoke("manage-institution-users", {
-      body: { action: "validate_import_rows", slug, role_key: roleKey,
-        director_subprofile: directorSubprofile, rows, request_id: validationRequestId, idempotency_key: key },
-    });
-    if (error) {
-      const responseContext = (error as unknown as { context?: Response }).context;
-      if (responseContext instanceof Response) {
-        const payload = await responseContext.json().catch(() => ({}));
-        return json({ error: text((payload as JsonObject).error) || "No se pudo validar la lista." }, responseContext.status);
-      }
-      return json({ error: error.message || "No se pudo validar la lista." }, 502);
-    }
-    return json({ rows: Array.isArray(data?.rows) ? data.rows : [] });
-  }
-  if (segments.length === 2 && segments[0] === "user-import" && segments[1] === "invite") {
-    const slug = text(body.institution);
-    const email = text(body.email).toLowerCase();
-    const firstName = text(body.firstName);
-    const lastName = text(body.lastName);
-    const roleKey = text(body.roleKey);
-    const directorSubprofile = text(body.directorSubprofile);
-    const reason = text(body.reason);
-    if (!slug || slug.length > 80 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)
-      || firstName.length < 2 || firstName.length > 80 || lastName.length < 2 || lastName.length > 80
-      || !roleKey || !requiredReason(reason) || !key || key.length > 200) {
-      return json({ error: "Revisá institución, correo, nombre, apellido, perfil, motivo e Idempotency-Key." }, 400);
-    }
-    const rowRequestId = requestId();
-    const { data, error } = await auth.supabase.functions.invoke("manage-institution-users", {
-      body: { action: "invite", slug, email, first_name: firstName, last_name: lastName,
-        role_keys: [roleKey], director_subprofile: directorSubprofile, reason,
-        idempotency_key: key, request_id: rowRequestId },
-    });
-    if (error) {
-      const responseContext = (error as unknown as { context?: Response }).context;
-      if (responseContext instanceof Response) {
-        const payload = await responseContext.json().catch(() => ({}));
-        return json({ error: text((payload as JsonObject).error) || "No se pudo enviar la invitación." }, responseContext.status);
-      }
-      return json({ error: error.message || "No se pudo enviar la invitación." }, 502);
-    }
-    if (data?.error) return json({ error: text(data.error) || "No se pudo enviar la invitación." }, 409);
-    return json({ invitation: data, requestId: rowRequestId }, 201);
-  }
   if (segments.length === 2 && segments[0] === "settings" && segments[1] === "global") {
     const [settings, requests] = await Promise.all([
       platformRpc(auth.supabase, "platform_list_global_settings"),
@@ -268,6 +215,60 @@ export async function POST(request: Request, route: RouteContext) {
   const requestIdValue = requestId();
   const key = idempotencyKey(request);
   let result: Awaited<ReturnType<typeof platformRpc>>;
+
+  if (segments.length === 2 && segments[0] === "user-import" && segments[1] === "validate") {
+    const slug = text(body.institution);
+    const roleKey = text(body.roleKey);
+    const directorSubprofile = text(body.directorSubprofile);
+    const rows = Array.isArray(body.rows) ? body.rows : [];
+    if (!slug || slug.length > 80 || !roleKey || rows.length < 1 || rows.length > 20 || !key || key.length > 200) {
+      return json({ error: "Institución, perfil, entre 1 y 20 filas e Idempotency-Key son obligatorios." }, 400);
+    }
+    const validationRequestId = requestId();
+    const { data, error } = await auth.supabase.functions.invoke("manage-institution-users", {
+      body: { action: "validate_import_rows", slug, role_key: roleKey,
+        director_subprofile: directorSubprofile, rows, request_id: validationRequestId, idempotency_key: key },
+    });
+    if (error) {
+      const responseContext = (error as unknown as { context?: Response }).context;
+      if (responseContext instanceof Response) {
+        const payload = await responseContext.json().catch(() => ({}));
+        return json({ error: text((payload as JsonObject).error) || "No se pudo validar la lista." }, responseContext.status);
+      }
+      return json({ error: error.message || "No se pudo validar la lista." }, 502);
+    }
+    return json({ rows: Array.isArray(data?.rows) ? data.rows : [] });
+  }
+  if (segments.length === 2 && segments[0] === "user-import" && segments[1] === "invite") {
+    const slug = text(body.institution);
+    const email = text(body.email).toLowerCase();
+    const firstName = text(body.firstName);
+    const lastName = text(body.lastName);
+    const roleKey = text(body.roleKey);
+    const directorSubprofile = text(body.directorSubprofile);
+    const reason = text(body.reason);
+    if (!slug || slug.length > 80 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)
+      || firstName.length < 2 || firstName.length > 80 || lastName.length < 2 || lastName.length > 80
+      || !roleKey || !requiredReason(reason) || !key || key.length > 200) {
+      return json({ error: "Revisá institución, correo, nombre, apellido, perfil, motivo e Idempotency-Key." }, 400);
+    }
+    const rowRequestId = requestId();
+    const { data, error } = await auth.supabase.functions.invoke("manage-institution-users", {
+      body: { action: "invite", slug, email, first_name: firstName, last_name: lastName,
+        role_keys: [roleKey], director_subprofile: directorSubprofile, reason,
+        idempotency_key: key, request_id: rowRequestId },
+    });
+    if (error) {
+      const responseContext = (error as unknown as { context?: Response }).context;
+      if (responseContext instanceof Response) {
+        const payload = await responseContext.json().catch(() => ({}));
+        return json({ error: text((payload as JsonObject).error) || "No se pudo enviar la invitación." }, responseContext.status);
+      }
+      return json({ error: error.message || "No se pudo enviar la invitación." }, 502);
+    }
+    if (data?.error) return json({ error: text(data.error) || "No se pudo enviar la invitación." }, 409);
+    return json({ invitation: data, requestId: rowRequestId }, 201);
+  }
 
   if (segments.length === 2 && segments[0] === "settings" && segments[1] === "global") {
     const settingKey = text(body.settingKey);
