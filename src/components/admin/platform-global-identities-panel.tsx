@@ -542,6 +542,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   const [coverageExportHistoryError, setCoverageExportHistoryError] = useState("");
   const [coverageExportHistoryPage, setCoverageExportHistoryPage] = useState<{ has_more: boolean; next_cursor: { occurred_at: string; id: string } | null } | null>(null);
   const [coverageExportRegistering, setCoverageExportRegistering] = useState(false);
+  const [coverageExportIdempotency, setCoverageExportIdempotency] = useState<{ fingerprint: string; key: string } | null>(null);
   const [coverageExportRegisterError, setCoverageExportRegisterError] = useState("");
   const [timelineOriginFilter, setTimelineOriginFilter] = useState<"all" | "actor" | "membership">("all");
   const [timelineActionFilter, setTimelineActionFilter] = useState("");
@@ -709,10 +710,16 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
         membershipsError: relatedError,
         uniqueTimelineCount: consolidatedTimeline.length,
       });
+      const payload = { scope: "coverage_summary", counts };
+      const fingerprint = JSON.stringify({ identity_user_id: selected.user_id, ...payload });
+      const idempotencyKey = coverageExportIdempotency?.fingerprint === fingerprint
+        ? coverageExportIdempotency.key
+        : crypto.randomUUID();
+      setCoverageExportIdempotency({ fingerprint, key: idempotencyKey });
       const response = await fetch(`/api/platform/identities/${encodeURIComponent(selected.user_id)}/coverage-exports`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({ scope: "coverage_summary", counts }),
+        headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify(payload),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "El servidor no confirmó el registro; no se descargó el CSV.");
@@ -726,6 +733,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
       }
       setCoverageExportHistory(current => [event, ...current.filter(existing => existing.id !== event.id)]);
       setCoverageExportHistoryLoaded(true);
+      setCoverageExportIdempotency(null);
       exportIdentityCoverageSummaryCsv({
         identity: selected,
         actorEvents: activity,
@@ -754,6 +762,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
     setCoverageExportHistoryPage(null);
     setCoverageExportHistoryError("");
     setCoverageExportRegisterError("");
+    setCoverageExportIdempotency(null);
     void loadIdentityCoverageExports(item.user_id);
     setRelatedMemberships([]);
     setRelatedPage(null);
