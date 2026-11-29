@@ -64,6 +64,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [expandedTraceAuditId, setExpandedTraceAuditId] = useState<string | null>(null);
   const [auditDetailErrors, setAuditDetailErrors] = useState<Record<string, string>>({});
   const [adminTraceId, setAdminTraceId] = useState<string | null>(null);
+  const [traceActionFilter, setTraceActionFilter] = useState<"all" | "invite" | "approve">("all");
+  const [traceOutcomeFilter, setTraceOutcomeFilter] = useState<"all" | "success" | "rejected" | "started" | "failed">("all");
   const [adminTraces, setAdminTraces] = useState<Record<string, AdminTraceState>>({});
   const [userId, setUserId] = useState("");
   const [reason, setReason] = useState("");
@@ -291,10 +293,10 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
     }
   }
 
-  async function loadAdministratorTrace(admin: Administrator, append = false) {
+  async function loadAdministratorTrace(admin: Administrator, append = false, reset = false) {
     if (!institutionId) return;
     const membershipId = admin.membership_id;
-    const existing = adminTraces[membershipId];
+    const existing = reset ? undefined : adminTraces[membershipId];
     if (existing?.loading) return;
     const emptyCursors: AdminTraceState["cursors"] = {
       membershipInvite: null, membershipApprove: null, actorInvite: null, actorApprove: null,
@@ -313,9 +315,9 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       },
     }));
     try {
-      const feeds: AdminTraceFeed[] = append
-        ? (["membershipInvite", "membershipApprove", "actorInvite", "actorApprove"] as AdminTraceFeed[]).filter((feed) => existing?.hasMore[feed])
-        : ["membershipInvite", "membershipApprove", "actorInvite", "actorApprove"];
+      const allowedFeeds: AdminTraceFeed[] = (["membershipInvite", "membershipApprove", "actorInvite", "actorApprove"] as AdminTraceFeed[])
+        .filter((feed) => traceActionFilter === "all" || (traceActionFilter === "invite" ? feed.endsWith("Invite") : feed.endsWith("Approve")));
+      const feeds: AdminTraceFeed[] = append ? allowedFeeds.filter((feed) => existing?.hasMore[feed]) : allowedFeeds;
       const results = await Promise.all(feeds.map(async (feed) => {
         const isInvite = feed.endsWith("Invite");
         const isMembership = feed.startsWith("membership");
@@ -326,6 +328,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
         });
         if (isMembership) params.set("search", membershipId);
         else params.set("actorUserId", admin.user_id);
+        if (traceOutcomeFilter !== "all") params.set("outcome", traceOutcomeFilter);
         const cursor = append ? existing?.cursors[feed] : null;
         if (cursor) {
           params.set("before", cursor.occurred_at);
@@ -612,6 +615,27 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <p className="text-xs font-semibold text-cyan-100">Trazabilidad de {admin.display_name || admin.email || admin.user_id}</p>
                           <span className="text-[10px] text-slate-500">Membresía y actor · solo eventos de invitación y aprobación</span>
+                        </div>
+                        <div className="mt-3 flex flex-wrap items-end gap-2">
+                          <label className="space-y-1 text-[11px] text-slate-300">
+                            <span>Acción</span>
+                            <select aria-label="Filtrar acción de trazabilidad" value={traceActionFilter} onChange={(event) => setTraceActionFilter(event.target.value as "all" | "invite" | "approve")} className="block rounded-lg border border-white/10 bg-slate-950 px-2 py-1.5 text-white">
+                              <option value="all">Todas</option>
+                              <option value="invite">Invitaciones</option>
+                              <option value="approve">Aprobaciones</option>
+                            </select>
+                          </label>
+                          <label className="space-y-1 text-[11px] text-slate-300">
+                            <span>Resultado</span>
+                            <select aria-label="Filtrar resultado de trazabilidad" value={traceOutcomeFilter} onChange={(event) => setTraceOutcomeFilter(event.target.value as "all" | "success" | "rejected" | "started" | "failed")} className="block rounded-lg border border-white/10 bg-slate-950 px-2 py-1.5 text-white">
+                              <option value="all">Todos</option>
+                              <option value="success">Correcto</option>
+                              <option value="rejected">Rechazado</option>
+                              <option value="started">Iniciado</option>
+                              <option value="failed">Fallido</option>
+                            </select>
+                          </label>
+                          <button type="button" onClick={() => void loadAdministratorTrace(admin, false, true)} disabled={!!adminTraces[admin.membership_id]?.loading} className="rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 disabled:opacity-50">Aplicar filtros</button>
                         </div>
                         {adminTraces[admin.membership_id]?.loading ? <p className="mt-3 text-xs text-slate-400">Consultando bitácora…</p>
                           : adminTraces[admin.membership_id]?.error ? <p role="alert" className="mt-3 text-xs text-rose-200">{adminTraces[admin.membership_id].error}</p>
