@@ -77,6 +77,7 @@ export function rpcErrorResponse(error: PlatformRpcResult["error"]) {
     institution_admin_not_editable_in_current_status: "El administrador no se puede editar en su estado actual.",
     institution_admin_not_transitionable_in_current_status: "El estado actual del administrador no permite esa transición.",
     audit_event_not_found: "No se encontró el evento de auditoría solicitado.",
+    identity_user_not_found: "La identidad Auth seleccionada ya no existe.",
     invalid_institution_update: "Los datos de la ficha no superan la validación. Revisá nombre, razón social, idioma, zona horaria, correo, sitio web y logo.",
     cannot_revoke_last_institution_admin: "No se puede revocar al último administrador de la institución.",
     cannot_revoke_last_superadmin: "No se puede revocar al último Superadministrador global.",
