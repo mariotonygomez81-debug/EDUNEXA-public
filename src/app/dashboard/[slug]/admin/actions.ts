@@ -74,7 +74,7 @@ export async function restoreAcademicYearBackup(d:FormData){
  if(!(file instanceof File)||file.size<1||file.size>25*1024*1024)redirect(`/dashboard/${slug}/admin/respaldo?error=file`);
  let snapshot:unknown;try{snapshot=JSON.parse(await file.text());}catch{redirect(`/dashboard/${slug}/admin/respaldo?error=format`);}
   if(!snapshot||typeof snapshot!=="object"||Array.isArray(snapshot))redirect(`/dashboard/${slug}/admin/respaldo?error=format`);
- const {supabase,institution}=await adminContext(slug);const {data,error}=await supabase.rpc("restore_academic_year_backup_package",{p_institution_id:institution.id,p_academic_year_id:yearId,p_snapshot:snapshot});
+ const {supabase,institution}=await adminContext(slug);const {data,error}=await supabase.rpc("restore_academic_year_backup_package",{p_institution_id:institution.id,p_academic_year_id:yearId,p_snapshot:snapshot as Json});
  const restoreResult=data&&typeof data==="object"&&!Array.isArray(data)?data as {restored?:boolean}:null;
   if(error||restoreResult?.restored!==true)redirect(`/dashboard/${slug}/admin/respaldo?error=restore`);revalidatePath(`/dashboard/${slug}/admin`);revalidatePath(`/dashboard/${slug}/students`);redirect(`/dashboard/${slug}/admin/respaldo?restored=1`);
 }
