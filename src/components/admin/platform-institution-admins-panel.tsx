@@ -66,6 +66,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [adminTraceId, setAdminTraceId] = useState<string | null>(null);
   const [traceActionFilter, setTraceActionFilter] = useState<"all" | "invite" | "approve">("all");
   const [traceOutcomeFilter, setTraceOutcomeFilter] = useState<"all" | "success" | "rejected" | "started" | "failed">("all");
+  const [traceFiltersDirty, setTraceFiltersDirty] = useState(false);
   const [adminTraces, setAdminTraces] = useState<Record<string, AdminTraceState>>({});
   const [userId, setUserId] = useState("");
   const [reason, setReason] = useState("");
@@ -389,7 +390,11 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
     }
     setAdminTraceId(admin.membership_id);
     setExpandedTraceAuditId(null);
-    if (!adminTraces[admin.membership_id]) await loadAdministratorTrace(admin);
+    const refreshForCurrentFilters = traceFiltersDirty;
+    setTraceFiltersDirty(false);
+    if (!adminTraces[admin.membership_id] || refreshForCurrentFilters) {
+      await loadAdministratorTrace(admin, false, refreshForCurrentFilters);
+    }
   }
 
   async function assignAdministrator(event: React.FormEvent<HTMLFormElement>) {
@@ -622,7 +627,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                         <div className="mt-3 flex flex-wrap items-end gap-2">
                           <label className="space-y-1 text-[11px] text-slate-300">
                             <span>Acción</span>
-                            <select aria-label="Filtrar acción de trazabilidad" value={traceActionFilter} onChange={(event) => setTraceActionFilter(event.target.value as "all" | "invite" | "approve")} className="block rounded-lg border border-white/10 bg-slate-950 px-2 py-1.5 text-white">
+                            <select aria-label="Filtrar acción de trazabilidad" value={traceActionFilter} onChange={(event) => { setTraceActionFilter(event.target.value as "all" | "invite" | "approve"); setTraceFiltersDirty(true); }} className="block rounded-lg border border-white/10 bg-slate-950 px-2 py-1.5 text-white">
                               <option value="all">Todas</option>
                               <option value="invite">Invitaciones</option>
                               <option value="approve">Aprobaciones</option>
@@ -630,7 +635,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                           </label>
                           <label className="space-y-1 text-[11px] text-slate-300">
                             <span>Resultado</span>
-                            <select aria-label="Filtrar resultado de trazabilidad" value={traceOutcomeFilter} onChange={(event) => setTraceOutcomeFilter(event.target.value as "all" | "success" | "rejected" | "started" | "failed")} className="block rounded-lg border border-white/10 bg-slate-950 px-2 py-1.5 text-white">
+                            <select aria-label="Filtrar resultado de trazabilidad" value={traceOutcomeFilter} onChange={(event) => { setTraceOutcomeFilter(event.target.value as "all" | "success" | "rejected" | "started" | "failed"); setTraceFiltersDirty(true); }} className="block rounded-lg border border-white/10 bg-slate-950 px-2 py-1.5 text-white">
                               <option value="all">Todos</option>
                               <option value="success">Correcto</option>
                               <option value="rejected">Rechazado</option>
@@ -638,7 +643,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                               <option value="failed">Fallido</option>
                             </select>
                           </label>
-                          <button type="button" onClick={() => void loadAdministratorTrace(admin, false, true)} disabled={!!adminTraces[admin.membership_id]?.loading} className="rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 disabled:opacity-50">Aplicar filtros</button>
+                          <button type="button" onClick={() => { setTraceFiltersDirty(false); void loadAdministratorTrace(admin, false, true); }} disabled={!!adminTraces[admin.membership_id]?.loading} className="rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 disabled:opacity-50">Aplicar filtros</button>
                         </div>
                         {adminTraces[admin.membership_id]?.loading ? <p className="mt-3 text-xs text-slate-400">Consultando bitácora…</p>
                           : adminTraces[admin.membership_id]?.error ? <p role="alert" className="mt-3 text-xs text-rose-200">{adminTraces[admin.membership_id].error}</p>
@@ -662,7 +667,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                           const trace = adminTraces[admin.membership_id];
                           const hasMore = trace && Object.values(trace.hasMore).some(Boolean);
                           return hasMore ? (
-                            <button type="button" onClick={() => void loadAdministratorTrace(admin, true)} disabled={!!trace?.loading} className="mt-3 rounded-lg border border-cyan-200/20 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">
+                            <button type="button" onClick={() => void loadAdministratorTrace(admin, true)} disabled={!!trace?.loading || traceFiltersDirty} className="mt-3 rounded-lg border border-cyan-200/20 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">
                               {trace?.loading ? "Cargando…" : "Cargar más eventos"}
                             </button>
                           ) : null;
