@@ -45,6 +45,10 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [historyCursors, setHistoryCursors] = useState<{ invite: InvitationAudit | null; approve: InvitationAudit | null }>({ invite: null, approve: null });
   const [historyHasMore, setHistoryHasMore] = useState({ invite: false, approve: false });
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
+  const [auditDetails, setAuditDetails] = useState<Record<string, Record<string, unknown>>>({});
+  const [auditDetailLoading, setAuditDetailLoading] = useState<string | null>(null);
+  const [auditDetailErrors, setAuditDetailErrors] = useState<Record<string, string>>({});
   const [userId, setUserId] = useState("");
   const [reason, setReason] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -115,6 +119,30 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
     if (!institutionId) { setAdministrators([]); setInvitationTrail({}); setInvitationHistory([]); setHistoryCursors({ invite: null, approve: null }); setHistoryHasMore({ invite: false, approve: false }); return; }
     void loadAdministrators();
   }, [institutionId]);
+
+  async function toggleAuditDetail(eventId: string) {
+    if (expandedAuditId === eventId) {
+      setExpandedAuditId(null);
+      return;
+    }
+    setExpandedAuditId(eventId);
+    if (auditDetails[eventId] || auditDetailLoading === eventId) return;
+    setAuditDetailLoading(eventId);
+    setAuditDetailErrors((current) => { const next = { ...current }; delete next[eventId]; return next; });
+    try {
+      const response = await fetch(`/api/platform/audit/${encodeURIComponent(eventId)}`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo consultar el detalle del evento.");
+      if (!data.event || typeof data.event !== "object" || Array.isArray(data.event)) {
+        throw new Error("El endpoint no devolvió un detalle de evento con formato reconocible.");
+      }
+      setAuditDetails((current) => ({ ...current, [eventId]: data.event as Record<string, unknown> }));
+    } catch (error) {
+      setAuditDetailErrors((current) => ({ ...current, [eventId]: error instanceof Error ? error.message : "Error al consultar el detalle." }));
+    } finally {
+      setAuditDetailLoading(null);
+    }
+  }
 
   async function loadMoreInvitationHistory() {
     if (!institutionId || historyLoadingMore || (!historyHasMore.invite && !historyHasMore.approve)) return;
@@ -421,16 +449,39 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
               return filtered.length ? (
                 <div className="divide-y divide-white/[0.07]">
                   {filtered.map((event) => (
-                    <div key={event.id} className="grid gap-1 p-3 text-xs sm:grid-cols-[1fr_auto] sm:items-center">
-                      <div className="min-w-0">
-                        <p className="font-semibold text-slate-200">{event.action === "platform.institution.admin.invite" ? "Invitación registrada" : "Aprobación registrada"}</p>
-                        <p className="mt-1 break-all text-slate-400">Membresía: {event.target_id || "No informada"} · Actor: {event.actor_user_id || "No informado"}</p>
-                        <p className="mt-1 text-[11px] text-slate-500">Evento: {event.id}</p>
+                    <div key={event.id} className="p-3 text-xs">
+                      <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-200">{event.action === "platform.institution.admin.invite" ? "Invitación registrada" : "Aprobación registrada"}</p>
+                          <p className="mt-1 break-all text-slate-400">Membresía: {event.target_id || "No informada"} · Actor: {event.actor_user_id || "No informado"}</p>
+                          <p className="mt-1 text-[11px] text-slate-500">Evento: {event.id}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 sm:justify-end">
+                          <div className="text-left sm:text-right">
+                            <p className="text-slate-300">{dateLabel(event.occurred_at)}</p>
+                            <p className="mt-1 text-slate-400">Resultado: {event.outcome || "No informado"}</p>
+                          </div>
+                          <button type="button" onClick={() => void toggleAuditDetail(event.id)} aria-expanded={expandedAuditId === event.id} className="rounded-lg border border-violet-200/20 px-3 py-2 text-xs font-semibold text-violet-100">
+                            {expandedAuditId === event.id ? "Cerrar detalle" : "Ver detalle"}
+                          </button>
+                        </div>
                       </div>
-                      <div className="text-left sm:text-right">
-                        <p className="text-slate-300">{dateLabel(event.occurred_at)}</p>
-                        <p className="mt-1 text-slate-400">Resultado: {event.outcome || "No informado"}</p>
-                      </div>
+                      {expandedAuditId === event.id && (
+                        <div className="mt-3 rounded-lg border border-white/10 bg-slate-950/60 p-3">
+                          {auditDetailLoading === event.id ? <p className="text-slate-400">Consultando detalle…</p>
+                            : auditDetailErrors[event.id] ? <p role="alert" className="text-rose-200">{auditDetailErrors[event.id]}</p>
+                            : auditDetails[event.id] ? (
+                              <dl className="grid gap-2 sm:grid-cols-2">
+                                {Object.entries(auditDetails[event.id]).map(([key, value]) => (
+                                  <div key={key} className="min-w-0 rounded-md border border-white/[0.06] p-2">
+                                    <dt className="font-semibold text-slate-300">{key}</dt>
+                                    <dd className="mt-1 break-all whitespace-pre-wrap text-slate-400">{value === null ? "null" : typeof value === "object" ? JSON.stringify(value, null, 2) : String(value)}</dd>
+                                  </div>
+                                ))}
+                              </dl>
+                            ) : null}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
