@@ -23,6 +23,35 @@ export async function GET(request: Request, route: RouteContext) {
   if ("response" in auth) return auth.response;
   const { segments } = await route.params;
   const url = new URL(request.url);
+  if (segments.length === 1 && segments[0] === "infrastructure") {
+    const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+    const appUrl = "https://edunexa-tutor-preview.onrender.com";
+    const checkedAt = new Date().toISOString();
+    const startedAt = Date.now();
+    const [workflowResponse, appResult] = await Promise.all([
+      fetch("https://api.github.com/repos/mariotonygomez81-debug/EDUNEXA-public/actions/runs?branch=feature%2FEDUNEXA-MODELES&per_page=8", { headers, cache: "no-store" }),
+      fetch(appUrl, { method: "GET", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10000) })
+        .then(response => ({ reachable: response.status >= 200 && response.status < 500, status: response.status, latencyMs: Date.now() - startedAt }))
+        .catch(() => ({ reachable: false, status: null, latencyMs: null })),
+    ]);
+    if (!workflowResponse.ok) return json({ error: "GitHub no pudo entregar el estado de las ejecuciones CI." }, 502);
+    const workflowData = await workflowResponse.json();
+    const workflows = Array.isArray(workflowData.workflow_runs) ? workflowData.workflow_runs.map((run: {
+      id?: number; name?: string; status?: string; conclusion?: string | null; head_branch?: string;
+      head_sha?: string; created_at?: string; html_url?: string;
+    }) => ({
+      id: run.id ?? 0, name: run.name ?? "Workflow", status: run.status ?? "unknown",
+      conclusion: run.conclusion ?? null, branch: run.head_branch ?? "",
+      sha: run.head_sha ?? "", createdAt: run.created_at ?? checkedAt, url: run.html_url ?? "",
+    })) : [];
+    return json({
+      repository: "mariotonygomez81-debug/EDUNEXA-public",
+      branch: "feature/EDUNEXA-MODELES",
+      checkedAt,
+      application: { url: appUrl, ...appResult, checkedAt },
+      workflows,
+    });
+  }
   if (segments.length === 1 && segments[0] === "releases") {
     const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
     const [branchResponse, commitsResponse] = await Promise.all([
