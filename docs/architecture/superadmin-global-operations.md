@@ -138,3 +138,23 @@ Las sedes contienen también domicilio y teléfono, pero esos campos se excluyen
 La revisión de las migraciones existentes no encontró una tabla general `institution_settings` ni tablas de plantillas institucionales compartidas que puedan copiarse con seguridad. Las claves `branding`, `timetable_templates`, `notification_templates` y `module_settings` siguen siendo categorías reservadas del registro, no se declaran como sincronizadas desde una tabla de origen inexistente. Las preferencias docentes de aula y las preferencias de notificaciones están vinculadas a membresías/personas y quedan fuera de la clonación.
 
 La política de lectura delegada de Administrador incluye `institution_profile`; los demás módulos conservan sus categorías explícitas. La guía de pruebas manuales está en `docs/testing/superadmin-integral-validation.md`.
+
+
+## Conciliación de operaciones privilegiadas
+
+La consola incorpora una vista transversal en `PlatformOperationsPanel` que trabaja únicamente con los registros que ya devuelven los contratos existentes:
+
+- `GET /api/platform/clones` → `platform_list_clone_jobs`.
+- `GET /api/platform/delegations` → `platform_list_delegations`.
+- `GET /api/platform/copilot/plans` → listado existente de planes.
+
+Permite combinar búsqueda textual, institución (cuando el registro tiene alcance institucional) y estado exacto registrado. Los resultados filtran también las listas de detalle ya existentes; no hacen consultas adicionales ni simulan un total histórico.
+
+La conciliación destaca tres situaciones derivadas de campos reales:
+- clonaciones `running` cuyo `lease_expires_at` ya venció y cuyo `attempt_count` es menor que tres;
+- clonaciones con estado persistido `failed`, incluyendo el código de error cuando existe;
+- planes del Copiloto con estado persistido `failed`.
+
+La recuperación de un lease elegible reutiliza exclusivamente `POST /api/platform/clones/execute-next`, que llama al RPC de trabajador `platform_claim_clone_job` y `platform_finish_clone_job`. La operación reclama el siguiente trabajo elegible de la cola, no un ID elegido desde la interfaz. No se permite reiniciar clonaciones agotadas ni reejecutar planes fallidos porque no existe un contrato de reinicio/reejecución disponible para esos casos.
+
+La pantalla declara que su cobertura corresponde a los registros cargados por las consultas actuales. Un resultado vacío no demuestra que no existan operaciones fuera de la ventana del backend. No se agregan estados, eventos, endpoints, RPCs, mecanismos de compensación ni acciones de recuperación ficticias.
