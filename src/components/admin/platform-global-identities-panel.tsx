@@ -283,6 +283,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   const [relatedLoading, setRelatedLoading] = useState(false);
   const [relatedError, setRelatedError] = useState("");
   const [activity, setActivity] = useState<AuditEvent[]>([]);
+  const [activityLoaded, setActivityLoaded] = useState(false);
   const [membershipAuditSnapshots, setMembershipAuditSnapshots] = useState<Record<string, MembershipAuditSnapshot>>({});
   const [activityHasMore, setActivityHasMore] = useState(false);
   const [activityCursor, setActivityCursor] = useState<{ occurred_at: string; id: string } | null>(null);
@@ -372,10 +373,11 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
         ? [...current, ...visible.filter(event => !current.some(existing => existing.id === event.id))]
         : visible);
       setActivityHasMore(hasMore);
+      setActivityLoaded(true);
       setActivityCursor(visible.length ? { occurred_at: visible[visible.length - 1].occurred_at, id: visible[visible.length - 1].id } : null);
     } catch (cause) {
       setActivityError(cause instanceof Error ? cause.message : "Error al consultar actividad auditada.");
-      if (!append) { setActivity([]); setActivityHasMore(false); setActivityCursor(null); }
+      if (!append) { setActivity([]); setActivityLoaded(false); setActivityHasMore(false); setActivityCursor(null); }
     } finally { setActivityLoading(false); }
   }
 
@@ -398,6 +400,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
     setRelatedMemberships([]);
     setRelatedPage(null);
     setActivity([]);
+    setActivityLoaded(false);
     setMembershipAuditSnapshots({});
     setActivityCursor(null);
     setActivityHasMore(false);
@@ -409,6 +412,49 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   const selectedRoles = selected?.roles?.length
     ? selected.roles.map(role => role.name ? `${role.name} (${role.key})` : role.key).join(", ")
     : "Sin perfiles asociados";
+  const consolidatedTimeline = (() => {
+    if (!selected) return [];
+    const byEventId = new Map<string, {
+      event: AuditEvent;
+      actorRelation: boolean;
+      membershipRelations: { membershipId: string; institutionName: string }[];
+    }>();
+    const add = (event: AuditEvent, relation: { kind: "actor" } | { kind: "membership"; membershipId: string; institutionName: string }) => {
+      const current = byEventId.get(event.id) ?? {
+        event,
+        actorRelation: false,
+        membershipRelations: [],
+      };
+      if (relation.kind === "actor") current.actorRelation = true;
+      else if (!current.membershipRelations.some(item => item.membershipId === relation.membershipId)) {
+        current.membershipRelations.push({ membershipId: relation.membershipId, institutionName: relation.institutionName });
+      }
+      byEventId.set(event.id, current);
+    };
+    activity.forEach(event => {
+      if (event.actor_user_id === selected.user_id) add(event, { kind: "actor" });
+    });
+    relatedMemberships.forEach(membership => {
+      const snapshot = membershipAuditSnapshots[membership.membership_id];
+      if (!snapshot?.loaded) return;
+      snapshot.events.forEach(event => {
+        if (event.target_type === "membership" && event.target_id === membership.membership_id) {
+          add(event, { kind: "membership", membershipId: membership.membership_id, institutionName: membership.institution_name });
+        }
+      });
+    });
+    return [...byEventId.values()].sort((left, right) => {
+      const timeDifference = new Date(right.event.occurred_at).getTime() - new Date(left.event.occurred_at).getTime();
+      return timeDifference || right.event.id.localeCompare(left.event.id);
+    });
+  })();
+  const membershipTimelinePartial = relatedLoading || Boolean(relatedError) || Boolean(relatedPage?.has_more)
+    || relatedMemberships.some(membership => {
+      const snapshot = membershipAuditSnapshots[membership.membership_id];
+      return !snapshot?.loaded || snapshot.hasMore || Boolean(snapshot.error);
+    });
+  const timelinePartial = !activityLoaded || activityHasMore || Boolean(activityError) || membershipTimelinePartial;
+
 
   return (
     <section className="space-y-4 rounded-2xl border border-white/10 bg-slate-950/40 p-4 md:p-5">
@@ -500,6 +546,35 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
             {relatedMemberships.map(membership => <MembershipAuditActivity key={membership.membership_id} membership={membership} onOpenEvent={openAuditDetail} onSnapshot={(membershipId, snapshot) => setMembershipAuditSnapshots(current => ({ ...current, [membershipId]: snapshot }))} />)}
             {relatedPage?.has_more && relatedPage.next_cursor && <div className="flex justify-center"><button type="button" disabled={relatedLoading} onClick={() => void loadUserMemberships(selected.user_id, relatedPage.next_cursor, true)} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{relatedLoading ? "Cargando…" : "Cargar más membresías"}</button></div>}
             {relatedPage?.has_more && <p className="text-xs text-amber-200">Hay más páginas pendientes; la lista de membresías asociadas todavía es parcial.</p>}
+          </section>
+          <section className="space-y-3 rounded-lg border border-emerald-200/20 bg-emerald-950/10 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h5 className="font-semibold text-emerald-100">Línea de tiempo consolidada</h5>
+                <p className="text-xs text-slate-400">Orden cronológico descendente de eventos cargados por actor_user_id exacto y por target_type = membership + target_id exacto de cada membresía.</p>
+              </div>
+              <span className="text-xs text-slate-400">{consolidatedTimeline.length} eventos únicos</span>
+            </div>
+            {timelinePartial && <p className="rounded-lg border border-amber-200/20 bg-amber-200/[0.06] p-2 text-xs text-amber-100">Cobertura parcial: se muestran únicamente los eventos actualmente cargados. Hay consultas sin completar, errores o páginas pendientes en uno o más orígenes. Cada origen conserva su paginación independiente.</p>}
+            {!timelinePartial && <p className="text-xs text-slate-500">No hay páginas pendientes en las consultas cargadas. La línea de tiempo sigue limitada a las membresías y páginas consultadas en esta sesión.</p>}
+            {consolidatedTimeline.length === 0 && <p className="text-sm text-slate-500">Todavía no hay eventos cargados para consolidar. Expandí la actividad de las membresías y cargá sus páginas por separado.</p>}
+            {consolidatedTimeline.length > 0 && <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] text-left text-xs">
+                <thead className="text-slate-400"><tr><th className="p-2">Fecha</th><th className="p-2">Origen exacto</th><th className="p-2">Acción</th><th className="p-2">Resultado</th><th className="p-2">Objetivo registrado</th><th className="p-2">Detalle</th></tr></thead>
+                <tbody>{consolidatedTimeline.map(entry => <tr key={entry.event.id} className="border-t border-white/10 align-top">
+                  <td className="p-2 whitespace-nowrap text-slate-400">{dateTime(entry.event.occurred_at)}</td>
+                  <td className="p-2 text-slate-300">
+                    {entry.actorRelation && <span className="mb-1 inline-block rounded border border-cyan-200/20 px-2 py-1 text-cyan-100">Actor Auth · {selected.user_id}</span>}
+                    {entry.membershipRelations.map(relation => <span key={relation.membershipId} className="mb-1 block rounded border border-emerald-200/20 px-2 py-1 text-emerald-100">{relation.institutionName} · membership {relation.membershipId}</span>)}
+                  </td>
+                  <td className="p-2 text-slate-200">{entry.event.action}</td>
+                  <td className="p-2 text-slate-300">{entry.event.outcome}</td>
+                  <td className="p-2 text-slate-400">{entry.event.target_type || "—"}{entry.event.target_id ? <span className="block break-all font-mono text-[10px]">{entry.event.target_id}</span> : null}</td>
+                  <td className="p-2"><button type="button" onClick={() => void openAuditDetail(entry.event.id)} className="rounded-lg border border-cyan-200/25 px-2.5 py-1.5 font-semibold text-cyan-100">Ver evento</button></td>
+                </tr>)}</tbody>
+              </table>
+            </div>}
+            <p className="text-xs text-slate-500">Un mismo event_id se muestra una sola vez. Si el mismo registro cumple más de una relación consultada, se conservan todas las clasificaciones exactas verificadas. No se buscan relaciones en correo, nombres ni metadata.</p>
           </section>
           <section className="space-y-3 rounded-lg border border-white/10 bg-black/10 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
