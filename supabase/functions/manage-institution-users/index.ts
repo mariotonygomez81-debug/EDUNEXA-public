@@ -204,7 +204,7 @@ Deno.serve(async (req: Request) => {
     if (action === "validate_import_rows") {
       const roleKey = clean(body.role_key, 40);
       const directorSubprofile = clean(body.director_subprofile, 40);
-      const inputRows = Array.isArray(body.rows) ? body.rows.slice(0, 20) : [];
+      const inputRows = Array.isArray(body.rows) ? body.rows : [];
       if (!inputRows.length || inputRows.length > 20 || !roles.has(roleKey) || !allowedRoles.has(roleKey)) {
         return response({ error: "Select one configured profile and between 1 and 20 rows." }, 400, origin);
       }
@@ -392,6 +392,7 @@ Deno.serve(async (req: Request) => {
       }
       if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
           firstName.length < 2 || lastName.length < 2 || !roleKeys.length ||
+          (superadminImportAction && roleKeys.length !== 1) ||
           roleKeys.some((key) => !allowedRoles.has(key) || !roles.has(key))) {
         return response({ error: "Check the email, name and selected profiles." }, 400, origin);
       }
