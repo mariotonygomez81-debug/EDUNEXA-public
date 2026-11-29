@@ -85,3 +85,19 @@ La línea de tiempo dispone de una exportación CSV local que serializa exactame
 - `RESUMEN_EXPORTACION` informa la cobertura parcial de actor y membresías, el estado de paginación de la lista de membresías y la advertencia general.
 
 La exportación no realiza consultas, no solicita páginas automáticamente y no interpreta errores o consultas pendientes como ausencia de eventos. Los filtros afectan solo el detalle exportado; los metadatos de cobertura describen las consultas y páginas realmente cargadas, independientemente del filtro. Si no hay coincidencias, el botón queda deshabilitado y no se genera un archivo vacío.
+
+### Vista de cobertura de actividad por identidad
+
+El detalle de identidad muestra el estado de la consulta de actor y de cada consulta de auditoría de membresía, identificada por su `membership_id` exacto. Los estados visibles se derivan de los indicadores ya mantenidos por las consultas de interfaz:
+
+- `No consultada`: no hay un resultado de consulta cargado para ese origen.
+- `Consulta en curso`: la petición de ese origen está activa.
+- `Error`: la última consulta registró un error, que se muestra sin interpretarlo como ausencia de eventos.
+- `Páginas pendientes`: hay una página adicional indicada por el cursor/indicador existente.
+- `Cargada`: la consulta terminó y no informa páginas adicionales.
+
+Para actor se muestra el `user_id` exacto, la cantidad de eventos presentes y el indicador de páginas pendientes. Para cada membresía se muestra su `membership_id`, institución asociada en el registro de membresía, cantidad exacta de eventos almacenados en su snapshot y error/paginación si corresponde.
+
+La vista agrega por separado el estado de la lista de membresías relacionadas (carga, error y `has_more`), porque una lista paginada puede no contener todavía todas las membresías. La advertencia de cobertura parcial permanece activa ante consultas no realizadas, en curso, fallidas, con páginas pendientes o ante una lista de membresías incompleta. Los conteos reflejan eventos efectivamente cargados por origen; no se deduce que no existan eventos a partir de una consulta pendiente, fallida o vacía.
+
+No se dispara ninguna consulta desde la vista de cobertura. La señal de carga de membresía se publica desde la petición ya existente; no introduce endpoints, RPC, tablas ni estados de backend.
