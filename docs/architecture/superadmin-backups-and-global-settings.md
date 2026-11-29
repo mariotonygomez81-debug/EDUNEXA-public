@@ -411,3 +411,20 @@ La sección `GLOSARIO_COLUMNAS` usa tres columnas (`seccion`, `columna`, `descri
 - `DETALLE_POR_SOLICITUD`: contexto institucional y de filtros, identificadores, cantidades por acción, total de eventos, fechas e indicador de paginación.
 
 Las descripciones corresponden a los nombres y cálculos efectivamente usados por el exportador. El glosario no introduce campos de auditoría ni modifica valores. La versión y el glosario se agregan solo al CSV de resúmenes; el CSV de eventos individuales conserva su encabezado y sus filas sin cambios. La exportación sigue utilizando exclusivamente los eventos cargados y visibles, sin consultas adicionales ni cambios en caché, navegación o cursores.
+
+
+### Manifiesto de exportación CSV de resúmenes
+
+El CSV de resúmenes incorpora la sección inicial `MANIFIESTO_EXPORTACION`, generada en el navegador al momento de descargar el archivo. Registra:
+
+- Fecha y hora de generación en formato ISO 8601 UTC (`fecha_hora_generacion_utc`).
+- Versión del formato de resúmenes (`version_formato_csv`, actualmente `1.0.0`).
+- Identificación institucional disponible en el modelo seleccionado: ID, nombre visible, razón social y slug.
+- Filtros efectivos del panel: clave y nombre del perfil, fecha desde y fecha hasta.
+- Cantidad de eventos cargados y visibles incluidos en el archivo.
+- Alcance explícito: solo eventos ya cargados y visibles en el cliente al momento de exportar, sin completar páginas ni consultar detalles adicionales.
+- Indicador de páginas pendientes en cualquiera de los feeds independientes y una advertencia acorde.
+
+Cuando hay páginas pendientes, el manifiesto identifica la exportación como parcial. Cuando no las hay, aclara que el archivo sigue limitado a la muestra cargada y no garantiza representar el historial completo. La sección no modifica los conteos ni las filas de `DETALLE_POR_SOLICITUD`.
+
+El glosario `GLOSARIO_COLUMNAS` documenta las columnas del manifiesto. La sección se agrega únicamente al CSV de resúmenes: permanecen sin cambios `RESUMEN_GENERAL`, `COBERTURA_DE_EVENTOS`, `METODOLOGIA_EXPORTACION`, `GLOSARIO_COLUMNAS` y `DETALLE_POR_SOLICITUD` en su contenido previo, así como la exportación de eventos individuales. No se realizan consultas adicionales ni se alteran filtros, caché, navegación o cursores.
