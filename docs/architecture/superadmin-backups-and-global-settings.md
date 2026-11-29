@@ -451,3 +451,17 @@ La migración `20261129120000_superadmin_change_request_idempotency.sql` agrega 
 La pantalla de gobierno expone solicitante, aprobador, ejecutor, fechas de aprobación y finalización, estado y código de fallo cuando el contrato los devuelve. La auditoría global sigue consultando los eventos y detalles redactados a través de los RPC existentes.
 
 Esta migración y los cambios de rutas/componentes son código versionado en `feature/EDUNEXA-MODELES`; no se aplicaron migraciones ni se modificaron proyectos alojados de Supabase o Render.
+
+### Accesos delegados — ciclo y límites efectivos
+
+El contrato vigente de delegación está definido por `platform_delegations` y los RPC de `20261125190000_superadmin_global_control_plane.sql` y `20261125200000_superadmin_module_scoped_support_and_config_sync.sql`. La solicitud requiere institución activa, motivo, vencimiento máximo de 30 minutos y uno o más módulos de la lista permitida. La aprobación exige un Superadministrador distinto del solicitante; el backend rechaza solicitudes vencidas y el acceso se resuelve ligado al Superadministrador solicitante, a la institución y a una aprobación independiente.
+
+El permiso es exclusivamente de lectura de configuración no personal. `platform_read_delegated_module` valida en cada consulta que el registro esté activo, aprobado por otra identidad, no vencido, que la institución siga activa y que el módulo esté dentro de `module_scope`. Luego limita las categorías de configuración permitidas para cada módulo y registra cada lectura en auditoría. No se crea membresía institucional, no se suplanta a otro usuario y no se concede acceso a expedientes académicos/personales ni permisos de escritura.
+
+La lista global conserva los estados almacenados `pending`, `active` y `revoked`; presenta `expired` cuando una autorización todavía almacenada como activa ya superó `expires_at`. Esa etiqueta es derivada en la consulta y no implica una actualización automática de la fila. La proyección de historial muestra solicitante, aprobador, motivo, alcance, institución, creación, aprobación, vencimiento y revocación, según los campos ya persistidos.
+
+La migración `20261129130000_superadmin_delegation_lifecycle_idempotency.sql` incorpora wrappers idempotentes para aprobar y revocar delegaciones, y amplía la proyección de listado con fechas de aprobación y revocación. Las rutas exigen `Idempotency-Key` para ambas acciones. El panel conserva la misma clave ante reintentos con idénticos datos y la elimina solo después de una respuesta exitosa.
+
+El espacio de soporte delegado limpia los datos consultados y bloquea nuevas consultas al alcanzar el vencimiento. Además, comprueba el vencimiento al recibir una respuesta para evitar mostrar datos de una consulta que haya finalizado después de expirar el acceso. La autorización definitiva sigue siendo la validación del servidor en cada lectura.
+
+Los cambios quedan versionados en `feature/EDUNEXA-MODELES`. La nueva migración no fue aplicada a Supabase y no se realizaron cambios en Render.
