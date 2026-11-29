@@ -109,7 +109,7 @@ const exportLoadedMembershipsCsv = (
 };
 
 
-type MembershipAuditSnapshot = { events: AuditEvent[]; hasMore: boolean; loaded: boolean; error: string };
+type MembershipAuditSnapshot = { events: AuditEvent[]; hasMore: boolean; loaded: boolean; loading: boolean; error: string };
 
 type ConsolidatedTimelineEntry = {
   event: AuditEvent;
@@ -334,6 +334,7 @@ function MembershipAuditActivity({
   async function load(cursorValue: { occurred_at: string; id: string } | null = null, append = false) {
     setLoading(true);
     setError("");
+    onSnapshot(membership.membership_id, { events, hasMore, loaded, loading: true, error: "" });
     try {
       const params = new URLSearchParams({ limit: "51" });
       if (cursorValue) {
@@ -351,13 +352,13 @@ function MembershipAuditActivity({
       const nextHasMore = rows.length > 50;
       setEvents(nextEvents);
       setHasMore(nextHasMore);
-      onSnapshot(membership.membership_id, { events: nextEvents, hasMore: nextHasMore, loaded: true, error: "" });
+      onSnapshot(membership.membership_id, { events: nextEvents, hasMore: nextHasMore, loaded: true, loading: false, error: "" });
       setCursor(visible.length ? { occurred_at: visible[visible.length - 1].occurred_at, id: visible[visible.length - 1].id } : null);
       setLoaded(true);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Error al consultar la actividad de la membresía.";
       setError(message);
-      onSnapshot(membership.membership_id, { events: append ? events : [], hasMore: append ? hasMore : false, loaded: append, error: message });
+      onSnapshot(membership.membership_id, { events: append ? events : [], hasMore: append ? hasMore : false, loaded: append, loading: false, error: message });
       if (!append) { setEvents([]); setHasMore(false); setCursor(null); }
     } finally { setLoading(false); }
   }
