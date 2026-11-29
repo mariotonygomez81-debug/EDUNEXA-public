@@ -255,6 +255,16 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
         ? "Cobertura parcial: existen mas paginas pendientes en al menos un feed."
         : "Cobertura calculada sobre los eventos cargados y visibles; no representa necesariamente el historial completo."],
       [],
+      ["METODOLOGIA_EXPORTACION"],
+      ["alcance", "El archivo resume unicamente los eventos que ya fueron cargados y que permanecen visibles con los filtros actuales."],
+      ["agrupacion_con_request_id", "Los eventos con request_id no vacio se agrupan solo cuando el valor request_id es exactamente igual."],
+      ["eventos_sin_request_id", "Cada evento sin request_id se mantiene como grupo individual identificado por su propio ID de evento; no se agrupan entre si."],
+      ["limite_de_relacion", "La coincidencia de request_id es el unico criterio de agrupacion; no demuestra causalidad, completitud ni etapas de un proceso."],
+      ["filtros_y_fechas", "La institucion y el perfil corresponden a los filtros de consulta; el rango de fechas se aplica a los eventos cargados antes de resumirlos."],
+      ["paginacion", "Validaciones, solicitudes y resultados se consultan en feeds con cursores independientes; si algun feed tiene mas paginas, los conteos y la cobertura son parciales."],
+      ["interpretacion_de_ausencias", "Una accion ausente solo indica que no aparece en la muestra visible cargada; no representa un error ni permite inferir estados o etapas faltantes."],
+      ["exportacion_de_eventos", "La exportacion de eventos individuales es independiente y conserva los eventos visibles sin convertirlos en filas adicionales de este resumen."],
+      [],
       ["DETALLE_POR_SOLICITUD"],
       ["institucion_id","institucion_nombre","institucion_razon_social","institucion_slug","filtro_perfil_clave","filtro_perfil_nombre","filtro_desde","filtro_hasta","request_id","evento_individual_sin_request_id","validaciones_cargadas","solicitudes_cargadas","resultados_cargados","eventos_cargados","primera_fecha_disponible","ultima_fecha_disponible","conteo_parcial_por_paginas_pendientes"],
     ];
