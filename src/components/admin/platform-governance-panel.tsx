@@ -133,7 +133,12 @@ export default function PlatformGovernancePanel() {
             <p className="mt-2 text-xs text-slate-300">Destino: {item.target_email||item.target_user_id}</p>
             <p className="mt-1 text-xs text-slate-500">Solicitó: {item.requested_by_email||item.requested_by} · {dateLabel(item.created_at)}</p>
             <p className="mt-2 text-xs leading-5 text-slate-400">{item.reason}</p>
-            {item.approved_by_email&&<p className="mt-2 text-xs text-emerald-200">Aprobó: {item.approved_by_email}</p>}
+            <div className="mt-2 grid gap-1 text-[10px] text-slate-500 sm:grid-cols-2">
+              <p>Aprobó: {item.approved_by_email||item.approved_by||"Sin aprobación registrada"}</p>
+              <p>Fecha de aprobación: {dateLabel(item.approved_at)}</p>
+              <p>Ejecutó: {item.executed_by||"Sin ejecución registrada"}</p>
+              <p>Fecha de finalización: {dateLabel(item.completed_at)}</p>
+            </div>
             {item.failure_code&&<p className="mt-2 text-xs text-rose-200">Código de fallo: {item.failure_code}</p>}
             {item.status==="pending"&&<button type="button" disabled={!!busy} onClick={()=>void send(`/api/platform/superadmins/requests/${item.request_id}/approve`)} className="mt-3 rounded-lg border border-emerald-300/20 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50"><ShieldCheck size={13} className="mr-1 inline"/>Aprobar como segundo responsable</button>}
             {item.status==="approved"&&<button type="button" disabled={!!busy} onClick={()=>void send(`/api/platform/superadmins/requests/${item.request_id}/execute`)} className="mt-3 rounded-lg border border-cyan-300/20 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">{busy.endsWith("/execute")?"Ejecutando…":"Ejecutar cambio aprobado"}</button>}
