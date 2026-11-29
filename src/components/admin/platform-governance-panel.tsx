@@ -29,7 +29,7 @@ const AUDIT_PAGE_SIZE = 30;
 const auditCsvCell = (value: unknown) => {
   const text = value === null || value === undefined
     ? ""
-    : typeof value === "string" ? value : JSON.stringify(value);
+    : typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
   return `"${text.replace(/"/g, '""')}"`;
 };
 
