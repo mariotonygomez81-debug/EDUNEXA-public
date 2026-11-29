@@ -511,18 +511,23 @@ export async function POST(request: Request, route: RouteContext) {
   }
 
   if (segments.length === 3 && segments[0] === "delegations" && segments[2] === "approve") {
-    if (!validUuid(segments[1])) return json({ error: "Identificador inválido." }, 400);
-    result = await platformRpc(auth.supabase, "platform_approve_delegation", {
-      p_delegation_id: segments[1], p_request_id: requestIdValue,
+    if (!validUuid(segments[1]) || !key || key.length > 128) {
+      return json({ error: "Identificador e Idempotency-Key válida son obligatorios." }, 400);
+    }
+    result = await platformRpc(auth.supabase, "platform_approve_delegation_idempotent", {
+      p_delegation_id: segments[1], p_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (result.error) return rpcErrorResponse(result.error);
     return json({ delegation: result.data });
   }
 
   if (segments.length === 3 && segments[0] === "delegations" && segments[2] === "revoke") {
-    if (!validUuid(segments[1]) || !requiredReason(body.reason)) return json({ error: "Identificador y motivo son obligatorios." }, 400);
-    result = await platformRpc(auth.supabase, "platform_revoke_delegation", {
-      p_delegation_id: segments[1], p_reason: text(body.reason), p_request_id: requestIdValue,
+    if (!validUuid(segments[1]) || !requiredReason(body.reason) || !key || key.length > 128) {
+      return json({ error: "Identificador, motivo e Idempotency-Key válida son obligatorios." }, 400);
+    }
+    result = await platformRpc(auth.supabase, "platform_revoke_delegation_idempotent", {
+      p_delegation_id: segments[1], p_reason: text(body.reason),
+      p_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (result.error) return rpcErrorResponse(result.error);
     return json({ delegation: result.data });
