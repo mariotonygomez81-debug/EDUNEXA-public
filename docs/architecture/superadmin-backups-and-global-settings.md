@@ -1,0 +1,306 @@
+# EDUNEXA — Diseño técnico de backups, recuperación y configuración global
+
+**Estado:** diseño técnico pendiente de implementación de backend  
+**Ámbito:** Centro de Superadministración  
+**Rama de referencia:** `feature/EDUNEXA-MODELES`  
+**Restricción de esta etapa:** documentación únicamente. No ejecutar migraciones, no cambiar Supabase ni Render, no desplegar servicios.
+
+## 1. Objetivo y límites
+
+Definir una solución implementable y auditable para:
+
+1. Copias de seguridad recuperables de la plataforma y de cada institución.
+2. Restauración controlada, con aprobación independiente y destino aislado.
+3. Configuración global persistente, separada de la configuración institucional.
+4. Registro de todas las operaciones privilegiadas en la auditoría append-only existente.
+
+Este documento no declara que esas capacidades estén disponibles hoy. Los nombres de tablas, funciones y rutas descritos como **propuestos** son contratos futuros, no objetos existentes.
+
+## 2. Contratos existentes verificados en el repositorio
+
+### 2.1 Control global y seguridad
+
+La migración `20261125190000_superadmin_global_control_plane.sql` establece:
+
+- `private.platform_audit_events`: bitácora global append-only, con protección contra UPDATE/DELETE.
+- `private.platform_delegations`: delegaciones acotadas por institución.
+- `private.platform_clone_jobs`: trabajos de clonación limitados a `configuration_only`.
+- `private.platform_superadmin_change_requests`: solicitudes de cambios privilegiados.
+- `private.platform_idempotency`: protección frente a reintentos duplicados.
+- `private.require_platform_superadmin()`: validación de `auth.users.raw_app_meta_data.platform_role = 'superadmin'`.
+- `private.platform_audit_append(...)`: escritura auditada.
+- `private.platform_idempotency_claim(...)` y `private.platform_idempotency_complete(...)`.
+
+Las tablas privadas revocan acceso directo a `public`, `anon` y `authenticated`; las operaciones deben exponerse mediante funciones servidor autorizadas, no mediante acceso directo desde el navegador.
+
+### 2.2 Aprobación y ejecución
+
+La migración `20261125193000_superadmin_execution_layer.sql` aporta:
+
+- Estados de trabajos de clonación: `pending_approval`, `queued`, `running`, `completed`, `failed`, `cancelled`.
+- Aprobación independiente antes de encolar una clonación.
+- Verificación de que quien aprueba no sea quien solicitó.
+- Trabajador autenticado mediante `private.platform_require_worker()`.
+- Registro de inicio, resultado y fallos en la auditoría.
+
+Este flujo sirve como patrón de diseño, pero **no es un sistema de backups** ni permite restaurar la base de datos.
+
+### 2.3 Configuración existente
+
+La migración `20261125200000_superadmin_module_scoped_support_and_config_sync.sql` y la capa de ejecución contienen:
+
+- `private.platform_institution_clone_config`: configuración asociada a una institución, destinada a clonación.
+- `private.platform_refresh_institution_clone_config(...)`: sincronización de perfil institucional, calendario académico, escalas y estructura académica.
+- Validación de JSON seguro antes de materializar la configuración.
+- Categorías de configuración institucional y políticas de acceso delegado por módulo.
+
+Esta tabla **no es** un almacén global de parámetros de EDUNEXA. No debe reutilizarse mezclando configuración global con datos de una institución.
+
+### 2.4 Auditoría
+
+La migración `20261126200000_superadmin_audit_and_admin_lifecycle.sql` expone:
+
+- `public.platform_list_audit_events(...)`: listado paginado y filtrable, exige Superadministrador y registra la consulta.
+- `public.platform_get_audit_event(p_event_id uuid)`: detalle de evento, también auditado.
+- El modelo conserva actor, institución, acción, resultado, motivo, solicitud y metadatos.
+
+Los nuevos procesos deben emitir eventos a través de la función privada de auditoría existente. No crear una segunda bitácora paralela.
+
+## 3. Backups: diseño requerido
+
+### 3.1 Alcance de las copias
+
+Se requieren dos clases claramente separadas:
+
+- **Backup completo de plataforma:** base de datos completa, esquema, datos, roles/privilegios necesarios para recuperación y manifiesto de versión. Nunca incluir secretos de despliegue, claves privadas ni tokens de proveedores.
+- **Backup por institución:** solo cuando se pueda demostrar que las relaciones, referencias y dependencias están completamente delimitadas por `institution_id`. Si una tabla global o compartida no admite aislamiento fiable, el sistema debe rechazar la copia parcial y exigir backup completo.
+
+Los snapshots académicos de boletines no sustituyen ninguna de estas copias.
+
+### 3.2 Requisitos del almacenamiento
+
+El proveedor de almacenamiento todavía no está elegido ni configurado. Antes de activar el servicio deben aprobarse:
+
+- Destino privado, independiente del almacenamiento primario.
+- Cifrado en tránsito y cifrado en reposo; claves fuera de la base de datos respaldada.
+- Versionado o inmutabilidad contra borrado/modificación no autorizados.
+- Retención configurable y política de expiración.
+- Separación de credenciales de escritura, lectura y restauración.
+- Verificación de integridad mediante checksum criptográfico.
+- Límite de tamaño, cuota y alerta de capacidad.
+- Política de residencia y eliminación de datos.
+- Costos compatibles con la decisión institucional de no contratar planes pagos sin autorización.
+
+No se deben subir dumps a Git, al repositorio de código, a artefactos públicos de CI ni a buckets públicos.
+
+### 3.3 Modelo de datos propuesto (NO EXISTE)
+
+Crear en una futura migración, después de elegir proveedor y política:
+
+**`private.platform_backup_jobs`** — cola y ciclo de vida de trabajos:
+- `id` UUID.
+- `scope` con valores cerrados `platform` o `institution`.
+- `institution_id` nullable; obligatorio para scope institucional y nulo para scope plataforma.
+- `requested_by`, `approved_by`, `approved_at`.
+- `status` con estados explícitos: `pending_approval`, `queued`, `running`, `completed`, `failed`, `cancelled`.
+- `reason`, `request_id`, `idempotency_key`.
+- `created_at`, `started_at`, `finished_at`.
+- `failure_code` y mensaje saneado; nunca secretos.
+- `retention_until`.
+
+**`private.platform_backup_artifacts`** — manifiesto de copias terminadas:
+- `id`, `job_id`, `scope`, `institution_id`.
+- Identificador opaco del objeto remoto; nunca URL pública.
+- `storage_provider`, `storage_namespace` y versión del objeto.
+- `checksum_sha256`, tamaño, formato y versión de esquema.
+- `created_at`, `verified_at`, `retention_until`.
+- `encryption_key_reference` (referencia a gestor de claves, no la clave).
+
+**`private.platform_restore_jobs`** — restauraciones:
+- `id`, `backup_artifact_id`, `target_kind` y destino aislado.
+- `requested_by`, `approved_by`, `approved_at`.
+- `status`: `pending_approval`, `preflight`, `queued`, `running`, `completed`, `failed`, `cancelled`.
+- `preflight_report` saneado, motivo, request ID e idempotencia.
+- Tiempos de ejecución y resultado.
+
+Los nombres y columnas anteriores son una propuesta de diseño; no se deben consultar ni usar desde la aplicación hasta que exista una migración aplicada y un contrato servidor desplegado.
+
+### 3.4 Flujo de backup
+
+1. Superadministrador selecciona alcance, institución si corresponde, tipo y motivo.
+2. El servidor valida rol global desde metadata confiable, existencia y estado de institución, alcance permitido y motivo.
+3. Se crea solicitud idempotente en estado `pending_approval`; se escribe evento de auditoría.
+4. Un segundo Superadministrador revisa alcance, destino, política de retención y volumen estimado. No puede aprobar su propia solicitud.
+5. Tras aprobación, el trabajo pasa a `queued`.
+6. Un worker con identidad propia reclama el trabajo con lease y registra inicio.
+7. El worker produce el dump, cifra, calcula checksum y carga al almacenamiento privado.
+8. Verifica que el objeto se puede leer y que el checksum coincide.
+9. Solo entonces registra artefacto y marca el trabajo `completed`.
+10. Un fallo deja código saneado, estado `failed` y evento de auditoría. Nunca se muestra éxito antes de confirmar la verificación.
+
+### 3.5 Flujo de restauración
+
+1. Seleccionar un artefacto verificado; mostrar fecha, alcance, institución, versión de esquema, tamaño y checksum.
+2. Ejecutar preflight sin modificar el destino: comprobar integridad, compatibilidad, disponibilidad, alcance y dependencias.
+3. Requerir motivo y aprobación de un segundo Superadministrador.
+4. Restaurar únicamente en un entorno aislado o destino nuevo. La restauración destructiva sobre producción queda fuera del primer alcance.
+5. Verificar integridad y consistencia en el destino aislado.
+6. Generar informe de recuperación y dejarlo disponible para revisión.
+7. La promoción o sustitución de producción requiere una solicitud separada, ventana de mantenimiento y nueva aprobación independiente.
+8. Registrar todos los pasos en `private.platform_audit_events`.
+
+**Regla de seguridad:** no ofrecer un botón “Restaurar producción” hasta implementar bloqueo de escrituras, rollback, comprobación de versión, ventana de mantenimiento, aprobación separada y procedimiento de recuperación ante fallo.
+
+### 3.6 Operación, retención y recuperación
+
+- La política debe definir RPO y RTO aprobados antes de programar frecuencia.
+- Ejecutar verificación de integridad después de cada backup.
+- Programar simulacros de restauración en destino aislado.
+- La retención no debe eliminar el último backup verificado de cada alcance.
+- La expiración debe ser un trabajo separado, idempotente y auditado.
+- El panel debe distinguir “sin copias”, “en proceso”, “requiere aprobación”, “verificado”, “fallido” y “expirado” solo cuando esos estados existan en el backend.
+- No inferir backups externos a partir de disponibilidad de Supabase o Render; el panel solo mostrará datos que entregue el servicio conectado.
+
+## 4. Configuración global persistente
+
+### 4.1 Separación de ámbitos
+
+Mantener tres ámbitos distintos:
+
+1. **Global EDUNEXA:** políticas y valores por defecto de la plataforma.
+2. **Institución:** configuración propia del colegio en `public.institutions` y módulos existentes.
+3. **Configuración para clonación:** `private.platform_institution_clone_config`, aislada y limitada a categorías aprobadas.
+
+La configuración global nunca debe sobrescribir silenciosamente una configuración institucional explícita. Resolver valores con precedencia: institución → valor global → default de aplicación.
+
+### 4.2 Modelo propuesto (NO EXISTE)
+
+**`private.platform_global_settings`**:
+- `setting_key` como clave única estable.
+- `setting_value` JSONB validado por esquema por clave.
+- `value_version` para control optimista de concurrencia.
+- `updated_by`, `updated_at`.
+- `reason`, `request_id`.
+- Restricción de que secretos, tokens y claves no se almacenen aquí.
+
+Catálogo de claves iniciales candidatas:
+- `defaults.locale`, `defaults.timezone` (valores por defecto, no forzar cambios a instituciones existentes).
+- `platform.maintenance_notice` (contenido visible, sin activar modo mantenimiento automáticamente).
+- `platform.support_contact`.
+- `platform.feature_defaults` (solo flags globales no sensibles; cada flag con esquema y fallback).
+- `platform.upload_limits` (límites de aplicación, no cuotas comerciales ni facturación).
+- `platform.notification_defaults` (plantillas base, sin reemplazar plantillas institucionales).
+
+No incluir precios, planes comerciales, dominios, secretos o configuración de infraestructura hasta contar con decisiones de producto, contratos y controles específicos.
+
+### 4.3 Contratos servidor propuestos (NO EXISTEN)
+
+- Lectura: función RPC servidor `platform_get_global_settings()`, solo Superadministrador, devuelve claves permitidas y versión; lectura auditada.
+- Escritura: función RPC servidor `platform_update_global_setting(...)`, con clave, valor, versión esperada, motivo, request ID e idempotency key.
+- Solicitud/aprobación: cambios sensibles crean solicitud pendiente en el mecanismo existente `private.platform_superadmin_change_requests`; aprobación por otro Superadministrador.
+- Escritura transaccional: validar esquema y límites, verificar versión esperada, aplicar cambio, incrementar versión y registrar auditoría en una misma transacción.
+- Conflicto de versión devuelve conflicto explícito; nunca aplicar “last write wins” silencioso.
+- La UI debe consumir únicamente estos contratos una vez implementados; no persistir global settings en localStorage ni en estado de cliente.
+
+### 4.4 Clasificación de cambios
+
+**Cambios ordinarios (pueden actualizarse con motivo y auditoría):**
+- Contacto de soporte global.
+- Texto de aviso informativo.
+- Valores por defecto que no sobrescriben configuraciones institucionales.
+
+**Cambios sensibles (requieren segunda aprobación):**
+- Flags que deshabiliten módulos o afecten el acceso.
+- Límites globales que puedan bloquear cargas o procesos.
+- Parámetros que afecten a todas las instituciones.
+- Activación de mantenimiento o cambios de disponibilidad.
+
+**Fuera del alcance inicial:**
+- Secretos, credenciales, claves de cifrado y tokens.
+- Planes, facturación y cuotas comerciales.
+- Dominios y DNS.
+- Cambios de infraestructura o despliegues automáticos.
+
+## 5. Contrato de auditoría
+
+Reutilizar `private.platform_audit_append(...)` y `private.platform_audit_events`.
+
+Acciones sugeridas, sujetas a implementación:
+- `platform.backup.request`, `platform.backup.approve`, `platform.backup.start`, `platform.backup.verify`, `platform.backup.complete`, `platform.backup.fail`, `platform.backup.expire`.
+- `platform.restore.request`, `platform.restore.approve`, `platform.restore.preflight`, `platform.restore.start`, `platform.restore.complete`, `platform.restore.fail`.
+- `platform.settings.read`, `platform.settings.update.request`, `platform.settings.update.approve`, `platform.settings.update.apply`, `platform.settings.update.conflict`.
+
+Cada evento debe incluir actor, acción, entidad, alcance, institución cuando corresponda, motivo, request ID, resultado y metadatos saneados. No incluir dumps, valores secretos, tokens, contenido personal masivo ni URLs firmadas.
+
+## 6. Autorización, aislamiento y controles obligatorios
+
+- Validar Superadministrador en cada RPC/endpoint servidor usando `private.require_platform_superadmin()`; ocultar el botón en UI no es autorización.
+- No aceptar `platform_role`, actor ID ni institución autorizada desde el cliente como prueba de privilegio.
+- Las operaciones institucionales deben validar la relación entre artefacto, job y `institution_id` dentro del servidor.
+- Las delegaciones existentes son de lectura y alcance modular; no deben otorgar backup, restauración, configuración global ni aprobación.
+- Separar identidad de worker de identidad humana. El worker no debe poder solicitar ni aprobar.
+- Usar idempotencia en cada mutación y bloqueo transaccional al reclamar trabajos.
+- Rechazar aprobación por el solicitante y preservar protección del último Superadministrador.
+- Aplicar límites de frecuencia, tamaño, tiempo de ejecución y número de trabajos concurrentes.
+- No permitir que el cliente proporcione paths arbitrarios, SQL, nombres de buckets ni comandos de restauración.
+- Los errores visibles deben ser saneados; los detalles técnicos quedan en logs privados.
+
+## 7. Integración con el Centro de Superadministración
+
+### Backups y recuperación
+El panel actual `src/components/admin/platform-backups-panel.tsx` es informativo. Debe pasar a mostrar:
+- Resumen de último backup verificado por alcance.
+- Trabajos pendientes de aprobación y en ejecución.
+- Historial paginado de artefactos y trabajos.
+- Detalle de integridad, versión, retención y alcance.
+- Solicitud de backup y aprobación separadas.
+- Preflight y solicitud de restauración aislada.
+- Estado de simulacros.
+
+No debe habilitar controles de escritura hasta que existan los contratos servidor y el worker.
+
+### Configuración global
+El panel actual `src/components/admin/platform-global-settings-panel.tsx` es informativo. Debe pasar a mostrar:
+- Valores globales persistidos y su versión.
+- Valor efectivo por clave (global/default), sin exponer secretos.
+- Edición con validación por clave y motivo.
+- Diferencia entre valor anterior y nuevo.
+- Estado de aprobación cuando aplique.
+- Historial de cambios y actor.
+
+La UI no debe presentar una clave como editable si no está incluida en el catálogo servidor.
+
+## 8. Secuencia de implementación
+
+1. **Decisiones operativas:** aprobar proveedor/destino de backup, cifrado, retención, RPO/RTO y presupuesto. No desplegar nada antes de esta decisión.
+2. **Contratos SQL y RPC:** migración nueva y revisable para jobs, artefactos, restauraciones y settings globales; permisos mínimos, funciones seguras y auditoría.
+3. **Worker de backup:** identidad propia, leases, cifrado, verificación, reintentos e idempotencia.
+4. **Panel de backup:** lectura real, solicitudes, aprobaciones, preflight y seguimiento.
+5. **Panel de configuración:** catálogo validado, lectura/escritura transaccional, versionado y aprobación.
+6. **Recuperación aislada:** restauración de prueba y reporte, sin promoción a producción.
+7. **Habilitación controlada:** pruebas de autorización, aislamiento institucional, integridad, doble aprobación y recuperación antes de activar en producción.
+
+## 9. Criterios de aceptación
+
+- Ningún usuario que no sea Superadministrador puede consultar o mutar configuración global o backups globales.
+- Un Superadministrador no puede aprobar su propia solicitud sensible.
+- Una copia solo aparece como verificada cuando el objeto existe, se puede leer y su checksum coincide.
+- El panel nunca presenta snapshots de boletines como backups.
+- Un backup institucional no contiene filas de otra institución; si no se puede demostrar aislamiento, la operación se rechaza.
+- Una restauración de prueba no modifica producción.
+- Toda operación tiene idempotencia y auditoría append-only.
+- Un conflicto de versión de configuración no sobrescribe cambios concurrentes.
+- La configuración institucional explícita prevalece sobre defaults globales.
+- La UI no muestra acciones operativas que el backend aún no soporta.
+
+## 10. Decisiones pendientes antes de implementar backend
+
+- Proveedor y ubicación de almacenamiento privado.
+- Política de retención y cifrado/gestión de claves.
+- Frecuencia, RPO y RTO.
+- Si se habilitarán backups institucionales parciales o solo backups completos.
+- Política de restauración y responsable de autorizar promoción a producción.
+- Catálogo inicial y responsables de cada parámetro global.
+- Límites de tamaño y frecuencia compatibles con el presupuesto sin servicios pagos.
+
+**Resultado de esta etapa:** diseño trazable contra los contratos versionados existentes. No se agregaron tablas, RPC, endpoints ni estados a la base; no se cambió Supabase ni Render y no se habilitó ninguna operación destructiva.
