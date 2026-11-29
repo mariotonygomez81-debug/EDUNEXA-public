@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import PlatformOperationsPanel from "@/components/admin/platform-operations-panel";
 import PlatformVersionsPanel from "@/components/admin/platform-versions-panel";
+import PlatformInfrastructurePanel from "@/components/admin/platform-infrastructure-panel";
 import PlatformGovernancePanel from "@/components/admin/platform-governance-panel";
 import PlatformInstitutionAdminsPanel from "@/components/admin/platform-institution-admins-panel";
 import {
@@ -322,6 +323,8 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
 
     <PlatformVersionsPanel />
 
+    <PlatformInfrastructurePanel />
+
     <section className="space-y-4">
       <div><p className="text-[11px] font-bold tracking-[0.18em] text-violet-200">CENTRO DE HERRAMIENTAS</p><h2 className="mt-1 text-xl font-bold text-white">Administración avanzada</h2><p className="mt-1 text-sm text-slate-400">Áreas previstas para el control integral de EDUNEXA.</p></div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -332,7 +335,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         <ToolCard title="Clonación de plataformas" description="Clonar únicamente configuración institucional permitida; nunca copia alumnos ni expedientes." icon={Layers3} tone="violet" href="#operations-panel"/>
         <ToolCard title="Auditoría global" description="Consultar eventos append-only con actor, institución, motivo y resultado." icon={ClipboardCheck} tone="amber" href="#global-audit"/>
         <ToolCard title="Copiloto EDUNEXA (Groq)" description="Generar, revisar y aprobar planes allowlisted. Las operaciones remotas siguen limitadas por sus permisos." icon={Bot} tone="violet" href="#operations-panel"/>
-        <ToolCard title="Infraestructura y despliegues" description="Estado de servicios, bases, builds, despliegues, errores, consumo y alertas operativas." icon={Cloud} tone="cyan"/>
+        <ToolCard title="Infraestructura y despliegues" description="Disponibilidad pública de EDUNEXA y ejecuciones CI recientes de la rama autorizada." icon={Cloud} tone="cyan" href="#platform-infrastructure"/>
         <ToolCard title="Seguridad y accesos" description="Sesiones, políticas, roles, accesos anómalos, MFA y revisiones periódicas de privilegios." icon={ShieldCheck} tone="amber"/>
         <ToolCard title="Backups y recuperación" description="Estado de respaldos, puntos de restauración y simulacros de recuperación por institución." icon={Database} tone="cyan"/>
         <ToolCard title="Versiones y cambios" description="Historial de commits de la rama autorizada, con consulta de solo lectura." icon={GitBranch} tone="violet" href="#platform-versions"/>
