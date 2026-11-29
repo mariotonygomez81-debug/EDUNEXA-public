@@ -24,6 +24,14 @@ type InvitationAudit = {
   outcome: string;
 };
 type InvitationTrail = { invited?: InvitationAudit; approved?: InvitationAudit };
+type AdminTraceFeed = "membershipInvite" | "membershipApprove" | "actorInvite" | "actorApprove";
+type AdminTraceState = {
+  events: InvitationAudit[];
+  cursors: Record<AdminTraceFeed, InvitationAudit | null>;
+  hasMore: Record<AdminTraceFeed, boolean>;
+  loading: boolean;
+  error: string;
+};
 type Props = { institutions: PlatformInstitution[] };
 
 const reasonRequired = (value: string) => value.trim().length >= 12;
@@ -52,6 +60,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [auditDetails, setAuditDetails] = useState<Record<string, Record<string, unknown>>>({});
   const [auditDetailLoading, setAuditDetailLoading] = useState<string | null>(null);
   const [auditDetailErrors, setAuditDetailErrors] = useState<Record<string, string>>({});
+  const [adminTraceId, setAdminTraceId] = useState<string | null>(null);
+  const [adminTraces, setAdminTraces] = useState<Record<string, AdminTraceState>>({});
   const [userId, setUserId] = useState("");
   const [reason, setReason] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -238,6 +248,99 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
     } finally {
       setHistoryLoadingMore(false);
     }
+  }
+
+  async function loadAdministratorTrace(admin: Administrator, append = false) {
+    if (!institutionId) return;
+    const membershipId = admin.membership_id;
+    const existing = adminTraces[membershipId];
+    if (existing?.loading) return;
+    const emptyCursors: AdminTraceState["cursors"] = {
+      membershipInvite: null, membershipApprove: null, actorInvite: null, actorApprove: null,
+    };
+    const emptyMore: AdminTraceState["hasMore"] = {
+      membershipInvite: true, membershipApprove: true, actorInvite: true, actorApprove: true,
+    };
+    setAdminTraces((current) => ({
+      ...current,
+      [membershipId]: {
+        events: append ? (existing?.events ?? []) : [],
+        cursors: append ? (existing?.cursors ?? emptyCursors) : emptyCursors,
+        hasMore: append ? (existing?.hasMore ?? emptyMore) : emptyMore,
+        loading: true,
+        error: "",
+      },
+    }));
+    try {
+      const feeds: AdminTraceFeed[] = append
+        ? (["membershipInvite", "membershipApprove", "actorInvite", "actorApprove"] as AdminTraceFeed[]).filter((feed) => existing?.hasMore[feed])
+        : ["membershipInvite", "membershipApprove", "actorInvite", "actorApprove"];
+      const results = await Promise.all(feeds.map(async (feed) => {
+        const isInvite = feed.endsWith("Invite");
+        const isMembership = feed.startsWith("membership");
+        const params = new URLSearchParams({
+          limit: "50",
+          institutionId,
+          action: isInvite ? "platform.institution.admin.invite" : "platform.institution.admin.approve",
+        });
+        if (isMembership) params.set("search", membershipId);
+        else params.set("actorUserId", admin.user_id);
+        const cursor = append ? existing?.cursors[feed] : null;
+        if (cursor) {
+          params.set("before", cursor.occurred_at);
+          params.set("beforeId", cursor.id);
+        }
+        const response = await fetch(`/api/platform/audit?${params.toString()}`, { cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo cargar la trazabilidad del administrador.");
+        const events = Array.isArray(data.events) ? data.events as InvitationAudit[] : [];
+        return { feed, events };
+      }));
+      setAdminTraces((current) => {
+        const previous = current[membershipId];
+        const nextCursors = { ...(previous?.cursors ?? emptyCursors) };
+        const nextHasMore = { ...(previous?.hasMore ?? emptyMore) };
+        const combined = new Map((append ? previous?.events ?? [] : []).map((event) => [event.id, event]));
+        for (const result of results) {
+          const exactEvents = result.events.filter((event) =>
+            (event.target_id === membershipId) || (event.actor_user_id === admin.user_id)
+          );
+          for (const event of exactEvents) combined.set(event.id, event);
+          nextCursors[result.feed] = result.events.at(-1) ?? nextCursors[result.feed];
+          nextHasMore[result.feed] = result.events.length === 50;
+        }
+        return {
+          ...current,
+          [membershipId]: {
+            events: Array.from(combined.values()).sort((a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime()),
+            cursors: nextCursors,
+            hasMore: nextHasMore,
+            loading: false,
+            error: "",
+          },
+        };
+      });
+    } catch (error) {
+      setAdminTraces((current) => ({
+        ...current,
+        [membershipId]: {
+          events: append ? (current[membershipId]?.events ?? []) : [],
+          cursors: current[membershipId]?.cursors ?? emptyCursors,
+          hasMore: current[membershipId]?.hasMore ?? emptyMore,
+          loading: false,
+          error: error instanceof Error ? error.message : "No se pudo cargar la trazabilidad.",
+        },
+      }));
+    }
+  }
+
+  async function toggleAdministratorTrace(admin: Administrator) {
+    if (adminTraceId === admin.membership_id) {
+      setAdminTraceId(null);
+      return;
+    }
+    setAdminTraceId(admin.membership_id);
+    if (!adminTraces[admin.membership_id]) await loadAdministratorTrace(admin);
   }
 
   async function assignAdministrator(event: React.FormEvent<HTMLFormElement>) {
@@ -452,12 +555,48 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                       </div>}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      <button type="button" onClick={() => void toggleAdministratorTrace(admin)} aria-expanded={adminTraceId === admin.membership_id} className="rounded-lg border border-cyan-200/20 px-3 py-2 text-xs font-semibold text-cyan-100">
+                        {adminTraceId === admin.membership_id ? "Cerrar trazabilidad" : "Ver trazabilidad"}
+                      </button>
                       {admin.status === "active" ? <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-200"><ShieldCheck size={12}/> Activo</span> : admin.status === "invited" ? <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/20 bg-amber-300/10 px-2.5 py-1 text-[10px] font-semibold text-amber-200">Pendiente de aprobación institucional</span> : <span className="text-xs text-slate-500">{admin.status === "suspended" ? "Suspendido" : "Inactivo"}</span>}
                       {["active","suspended"].includes(admin.status) && <button type="button" onClick={() => void editAdministrator(admin)} disabled={!!busy} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">Editar</button>}
                       {admin.status === "active" && <button type="button" onClick={() => void setAdministratorStatus(admin,"suspended")} disabled={!!busy} className="rounded-lg border border-amber-300/20 px-3 py-2 text-xs text-amber-100 disabled:opacity-50">Suspender</button>}
                       {admin.status === "suspended" && <button type="button" onClick={() => void setAdministratorStatus(admin,"active")} disabled={!!busy} className="rounded-lg border border-emerald-300/20 px-3 py-2 text-xs text-emerald-100 disabled:opacity-50">Reactivar</button>}
                       {admin.status === "active" && <button type="button" onClick={() => void revokeAdministrator(admin)} disabled={!!busy} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/20 px-3 py-2 text-xs font-semibold text-rose-200 disabled:opacity-50"><UserRoundX size={14}/>{busy === admin.membership_id ? "Revocando…" : "Revocar"}</button>}
                     </div>
+                    {adminTraceId === admin.membership_id && (
+                      <div className="mt-3 w-full rounded-lg border border-cyan-200/15 bg-slate-950/50 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-cyan-100">Trazabilidad de {admin.display_name || admin.email || admin.user_id}</p>
+                          <span className="text-[10px] text-slate-500">Membresía y actor · solo eventos de invitación y aprobación</span>
+                        </div>
+                        {adminTraces[admin.membership_id]?.loading ? <p className="mt-3 text-xs text-slate-400">Consultando bitácora…</p>
+                          : adminTraces[admin.membership_id]?.error ? <p role="alert" className="mt-3 text-xs text-rose-200">{adminTraces[admin.membership_id].error}</p>
+                          : (adminTraces[admin.membership_id]?.events.length ?? 0) === 0 ? <p className="mt-3 text-xs text-slate-400">No se encontraron eventos vinculados a esta membresía o actor en la bitácora consultada.</p>
+                          : (
+                            <div className="mt-3 divide-y divide-white/[0.07]">
+                              {adminTraces[admin.membership_id].events.map((event) => (
+                                <div key={event.id} className="py-2 text-xs">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="font-semibold text-slate-200">{event.action === "platform.institution.admin.invite" ? "Invitación" : "Aprobación"} · {event.outcome}</p>
+                                    <span className="text-slate-400">{dateLabel(event.occurred_at)}</span>
+                                  </div>
+                                  <p className="mt-1 break-all text-[11px] text-slate-500">Evento {event.id} · Membresía {event.target_id || "No informada"} · Actor {event.actor_user_id || "No informado"}</p>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        {(() => {
+                          const trace = adminTraces[admin.membership_id];
+                          const hasMore = trace && Object.values(trace.hasMore).some(Boolean);
+                          return hasMore ? (
+                            <button type="button" onClick={() => void loadAdministratorTrace(admin, true)} disabled={!!trace?.loading} className="mt-3 rounded-lg border border-cyan-200/20 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">
+                              {trace?.loading ? "Cargando…" : "Cargar más eventos"}
+                            </button>
+                          ) : null;
+                        })()}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>
