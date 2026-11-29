@@ -730,7 +730,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
                       <p className="text-xs font-semibold text-emerald-100">Membresías exactas</p>
                       <p className="mt-1 text-xl font-semibold tabular-nums text-white">{membershipStatuses.reduce((total, item) => total + (item.snapshot?.events.length ?? 0), 0)}</p>
                       <p className="text-[11px] text-slate-400">eventos cargados sumados por consulta de membresía</p>
-                      <p className="mt-2 text-[11px] text-slate-300">Consultas: {membershipStatuses.length} · Cargadas: {membershipStatuses.filter(item => item.status === "Cargada").length} · En curso: {membershipStatuses.filter(item => item.status === "Consulta en curso").length} · No consultadas: {membershipStatuses.filter(item => item.status === "No consultada").length} · Errores: {membershipStatuses.filter(item => item.status === "Error").length} · Con páginas pendientes: {membershipStatuses.filter(item => item.status === "Páginas pendientes").length}</p>
+                      <p className="mt-2 text-[11px] text-slate-300">Consultas: {membershipStatuses.length} · Cargadas: {membershipStatuses.filter(item => item.status === "Cargada").length} · En curso: {membershipStatuses.filter(item => item.status === "Consulta en curso").length} · No consultadas: {membershipStatuses.filter(item => item.status === "No consultada").length} · Errores: {membershipStatuses.filter(item => item.status === "Error").length} · Con páginas pendientes: {membershipStatuses.filter(item => Boolean(item.snapshot?.hasMore)).length}</p>
                     </div>
                   </div>
                   <div className="rounded-lg border border-white/10 p-3">
