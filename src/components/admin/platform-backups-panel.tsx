@@ -1,6 +1,6 @@
 "use client";
 
-import { Database, FileSearch, HardDrive, LockKeyhole, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { Database, FileSearch, HardDrive, LockKeyhole, ShieldAlert, ShieldCheck } from "lucide-react";
 
 const findings = [
   { title: "Automatización de respaldos", status: "not_found", detail: "No se encontraron scripts, workflows ni servicios versionados que generen copias de seguridad de la base de datos." },
