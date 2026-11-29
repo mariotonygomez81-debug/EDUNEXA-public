@@ -81,7 +81,8 @@ export default function PlatformGovernancePanel() {
     setBusy(url); setMessage("");
     try {
       const response=await fetch(url,{
-        method:"POST",headers:{"Content-Type":"application/json"},
+        method:"POST",
+        headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},
         ...(body?{body:JSON.stringify(body)}:{}),
       });
       const data=await response.json().catch(()=>({}));
