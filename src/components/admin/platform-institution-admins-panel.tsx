@@ -47,6 +47,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [historyCursors, setHistoryCursors] = useState<{ invite: InvitationAudit | null; approve: InvitationAudit | null }>({ invite: null, approve: null });
   const [historyHasMore, setHistoryHasMore] = useState({ invite: false, approve: false });
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [historySearching, setHistorySearching] = useState(false);
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
   const [auditDetails, setAuditDetails] = useState<Record<string, Record<string, unknown>>>({});
   const [auditDetailLoading, setAuditDetailLoading] = useState<string | null>(null);
@@ -72,29 +73,13 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       setHistoryHasMore({ invite: false, approve: false });
       return;
     }
-    const searchValue = historySearch.trim();
-    const actorValue = historyActorUserId.trim();
-    if (searchValue.length > 120) {
-      setMessage("La búsqueda admite hasta 120 caracteres.");
-      return;
-    }
-    if (actorValue && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(actorValue)) {
-      setMessage("El identificador del actor debe ser un UUID válido.");
-      return;
-    }
     setLoading(true);
     setMessage("");
     try {
-      const auditUrl = (action: string) => {
-        const params = new URLSearchParams({ limit: "50", institutionId, action });
-        if (searchValue) params.set("search", searchValue);
-        if (actorValue) params.set("actorUserId", actorValue);
-        return `/api/platform/audit?${params.toString()}`;
-      };
       const [adminsResponse, invitedResponse, approvedResponse] = await Promise.all([
         fetch(`/api/platform/institutions/${institutionId}/administrators`, { cache: "no-store" }),
-        fetch(auditUrl("platform.institution.admin.invite"), { cache: "no-store" }),
-        fetch(auditUrl("platform.institution.admin.approve"), { cache: "no-store" }),
+        fetch(`/api/platform/audit?limit=50&institutionId=${institutionId}&action=platform.institution.admin.invite`, { cache: "no-store" }),
+        fetch(`/api/platform/audit?limit=50&institutionId=${institutionId}&action=platform.institution.admin.approve`, { cache: "no-store" }),
       ]);
       const [adminsData, invitedData, approvedData] = await Promise.all([
         adminsResponse.json().catch(() => ({})), invitedResponse.json().catch(() => ({})), approvedResponse.json().catch(() => ({})),
@@ -159,6 +144,52 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       setAuditDetailErrors((current) => ({ ...current, [eventId]: error instanceof Error ? error.message : "Error al consultar el detalle." }));
     } finally {
       setAuditDetailLoading(null);
+    }
+  }
+
+  async function searchInvitationHistory() {
+    if (!institutionId || historySearching || historyLoadingMore) return;
+    const searchValue = historySearch.trim();
+    const actorValue = historyActorUserId.trim();
+    if (searchValue.length > 120) {
+      setMessage("La búsqueda admite hasta 120 caracteres.");
+      return;
+    }
+    if (actorValue && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(actorValue)) {
+      setMessage("El identificador del actor debe ser un UUID válido.");
+      return;
+    }
+    setHistorySearching(true);
+    setMessage("");
+    try {
+      const auditUrl = (action: string) => {
+        const params = new URLSearchParams({ limit: "50", institutionId, action });
+        if (searchValue) params.set("search", searchValue);
+        if (actorValue) params.set("actorUserId", actorValue);
+        return `/api/platform/audit?${params.toString()}`;
+      };
+      const [inviteResponse, approveResponse] = await Promise.all([
+        fetch(auditUrl("platform.institution.admin.invite"), { cache: "no-store" }),
+        fetch(auditUrl("platform.institution.admin.approve"), { cache: "no-store" }),
+      ]);
+      const [inviteData, approveData] = await Promise.all([
+        inviteResponse.json().catch(() => ({})), approveResponse.json().catch(() => ({})),
+      ]);
+      if (!inviteResponse.ok || !approveResponse.ok) {
+        const failed = !inviteResponse.ok ? inviteData : approveData;
+        throw new Error(typeof failed.error === "string" ? failed.error : "No se pudo buscar en el historial.");
+      }
+      const inviteEvents = Array.isArray(inviteData.events) ? inviteData.events as InvitationAudit[] : [];
+      const approveEvents = Array.isArray(approveData.events) ? approveData.events as InvitationAudit[] : [];
+      const merged = new Map([...inviteEvents, ...approveEvents].map((event) => [event.id, event]));
+      setInvitationHistory(Array.from(merged.values()).sort((a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime()));
+      setHistoryCursors({ invite: inviteEvents.at(-1) ?? null, approve: approveEvents.at(-1) ?? null });
+      setHistoryHasMore({ invite: inviteEvents.length === 50, approve: approveEvents.length === 50 });
+      setExpandedAuditId(null);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudo buscar en el historial.");
+    } finally {
+      setHistorySearching(false);
     }
   }
 
@@ -450,7 +481,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                   <option value="approve">Aprobaciones</option>
                 </select>
               </label>
-              <form onSubmit={(event) => { event.preventDefault(); void loadAdministrators(); }} className="flex w-full flex-wrap items-end gap-2">
+              <form onSubmit={(event) => { event.preventDefault(); void searchInvitationHistory(); }} className="flex w-full flex-wrap items-end gap-2">
                 <label className="min-w-[220px] flex-1 space-y-1 text-xs text-slate-300">
                   <span>Buscar ID de membresía</span>
                   <input value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} maxLength={120} placeholder="Coincidencia parcial del identificador" className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white placeholder:text-slate-600"/>
@@ -459,7 +490,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                   <span>ID exacto del actor (UUID)</span>
                   <input value={historyActorUserId} onChange={(event) => setHistoryActorUserId(event.target.value)} maxLength={36} placeholder="UUID del usuario que realizó la acción" className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white placeholder:text-slate-600"/>
                 </label>
-                <button type="submit" disabled={loading || historyLoadingMore} className="rounded-lg border border-violet-200/20 px-4 py-2 text-xs font-semibold text-violet-100 disabled:opacity-50">Buscar</button>
+                <button type="submit" disabled={historySearching || historyLoadingMore || loading} className="rounded-lg border border-violet-200/20 px-4 py-2 text-xs font-semibold text-violet-100 disabled:opacity-50">{historySearching ? "Buscando…" : "Buscar"}</button>
               </form>
               <label className="flex items-center gap-2 text-xs text-slate-300">
                 Resultado registrado
