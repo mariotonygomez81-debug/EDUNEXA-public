@@ -204,7 +204,7 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
         <button type="button" onClick={() => void exportLoadedEvents()} disabled={!visibleEvents.length || loading || loadingMore} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">Exportar eventos cargados CSV</button>
         {hasMore && <span className="self-center text-xs text-amber-200">Hay más páginas disponibles</span>}
       </div>
-      <p className="text-[11px] text-slate-500">Los cursores de validación, solicitud y resultado son independientes. El filtro de fechas se aplica a los eventos ya cargados; usa «Cargar más» para ampliar el período consultado. El filtro de perfil se envía al buscador de auditoría.</p>
+      <p className="text-[11px] text-slate-500">Eventos visibles cargados: {visibleEvents.length}. Los cursores de validación, solicitud y resultado son independientes. El filtro de fechas se aplica a los eventos ya cargados; usa «Cargar más» para ampliar el período consultado. El filtro de perfil se envía al buscador de auditoría.</p>
       {error && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-sm text-rose-200">{error}</p>}
       {notice && <p className="text-xs text-slate-300">{notice}</p>}
       <div className="space-y-3">
@@ -236,14 +236,13 @@ function EventRows({ events }: { events: AuditRow[] }) {
             <p className="mt-1 text-xs text-slate-400">{dateLabel(event.occurred_at)} · {event.outcome}</p>
             <p className="mt-1 text-[11px] text-slate-500">{roleKey ? `Perfil: ${roleKey}` : "Perfil no informado en el evento"}{rowNumber !== null ? ` · Fila CSV: ${rowNumber}` : ""}{rowStatus ? ` · Validación: ${rowStatus}` : ""}</p>
           </div>
-          
         </div>
-        {<dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+        <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
           <div><dt className="text-slate-500">ID de solicitud</dt><dd className="break-all text-slate-200">{event.request_id || "No informado en el evento"}</dd></div>
           <div><dt className="text-slate-500">Destino</dt><dd className="break-all text-slate-200">{event.target_id || "No informado"}</dd></div>
           {event.reason && <div className="sm:col-span-2"><dt className="text-slate-500">Motivo / detalle</dt><dd className="whitespace-pre-wrap text-slate-200">{event.reason}</dd></div>}
           <div className="sm:col-span-2"><dt className="text-slate-500">Metadatos auditados</dt><dd className="mt-1 overflow-x-auto rounded bg-slate-950 p-2 text-slate-300"><pre className="whitespace-pre-wrap break-all">{JSON.stringify(event.metadata_redacted ?? {}, null, 2)}</pre></dd></div>
-        </dl>}
+        </dl>
       </article>;
     })}
   </div>;
