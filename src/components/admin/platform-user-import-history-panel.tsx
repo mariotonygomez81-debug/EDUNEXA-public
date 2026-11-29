@@ -186,16 +186,16 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
           </select>
         </label>
         <label className="text-xs text-slate-300">Perfil
-          <select value={roleKey} onChange={event => setRoleKey(event.target.value)} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white">
+          <select value={roleKey} onChange={event => { setRoleKey(event.target.value); setFeeds(emptyFeeds()); setGroupByRequest(false); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white">
             <option value="all">Todos los perfiles</option>
             {roles.map(role => <option key={role.key} value={role.key}>{role.label}</option>)}
           </select>
         </label>
         <label className="text-xs text-slate-300">Desde
-          <input type="date" value={fromDate} max={toDate || undefined} onChange={event => setFromDate(event.target.value)} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white"/>
+          <input type="date" value={fromDate} max={toDate || undefined} onChange={event => { setFromDate(event.target.value); setFeeds(emptyFeeds()); setGroupByRequest(false); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white"/>
         </label>
         <label className="text-xs text-slate-300">Hasta
-          <input type="date" value={toDate} min={fromDate || undefined} onChange={event => setToDate(event.target.value)} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white"/>
+          <input type="date" value={toDate} min={fromDate || undefined} onChange={event => { setToDate(event.target.value); setFeeds(emptyFeeds()); setGroupByRequest(false); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white"/>
         </label>
       </div>
       <div className="flex flex-wrap gap-2">
