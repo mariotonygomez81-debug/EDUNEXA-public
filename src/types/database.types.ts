@@ -6186,7 +6186,7 @@ export type Database = {
       submit_report_card: {
         Args: {
           p_grading_period_id: string
-          p_rectification_reason?: string
+          p_rectification_reason?: string | null
           p_student_id: string
         }
         Returns: string
@@ -6252,7 +6252,7 @@ export type Database = {
         Args: {
           p_course_id: string
           p_institution_id: string
-          p_orientation_id: string
+          p_orientation_id: string | null
         }
         Returns: Json
       }

@@ -61,7 +61,7 @@ export async function prepareAcademicYearBackupStorageRestore(slug:string,yearId
 }
 export async function finishAcademicYearBackupRestore(slug:string,yearId:string,snapshot:Record<string,unknown>){
  const {supabase,institution}=await adminContext(slug);
- const {data,error}=await supabase.rpc("restore_academic_year_backup_package",{p_institution_id:institution.id,p_academic_year_id:yearId,p_snapshot:snapshot});
+ const {data,error}=await supabase.rpc("restore_academic_year_backup_package",{p_institution_id:institution.id,p_academic_year_id:yearId,p_snapshot:snapshot as Json});
  const restoreResult=data&&typeof data==="object"&&!Array.isArray(data)?data as {restored?:boolean}:null;
   if(error||restoreResult?.restored!==true)return {ok:false,message:"No se pudo incorporar el paquete de datos."};
  const files=Array.isArray(snapshot.storage_files)?snapshot.storage_files as {bucket_id:string;object_path:string}[]:[];

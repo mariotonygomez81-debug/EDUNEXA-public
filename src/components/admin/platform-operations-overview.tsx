@@ -1462,7 +1462,7 @@ export default function PlatformOperationsOverview() {
               const grant=privilegeLifecycleSummary.operations.grant.metrics[metric.key];
               const revoke=privilegeLifecycleSummary.operations.revoke.metrics[metric.key];
               const enough=grant.samples>=2&&revoke.samples>=2&&grant.average!==null&&revoke.average!==null;
-              const delta=grant.average!==null&&revoke.average!==null?revoke.average-grant.average:null;
+              const delta=(revoke.average??0)-(grant.average??0);
               return <div key={metric.key} className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-1.5 last:border-0"><span className="text-[10px] text-slate-400">{metric.label}</span><span className="text-[10px] text-slate-200">{!enough?"Muestras insuficientes":(delta===0?"Sin diferencia":(delta>0?"Revocación más lenta por ":"Alta más lenta por ")+durationLabel(Math.abs(delta)))+" · Alta "+durationLabel(grant.average)+" / Revocación "+durationLabel(revoke.average)}</span></div>;
             })}</div>
             <p className="mt-2 text-[9px] leading-4 text-slate-500">Una diferencia positiva indica mayor duración promedio en revocaciones; una negativa, mayor duración en altas. Solo se informa cuando ambos grupos aportan al menos dos intervalos válidos. Las solicitudes con acción distinta de grant/revoke quedan fuera de esta comparación.</p>
