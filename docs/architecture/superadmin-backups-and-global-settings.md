@@ -428,3 +428,14 @@ El CSV de resúmenes incorpora la sección inicial `MANIFIESTO_EXPORTACION`, gen
 Cuando hay páginas pendientes, el manifiesto identifica la exportación como parcial. Cuando no las hay, aclara que el archivo sigue limitado a la muestra cargada y no garantiza representar el historial completo. La sección no modifica los conteos ni las filas de `DETALLE_POR_SOLICITUD`.
 
 El glosario `GLOSARIO_COLUMNAS` documenta las columnas del manifiesto. La sección se agrega únicamente al CSV de resúmenes: permanecen sin cambios `RESUMEN_GENERAL`, `COBERTURA_DE_EVENTOS`, `METODOLOGIA_EXPORTACION`, `GLOSARIO_COLUMNAS` y `DETALLE_POR_SOLICITUD` en su contenido previo, así como la exportación de eventos individuales. No se realizan consultas adicionales ni se alteran filtros, caché, navegación o cursores.
+
+
+### Configuración global — consola de cambios y aprobaciones
+
+El panel de configuración global presenta el valor persistido de cada clave del catálogo cuando existe. Si una clave todavía no tiene fila persistida, la interfaz lo indica explícitamente y no precarga `false` ni un objeto vacío como si fueran valores efectivos. Los valores predeterminados de la aplicación no se infieren desde el cliente.
+
+La sección de solicitudes muestra todos los estados devueltos por `platform_list_global_setting_requests` (hasta el límite de 100 que establece el contrato), no únicamente los pendientes. Cada solicitud expone los datos disponibles en ese RPC: clave, valor solicitado, versión esperada, solicitante, aprobador, estado, motivo, request ID y fechas de creación/aprobación. La acción de aprobar solo aparece para solicitudes con estado `pending`.
+
+La vista distingue solicitudes pendientes, aplicadas, en conflicto y otros estados efectivamente devueltos. No reconstruye valores anteriores ni atribuye aprobaciones cuando el contrato no los informa. Los cambios sensibles siguen requiriendo una segunda identidad Superadministradora y el servidor vuelve a comprobar la versión esperada antes de aplicar.
+
+La lectura y escritura siguen usando las rutas servidor existentes y los RPC versionados en `20261128210000_superadmin_global_settings.sql`. La migración permanece sin aplicar y esta etapa no modifica Supabase ni Render.
