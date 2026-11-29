@@ -219,12 +219,16 @@ begin
   if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
   select * into v_artifact from private.platform_backup_artifacts where id=p_artifact_id;
   if not found then raise exception using errcode='P0002',message='backup_artifact_not_found'; end if;
-  v_ready:=v_artifact.status='verified' and private.platform_backup_storage_ready()
-    and private.platform_backup_worker_ready();
+  v_ready:=v_artifact.status='verified'
+    and (v_artifact.retention_until is null or v_artifact.retention_until>pg_catalog.now())
+    and private.platform_backup_storage_ready() and private.platform_backup_worker_ready();
   v_report:=jsonb_build_object('ready',v_ready,'artifact_id',p_artifact_id,
     'artifact_status',v_artifact.status,'checksum_present',v_artifact.checksum_sha256 is not null,
     'isolated_target_only',true,'production_target_allowed',false,
-    'blockers',(case when not private.platform_backup_storage_ready()
+    'blockers',(case when v_artifact.status<>'verified' then jsonb_build_array('artifact_not_verified') else '[]'::jsonb end)
+      || (case when v_artifact.retention_until is not null and v_artifact.retention_until<=pg_catalog.now()
+      then jsonb_build_array('artifact_retention_expired') else '[]'::jsonb end)
+      || (case when not private.platform_backup_storage_ready()
       then jsonb_build_array('storage_adapter_unconfigured') else '[]'::jsonb end)
       || (case when not private.platform_backup_worker_ready()
       then jsonb_build_array('backup_restore_worker_unavailable') else '[]'::jsonb end));
@@ -259,7 +263,7 @@ begin
     where id=p_preflight_id and backup_artifact_id=p_artifact_id and requested_by=v_actor and ready=true;
   if not found then raise exception using errcode='22023',message='restore_preflight_not_ready'; end if;
   select * into v_artifact from private.platform_backup_artifacts
-    where id=p_artifact_id and status='verified';
+    where id=p_artifact_id and status='verified' and (retention_until is null or retention_until>pg_catalog.now());
   if not found then raise exception using errcode='P0002',message='verified_backup_artifact_not_found'; end if;
   if not private.platform_backup_storage_ready() or not private.platform_backup_worker_ready() then
     raise exception using errcode='55000',message='restore_storage_adapter_unconfigured';
@@ -302,7 +306,7 @@ begin
     raise exception using errcode='42501',message='independent_approval_required';
   end if;
   select * into v_artifact from private.platform_backup_artifacts
-    where id=v_restore.backup_artifact_id and status='verified';
+    where id=v_restore.backup_artifact_id and status='verified' and (retention_until is null or retention_until>pg_catalog.now());
   if not found then raise exception using errcode='P0002',message='verified_backup_artifact_not_found'; end if;
   if v_restore.target_kind<>'isolated_new_environment'
     or coalesce((v_restore.preflight_report->>'ready')::boolean,false) is not true
