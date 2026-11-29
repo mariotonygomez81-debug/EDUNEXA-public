@@ -290,6 +290,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         <div className="flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-300/10 px-3 py-2 text-xs font-semibold text-emerald-200"><LockKeyhole size={14}/> Acceso restringido</span>
           <span className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-300"><Globe2 size={14}/> Alcance multiplataforma</span>
+          <a href="#platform-institution-admins" className="inline-flex items-center gap-2 rounded-xl border border-cyan-200/30 bg-cyan-200/10 px-3 py-2 text-xs font-bold text-cyan-100 transition hover:bg-cyan-200/15"><Users size={14}/> Administración de colegios <ArrowUpRight size={13}/></a>
         </div>
       </div>
     </section>
@@ -318,7 +319,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
     </section>
 
 
-    <PlatformInstitutionAdminsPanel institutions={institutions} />
+    <div id="platform-institution-admins" className="scroll-mt-6"><PlatformInstitutionAdminsPanel institutions={institutions} /></div>
 
     <PlatformGovernancePanel />
 
