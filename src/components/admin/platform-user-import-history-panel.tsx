@@ -207,11 +207,26 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
 
   function exportRequestSummaries() {
     if (!grouped.length) return;
+    const selectedRole = roles.find(role => role.key === roleKey) ?? null;
+    const institutionContext = selectedInstitution ? [
+      selectedInstitution.id,
+      selectedInstitution.display_name,
+      selectedInstitution.legal_name,
+      selectedInstitution.slug,
+    ] : ["", "", "", ""];
+    const filterContext = [
+      roleKey,
+      roleKey === "all" ? "Todos los perfiles" : (selectedRole?.name ?? roleKey),
+      fromDate || "sin límite",
+      toDate || "sin límite",
+    ];
     const rows = [
-      ["request_id","evento_individual_sin_request_id","validaciones_cargadas","solicitudes_cargadas","resultados_cargados","eventos_cargados","primera_fecha_disponible","ultima_fecha_disponible","conteo_parcial_por_paginas_pendientes"],
+      ["institucion_id","institucion_nombre","institucion_razon_social","institucion_slug","filtro_perfil_clave","filtro_perfil_nombre","filtro_desde","filtro_hasta","request_id","evento_individual_sin_request_id","validaciones_cargadas","solicitudes_cargadas","resultados_cargados","eventos_cargados","primera_fecha_disponible","ultima_fecha_disponible","conteo_parcial_por_paginas_pendientes"],
       ...grouped.map(group => {
         const chronological = [...group.events].sort((a, b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime());
         return [
+          ...institutionContext,
+          ...filterContext,
           group.requestId ?? "",
           group.requestId ? "" : (group.events[0]?.id ?? ""),
           group.validationCount,
