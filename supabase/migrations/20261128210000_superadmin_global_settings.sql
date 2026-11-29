@@ -210,4 +210,4 @@ revoke all on function public.platform_approve_global_setting_change(uuid,text,t
 grant execute on function public.platform_list_global_settings() to authenticated;
 grant execute on function public.platform_list_global_setting_requests() to authenticated;
 grant execute on function public.platform_request_global_setting_change(text,jsonb,bigint,text,text,text) to authenticated;
-grant execute on function public.platform_approve_global_setting_change(uuid,text) to authenticated;
+grant execute on function public.platform_approve_global_setting_change(uuid,text,text) to authenticated;
