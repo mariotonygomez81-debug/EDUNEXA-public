@@ -764,7 +764,13 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                                       ))}</tbody>
                                     </table>
                                   </div>
-                                  <p className="mt-2 text-[10px] text-slate-500">Muestra de {Math.min(events.length, 5)} de {events.length} eventos cargados. Los filtros actuales: acción «{traceActionFilter}» y resultado «{traceOutcomeFilter}».</p>
+                                  <div className="mt-3 grid gap-2 rounded-md border border-white/[0.06] bg-white/[0.02] p-2 text-[10px] text-slate-400 sm:grid-cols-2">
+                                    <p><span className="font-semibold text-slate-300">Filtro de acción:</span> {traceActionFilter === "all" ? "Todas las acciones" : traceActionFilter === "invite" ? "Invitaciones" : "Aprobaciones"}</p>
+                                    <p><span className="font-semibold text-slate-300">Filtro de resultado:</span> {traceOutcomeFilter === "all" ? "Todos los resultados" : traceOutcomeFilter === "success" ? "Correcto" : traceOutcomeFilter === "rejected" ? "Rechazado" : traceOutcomeFilter === "started" ? "Iniciado" : "Fallido"}</p>
+                                    <p><span className="font-semibold text-slate-300">Alcance de la exportación:</span> {events.length} eventos actualmente cargados; no incluye páginas aún no cargadas.</p>
+                                    <p><span className="font-semibold text-slate-300">Muestra visible:</span> {Math.min(events.length, 5)} de {events.length} eventos cargados.</p>
+                                    <p className="sm:col-span-2">{hasMore ? "Paginación parcial: hay más páginas disponibles. El CSV incluirá solo los eventos actualmente cargados." : "Sin páginas adicionales informadas: el CSV incluirá solo los eventos actualmente cargados y no representa un total histórico global."}</p>
+                                  </div>
                                   <button type="button" onClick={() => exportAdministratorTraceCsv(admin, events, selectedTraceCsvColumns, traceActionFilter, traceOutcomeFilter, hasMore)} disabled={selectedTraceCsvColumns.length === 0} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-200/5 disabled:opacity-50">Descargar CSV</button>
                                 </div>
                               )}
