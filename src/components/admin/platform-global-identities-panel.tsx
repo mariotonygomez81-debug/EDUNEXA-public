@@ -405,6 +405,47 @@ const exportIdentityCoverageSummaryCsv = ({
   URL.revokeObjectURL(url);
 };
 
+const identityCoverageExportCounts = ({
+  actorEvents, actorHasMore, actorError, memberships, membershipSnapshots,
+  membershipsPage, membershipsLoading, membershipsError, uniqueTimelineCount,
+}: {
+  actorEvents: AuditEvent[];
+  actorHasMore: boolean;
+  actorError: string;
+  memberships: GlobalMembership[];
+  membershipSnapshots: Record<string, MembershipAuditSnapshot>;
+  membershipsPage: Page | null;
+  membershipsLoading: boolean;
+  membershipsError: string;
+  uniqueTimelineCount: number;
+}) => {
+  const membershipRows = memberships.map(membership => {
+    const snapshot = membershipSnapshots[membership.membership_id];
+    const status = snapshot?.error ? "Error" : snapshot?.loading ? "Consulta en curso" : !snapshot?.loaded ? "No consultada" : snapshot.hasMore ? "Páginas pendientes" : "Cargada";
+    return { snapshot, status };
+  });
+  const countStatus = (status: string) => membershipRows.filter(row => row.status === status).length;
+  return {
+    actor_events_loaded: actorEvents.length,
+    actor_queries_total: 1,
+    actor_pages_pending: actorHasMore ? 1 : 0,
+    actor_errors: actorError ? 1 : 0,
+    membership_queries_total: membershipRows.length,
+    membership_queries_loaded: countStatus("Cargada"),
+    membership_queries_not_queried: countStatus("No consultada"),
+    membership_queries_in_progress: countStatus("Consulta en curso"),
+    membership_queries_errors: countStatus("Error"),
+    membership_queries_pending_pages: membershipRows.filter(row => Boolean(row.snapshot?.hasMore)).length,
+    membership_events_loaded_by_source: membershipRows.reduce((total, row) => total + (row.snapshot?.events.length ?? 0), 0),
+    membership_errors_with_detail: membershipRows.filter(row => Boolean(row.snapshot?.error)).length,
+    memberships_loaded: memberships.length,
+    memberships_pages_pending: membershipsPage?.has_more ? 1 : 0,
+    memberships_query_loading: membershipsLoading ? 1 : 0,
+    memberships_query_errors: membershipsError ? 1 : 0,
+    unique_timeline_events: uniqueTimelineCount,
+  };
+};
+
 function MembershipAuditActivity({
   membership,
   onOpenEvent,
@@ -495,6 +536,13 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   const [activity, setActivity] = useState<AuditEvent[]>([]);
   const [activityLoaded, setActivityLoaded] = useState(false);
   const [membershipAuditSnapshots, setMembershipAuditSnapshots] = useState<Record<string, MembershipAuditSnapshot>>({});
+  const [coverageExportHistory, setCoverageExportHistory] = useState<AuditEvent[]>([]);
+  const [coverageExportHistoryLoaded, setCoverageExportHistoryLoaded] = useState(false);
+  const [coverageExportHistoryLoading, setCoverageExportHistoryLoading] = useState(false);
+  const [coverageExportHistoryError, setCoverageExportHistoryError] = useState("");
+  const [coverageExportHistoryPage, setCoverageExportHistoryPage] = useState<{ has_more: boolean; next_cursor: { occurred_at: string; id: string } | null } | null>(null);
+  const [coverageExportRegistering, setCoverageExportRegistering] = useState(false);
+  const [coverageExportRegisterError, setCoverageExportRegisterError] = useState("");
   const [timelineOriginFilter, setTimelineOriginFilter] = useState<"all" | "actor" | "membership">("all");
   const [timelineActionFilter, setTimelineActionFilter] = useState("");
   const [timelineOutcomeFilter, setTimelineOutcomeFilter] = useState("");
@@ -608,8 +656,105 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
     } finally { setAuditDetailLoading(false); }
   }
 
+  async function loadIdentityCoverageExports(
+    userId: string,
+    cursor: { occurred_at: string; id: string } | null = null,
+    append = false,
+  ) {
+    setCoverageExportHistoryLoading(true);
+    setCoverageExportHistoryError("");
+    try {
+      const params = new URLSearchParams({ limit: "20" });
+      if (cursor) {
+        params.set("before", cursor.occurred_at);
+        params.set("beforeId", cursor.id);
+      }
+      const response = await fetch(`/api/platform/identities/${encodeURIComponent(userId)}/coverage-exports?${params.toString()}`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo consultar el historial auditado de exportaciones.");
+      const events = Array.isArray(data.events) ? data.events as AuditEvent[] : [];
+      const nextPage = data.page && typeof data.page === "object"
+        ? data.page as { has_more: boolean; next_cursor: { occurred_at: string; id: string } | null }
+        : null;
+      setCoverageExportHistory(current => append
+        ? [...current, ...events.filter(event => !current.some(existing => existing.id === event.id))]
+        : events);
+      setCoverageExportHistoryPage(nextPage);
+      setCoverageExportHistoryLoaded(true);
+    } catch (cause) {
+      setCoverageExportHistoryError(cause instanceof Error ? cause.message : "Error al consultar el historial de exportaciones.");
+      if (!append) {
+        setCoverageExportHistory([]);
+        setCoverageExportHistoryPage(null);
+        setCoverageExportHistoryLoaded(false);
+      }
+    } finally {
+      setCoverageExportHistoryLoading(false);
+    }
+  }
+
+  async function registerAndExportIdentityCoverageSummaryCsv() {
+    if (!selected || coverageExportRegistering) return;
+    setCoverageExportRegistering(true);
+    setCoverageExportRegisterError("");
+    try {
+      const counts = identityCoverageExportCounts({
+        actorEvents: activity,
+        actorHasMore: activityHasMore,
+        actorError: activityError,
+        memberships: relatedMemberships,
+        membershipSnapshots: membershipAuditSnapshots,
+        membershipsPage: relatedPage,
+        membershipsLoading: relatedLoading,
+        membershipsError: relatedError,
+        uniqueTimelineCount: consolidatedTimeline.length,
+      });
+      const response = await fetch(`/api/platform/identities/${encodeURIComponent(selected.user_id)}/coverage-exports`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ scope: "coverage_summary", counts }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "El servidor no confirmó el registro; no se descargó el CSV.");
+      const event = data.export as AuditEvent | undefined;
+      if (!event?.id || !event.actor_user_id || event.target_type !== "auth_user"
+        || event.target_id !== selected.user_id
+        || event.action !== "platform.identity.coverage.export.registered"
+        || event.outcome !== "success"
+        || event.metadata_redacted?.scope !== "coverage_summary") {
+        throw new Error("La respuesta no contiene una confirmación válida del registro auditado; no se descargó el CSV.");
+      }
+      setCoverageExportHistory(current => [event, ...current.filter(existing => existing.id !== event.id)]);
+      setCoverageExportHistoryLoaded(true);
+      exportIdentityCoverageSummaryCsv({
+        identity: selected,
+        actorEvents: activity,
+        actorLoaded: activityLoaded,
+        actorLoading: activityLoading,
+        actorHasMore: activityHasMore,
+        actorError: activityError,
+        memberships: relatedMemberships,
+        membershipSnapshots: membershipAuditSnapshots,
+        membershipsPage: relatedPage,
+        membershipsLoading: relatedLoading,
+        membershipsError: relatedError,
+        uniqueTimelineCount: consolidatedTimeline.length,
+      });
+    } catch (cause) {
+      setCoverageExportRegisterError(cause instanceof Error ? cause.message : "No se pudo registrar la exportación.");
+    } finally {
+      setCoverageExportRegistering(false);
+    }
+  }
+
   function openDetails(item: GlobalMembership) {
     setSelected(item);
+    setCoverageExportHistory([]);
+    setCoverageExportHistoryLoaded(false);
+    setCoverageExportHistoryPage(null);
+    setCoverageExportHistoryError("");
+    setCoverageExportRegisterError("");
+    void loadIdentityCoverageExports(item.user_id);
     setRelatedMemberships([]);
     setRelatedPage(null);
     setActivity([]);
@@ -809,21 +954,8 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
                   <div>
                     <h6 className="text-xs font-semibold text-slate-200">Resumen cuantitativo por origen</h6>
                     <p className="text-[11px] text-slate-500">Los conteos de actor y membresías son independientes y pueden contener el mismo event_id. No se suman para calcular eventos únicos.</p>
-                    <button type="button" onClick={() => exportIdentityCoverageSummaryCsv({
-                      identity: selected,
-                      actorEvents: activity,
-                      actorLoaded: activityLoaded,
-                      actorLoading: activityLoading,
-                      actorHasMore: activityHasMore,
-                      actorError: activityError,
-                      memberships: relatedMemberships,
-                      membershipSnapshots: membershipAuditSnapshots,
-                      membershipsPage: relatedPage,
-                      membershipsLoading: relatedLoading,
-                      membershipsError: relatedError,
-                      uniqueTimelineCount: consolidatedTimeline.length,
-                    })} className="mt-2 rounded-lg border border-emerald-200/25 px-3 py-1.5 text-xs font-semibold text-emerald-100">Exportar resumen CSV local</button>
-                    <p className="mt-1 text-[11px] text-amber-200/80">La descarga se genera en este navegador y no produce un evento de auditoría del servidor.</p>
+                    <button type="button" onClick={() => void registerAndExportIdentityCoverageSummaryCsv()} disabled={coverageExportRegistering} className="mt-2 rounded-lg border border-emerald-200/25 px-3 py-1.5 text-xs font-semibold text-emerald-100 disabled:opacity-50">{coverageExportRegistering ? "Registrando…" : "Registrar y exportar resumen CSV"}</button>
+                    <p className="mt-1 text-[11px] text-amber-200/80">La descarga solo se habilita después de confirmar el registro append-only del servidor.</p>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="rounded-lg border border-cyan-200/15 p-3">
@@ -855,13 +987,36 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
               </div>;
             })()}
           </section>
-          <section className="space-y-2 rounded-lg border border-amber-200/20 bg-amber-950/10 p-3">
+          <section className="space-y-3 rounded-lg border border-amber-200/20 bg-amber-950/10 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h5 className="font-semibold text-amber-100">Historial de exportaciones auditadas</h5>
-              <span className="rounded-full border border-amber-200/20 px-2.5 py-1 text-xs text-amber-100">No disponible</span>
+              <div><h5 className="font-semibold text-amber-100">Historial de exportaciones auditadas</h5><p className="text-xs text-slate-400">Registros persistidos para esta cuenta Auth exacta.</p></div>
+              <span className="rounded-full border border-amber-200/20 px-2.5 py-1 text-xs text-amber-100">{coverageExportHistory.length} registros cargados</span>
             </div>
-            <p className="text-xs leading-5 text-slate-300">Los contratos actuales del Centro Global de Identidades no exponen un endpoint, RPC ni evento de auditoría específico para registrar o consultar descargas CSV. Por ese motivo no se muestra una lista de exportaciones ni se inventan registros.</p>
-            <p className="text-xs leading-5 text-slate-400">La exportación disponible es local al navegador y no queda registrada en la bitácora append-only del servidor. Para mantener esa distinción, las descargas locales no se presentan como operaciones auditadas.</p>
+            {coverageExportHistoryLoading && <p className="text-xs text-slate-400">Consultando historial auditado…</p>}
+            {coverageExportHistoryError && <p role="alert" className="text-xs text-rose-200">{coverageExportHistoryError}</p>}
+            {coverageExportHistoryLoaded && coverageExportHistory.length === 0 && !coverageExportHistoryError && <p className="text-xs text-slate-400">La consulta auditada no devolvió registros para esta identidad.</p>}
+            <div className="space-y-2">
+              {coverageExportHistory.map(event => {
+                const metadata = event.metadata_redacted ?? {};
+                const counts = metadata.counts && typeof metadata.counts === "object" ? metadata.counts : {};
+                return <article key={event.id} className="space-y-2 rounded-lg border border-white/10 bg-black/15 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-slate-100">{dateTime(event.occurred_at)}</p>
+                    <span className="rounded-full border border-emerald-200/20 px-2 py-0.5 text-[11px] text-emerald-200">{event.outcome === "success" ? "Registro aceptado" : event.outcome}</span>
+                  </div>
+                  <dl className="grid gap-2 text-[11px] sm:grid-cols-2">
+                    <div><dt className="text-slate-500">Actor Superadministrador</dt><dd className="break-all font-mono text-slate-300">{event.actor_user_id || "No informado"}</dd></div>
+                    <div><dt className="text-slate-500">Alcance</dt><dd className="text-slate-300">{String(metadata.scope ?? "No informado")}</dd></div>
+                    <div><dt className="text-slate-500">Request ID</dt><dd className="break-all font-mono text-slate-300">{event.request_id || "No informado"}</dd></div>
+                    <div><dt className="text-slate-500">Evento auditado</dt><dd className="break-all font-mono text-slate-300">{event.id}</dd></div>
+                  </dl>
+                  <details className="text-xs"><summary className="cursor-pointer text-slate-300">Conteos registrados</summary><pre className="mt-2 overflow-x-auto rounded bg-black/20 p-2 text-[11px] text-slate-400">{JSON.stringify(counts, null, 2)}</pre></details>
+                  <p className="text-[11px] text-slate-500">El resultado success confirma el registro del servidor; no demuestra que el navegador haya guardado el archivo.</p>
+                </article>;
+              })}
+            </div>
+            {coverageExportHistoryPage?.has_more && coverageExportHistoryPage.next_cursor && <div className="flex justify-center"><button type="button" disabled={coverageExportHistoryLoading} onClick={() => void loadIdentityCoverageExports(selected.user_id, coverageExportHistoryPage.next_cursor, true)} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{coverageExportHistoryLoading ? "Cargando…" : "Cargar más exportaciones"}</button></div>}
+            {coverageExportRegisterError && <p role="alert" className="text-xs text-rose-200">{coverageExportRegisterError}</p>}
           </section>
           <section className="space-y-3 rounded-lg border border-emerald-200/20 bg-emerald-950/10 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
