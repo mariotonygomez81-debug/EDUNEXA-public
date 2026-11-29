@@ -88,6 +88,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
     }
     setLoading(true);
     setAdminTraceId(null);
+    setExpandedTraceAuditId(null);
+    setExpandedAuditId(null);
     setAdminTraces({});
     setMessage("");
     try {
