@@ -10,6 +10,7 @@ import PlatformBackupsPanel from "@/components/admin/platform-backups-panel";
 import PlatformGlobalSettingsPanel from "@/components/admin/platform-global-settings-panel";
 import PlatformGovernancePanel from "@/components/admin/platform-governance-panel";
 import PlatformInstitutionAdminsPanel from "@/components/admin/platform-institution-admins-panel";
+import PlatformUserImportHistoryPanel from "@/components/admin/platform-user-import-history-panel";
 import {
   Activity, AlertTriangle, ArrowUpRight, Bot, Building2, CheckCircle2, CircleHelp,
   ClipboardCheck, Cloud, Copy, Database, FileSpreadsheet, GitBranch, Globe2, KeyRound, Layers3,
@@ -547,6 +548,8 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
 
 
     <PlatformUserImportPanel institutions={institutions} />
+
+    <PlatformUserImportHistoryPanel institutions={institutions} />
 
     <div id="platform-institution-admins" className="scroll-mt-6"><PlatformInstitutionAdminsPanel institutions={institutions} /></div>
 
