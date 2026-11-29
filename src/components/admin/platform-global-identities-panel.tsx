@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import type { FormEvent } from "react";
 import type { PlatformInstitution } from "@/components/admin/platform-superadmin-console";
 
 type MembershipRole = { key: string; name: string };
@@ -50,15 +51,16 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
 
-  async function loadPage(cursor: Cursor | null, append = false) {
+  async function loadPage(cursor: Cursor | null, append = false, filterOverride?: { institutionId: string; roleKey: string; membershipStatus: string; search: string }) {
     setLoading(true);
     setError("");
     try {
       const params = new URLSearchParams({ limit: "50" });
-      if (institutionId) params.set("institutionId", institutionId);
-      if (roleKey.trim()) params.set("roleKey", roleKey.trim());
-      if (membershipStatus.trim()) params.set("status", membershipStatus.trim());
-      if (search.trim()) params.set("search", search.trim());
+      const filters = filterOverride ?? { institutionId, roleKey, membershipStatus, search };
+      if (filters.institutionId) params.set("institutionId", filters.institutionId);
+      if (filters.roleKey.trim()) params.set("roleKey", filters.roleKey.trim());
+      if (filters.membershipStatus.trim()) params.set("status", filters.membershipStatus.trim());
+      if (filters.search.trim()) params.set("search", filters.search.trim());
       if (cursor) {
         params.set("beforeCreatedAt", cursor.created_at);
         params.set("beforeId", cursor.id);
@@ -80,7 +82,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
     }
   }
 
-  function applyFilters(event: React.FormEvent<HTMLFormElement>) {
+  function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void loadPage(null);
   }
@@ -119,7 +121,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
         </label>
         <div className="flex flex-wrap items-end gap-2 md:col-span-2 xl:col-span-4">
           <button type="submit" disabled={loading} className="rounded-lg border border-cyan-200/30 bg-cyan-200/10 px-4 py-2.5 text-sm font-semibold text-cyan-100 disabled:opacity-50">{loading ? "Consultando…" : "Aplicar filtros"}</button>
-          <button type="button" disabled={loading} onClick={() => { setInstitutionId(""); setRoleKey(""); setMembershipStatus(""); setSearch(""); void loadPage(null); }} className="rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-300 disabled:opacity-50">Limpiar filtros</button>
+          <button type="button" disabled={loading} onClick={() => { setInstitutionId(""); setRoleKey(""); setMembershipStatus(""); setSearch(""); void loadPage(null, false, { institutionId: "", roleKey: "", membershipStatus: "", search: "" }); }} className="rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-300 disabled:opacity-50">Limpiar filtros</button>
           {loaded && <span className="text-xs text-slate-500">Mostrando {items.length} registros cargados; no representa necesariamente el total global.</span>}
         </div>
       </form>
