@@ -734,7 +734,10 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                                   </div>
                                   <p className="mt-1 text-[10px] text-slate-400">{hasMore ? "Exportación parcial: existen más páginas disponibles; solo se incluirán los eventos cargados." : "Se incluirán únicamente los eventos cargados; no representa un total histórico global."}</p>
                                   <div className="mt-3">
-                                    <p className="text-[11px] font-semibold text-slate-300">Columnas del CSV</p>
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <p className="text-[11px] font-semibold text-slate-300">Columnas del CSV</p>
+                                      <span aria-live="polite" className="rounded-md border border-cyan-200/15 bg-cyan-200/5 px-2 py-1 text-[10px] font-medium text-cyan-100">{selectedTraceCsvColumns.length} de {traceCsvColumnOptions.length} columnas seleccionadas</span>
+                                    </div>
                                     <div className="mt-2 flex flex-wrap items-center gap-2">
                                       <button type="button" onClick={() => setSelectedTraceCsvColumns(traceCsvColumnOptions.map((column) => column.key))} className="rounded-md border border-cyan-200/20 px-2 py-1 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/5">Seleccionar todas</button>
                                       <button type="button" onClick={() => setSelectedTraceCsvColumns([...traceCsvColumnsDefault])} className="rounded-md border border-white/10 px-2 py-1 text-[10px] font-semibold text-slate-300 hover:bg-white/5">Restablecer selección predeterminada</button>
