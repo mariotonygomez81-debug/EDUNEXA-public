@@ -107,7 +107,7 @@ revoke all on function private.platform_backup_storage_ready() from public,anon,
 
 create or replace function private.platform_backup_worker_ready()
 returns boolean language sql stable set search_path=''
-as $ select false; $;
+as $$ select false; $$;
 revoke all on function private.platform_backup_worker_ready() from public,anon,authenticated;
 
 create or replace function public.platform_list_backup_center()
