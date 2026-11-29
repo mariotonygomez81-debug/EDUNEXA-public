@@ -351,3 +351,12 @@ La trazabilidad consume directamente `public.platform_list_audit_events` y `publ
 - Las lecturas siguen generando la auditoría de consulta que el RPC existente ya registra.
 
 No se aplicó ninguna migración ni se modificó Supabase o Render para esta etapa.
+
+
+### Resumen por solicitud y navegación de eventos
+
+El historial presenta un resumen por cada `request_id` no vacío que aparece en los eventos ya cargados. Cada resumen calcula por separado las cantidades de eventos `platform.user_import.row.validation`, `platform.user_import.row.request` y `platform.user_import.row.result`, además del total de eventos relacionados cargados. Son conteos de la página acumulada y filtrada en el cliente, no una afirmación de que la solicitud tenga todas sus etapas registradas. Los eventos sin `request_id` se mantienen aislados por ID de evento y nunca se agrupan entre sí.
+
+Al abrir una solicitud se muestra la secuencia cronológica de sus eventos relacionados, según el `request_id` real. Cada evento permite abrir su detalle mediante el endpoint existente `GET /api/platform/audit/:id` (RPC `platform_get_audit_event`). El panel conserva en memoria el detalle ya consultado y comparte promesas de consultas en curso por ID de evento, evitando peticiones duplicadas. Desde el detalle se puede avanzar al evento anterior o siguiente de esa solicitud dentro del conjunto cargado.
+
+Los datos del detalle proceden de `id`, `occurred_at`, `actor_user_id`, `action`, `target_type`, `target_id`, `institution_id`, `reason`, `request_id`, `outcome` y `metadata_redacted`, que son los campos devueltos por el RPC existente. No se infieren filas, estados ni vínculos por hashes, destino o proximidad temporal.
