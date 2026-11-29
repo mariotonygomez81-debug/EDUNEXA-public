@@ -108,6 +108,72 @@ const exportLoadedMembershipsCsv = (
   URL.revokeObjectURL(url);
 };
 
+function MembershipAuditActivity({
+  membership,
+  onOpenEvent,
+}: {
+  membership: GlobalMembership;
+  onOpenEvent: (eventId: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [cursor, setCursor] = useState<{ occurred_at: string; id: string } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function load(cursorValue: { occurred_at: string; id: string } | null = null, append = false) {
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ limit: "51" });
+      if (cursorValue) {
+        params.set("before", cursorValue.occurred_at);
+        params.set("beforeId", cursorValue.id);
+      }
+      const response = await fetch(`/api/platform/identities/memberships/${encodeURIComponent(membership.membership_id)}/audit?${params.toString()}`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo consultar la actividad de esta membresía.");
+      const rows = Array.isArray(data.events) ? data.events as AuditEvent[] : [];
+      const visible = rows.slice(0, 50);
+      setEvents(current => append
+        ? [...current, ...visible.filter(event => !current.some(existing => existing.id === event.id))]
+        : visible);
+      setHasMore(rows.length > 50);
+      setCursor(visible.length ? { occurred_at: visible[visible.length - 1].occurred_at, id: visible[visible.length - 1].id } : null);
+      setLoaded(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Error al consultar la actividad de la membresía.");
+      if (!append) { setEvents([]); setHasMore(false); setCursor(null); }
+    } finally { setLoading(false); }
+  }
+
+  function toggle() {
+    const next = !expanded;
+    setExpanded(next);
+    if (next && !loaded && !loading) void load();
+  }
+
+  return (
+    <section className="rounded-lg border border-white/10 bg-slate-950/30 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0"><p className="text-xs font-semibold text-slate-200">{membership.institution_name} · {membership.membership_status}</p><p className="break-all font-mono text-[10px] text-slate-500">membership_id exacto: {membership.membership_id}</p></div>
+        <button type="button" onClick={toggle} className="rounded-lg border border-cyan-200/25 px-3 py-1.5 text-xs font-semibold text-cyan-100">{expanded ? "Ocultar actividad" : "Ver actividad auditada"}</button>
+      </div>
+      {expanded && <div className="mt-3 space-y-2">
+        <p className="text-xs text-slate-400">Solo eventos registrados con target_type = membership y target_id igual a este UUID exacto. No se buscan coincidencias en metadata.</p>
+        {loading && <p className="text-xs text-slate-400">Consultando eventos…</p>}
+        {error && <p role="alert" className="text-xs text-rose-200">{error}</p>}
+        {loaded && !events.length && !loading && !error && <p className="text-xs text-slate-500">No hay eventos cargados con esta relación exacta.</p>}
+        {events.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-xs"><thead className="text-slate-500"><tr><th className="p-2">Fecha</th><th className="p-2">Acción</th><th className="p-2">Actor Auth</th><th className="p-2">Resultado</th><th className="p-2">Detalle</th></tr></thead><tbody>{events.map(event => <tr key={event.id} className="border-t border-white/10"><td className="p-2 whitespace-nowrap text-slate-400">{dateTime(event.occurred_at)}</td><td className="p-2 text-slate-200">{event.action}</td><td className="p-2 break-all font-mono text-slate-400">{event.actor_user_id || "—"}</td><td className="p-2 text-slate-300">{event.outcome}</td><td className="p-2"><button type="button" onClick={() => onOpenEvent(event.id)} className="rounded border border-cyan-200/25 px-2 py-1 text-cyan-100">Ver evento</button></td></tr>)}</tbody></table></div>}
+        {hasMore && <p className="text-xs text-amber-200">Hay más páginas de eventos; la cobertura de esta membresía es parcial.</p>}
+        {hasMore && cursor && <div className="flex justify-center"><button type="button" disabled={loading} onClick={() => void load(cursor, true)} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs text-slate-200 disabled:opacity-50">{loading ? "Cargando…" : "Cargar más eventos"}</button></div>}
+      </div>}
+    </section>
+  );
+}
+
 export default function PlatformGlobalIdentitiesPanel({ institutions }: { institutions: PlatformInstitution[] }) {
   const [institutionId, setInstitutionId] = useState("");
   const [roleKey, setRoleKey] = useState("");
@@ -334,6 +400,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
             {relatedLoading && <p className="text-sm text-slate-400">Consultando membresías asociadas…</p>}
             {!relatedLoading && !relatedMemberships.length && !relatedError && <p className="text-sm text-slate-500">La consulta no devolvió membresías.</p>}
             {relatedMemberships.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="text-slate-400"><tr><th className="p-2">Institución</th><th className="p-2">ID membresía</th><th className="p-2">Perfiles de esa institución</th><th className="p-2">Subperfil</th><th className="p-2">Estado</th><th className="p-2">Actualizada</th></tr></thead><tbody>{relatedMemberships.map(membership => <tr key={membership.membership_id} className="border-t border-white/10"><td className="p-2 text-slate-200">{membership.institution_name}<span className="block text-slate-500">{membership.institution_slug}</span></td><td className="p-2 break-all font-mono text-slate-400">{membership.membership_id}</td><td className="p-2 text-slate-300">{membership.roles?.length ? membership.roles.map(role => role.name || role.key).join(", ") : "Sin perfiles"}</td><td className="p-2 text-slate-300">{membership.director_subprofile || "—"}</td><td className="p-2 text-slate-300">{membership.membership_status}</td><td className="p-2 whitespace-nowrap text-slate-400">{dateTime(membership.updated_at)}</td></tr>)}</tbody></table></div>}
+            {relatedMemberships.map(membership => <MembershipAuditActivity key={membership.membership_id} membership={membership} onOpenEvent={openAuditDetail} />)}
             {relatedPage?.has_more && relatedPage.next_cursor && <div className="flex justify-center"><button type="button" disabled={relatedLoading} onClick={() => void loadUserMemberships(selected.user_id, relatedPage.next_cursor, true)} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{relatedLoading ? "Cargando…" : "Cargar más membresías"}</button></div>}
             {relatedPage?.has_more && <p className="text-xs text-amber-200">Hay más páginas pendientes; la lista de membresías asociadas todavía es parcial.</p>}
           </section>
@@ -349,7 +416,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
             {activityHasMore && <p className="text-xs text-amber-200">Hay más eventos de actor pendientes. La cobertura mostrada es parcial hasta cargar las páginas siguientes.</p>}
             {activityHasMore && activityCursor && <div className="flex justify-center"><button type="button" disabled={activityLoading} onClick={() => void loadIdentityActivity(selected.user_id, activityCursor, true)} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{activityLoading ? "Cargando…" : "Cargar más actividad"}</button></div>}
             {(auditDetailLoading || auditDetailError || auditDetail) && <div className="space-y-2 rounded-lg border border-cyan-200/15 bg-cyan-950/20 p-3"><div className="flex items-center justify-between gap-2"><h6 className="text-sm font-semibold text-cyan-100">Detalle de evento (lectura auditada)</h6><button type="button" onClick={() => setAuditDetail(null)} className="text-xs text-slate-400">Cerrar</button></div>{auditDetailLoading && <p className="text-xs text-slate-400">Consultando detalle…</p>}{auditDetailError && <p role="alert" className="text-xs text-rose-200">{auditDetailError}</p>}{auditDetail && <dl className="grid gap-2 sm:grid-cols-2">{field("ID", auditDetail.id)}{field("Fecha", dateTime(auditDetail.occurred_at))}{field("Actor Auth", auditDetail.actor_user_id)}{field("Acción", auditDetail.action)}{field("Resultado", auditDetail.outcome)}{field("Objetivo", [auditDetail.target_type, auditDetail.target_id].filter(Boolean).join(" / "))}{field("Institución", auditDetail.institution_id)}{field("Motivo", auditDetail.reason)}{field("Request ID", auditDetail.request_id)}<div className="sm:col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Metadata redactada</dt><dd className="mt-1 overflow-x-auto rounded bg-black/20 p-2 font-mono text-xs text-slate-300"><pre className="whitespace-pre-wrap">{JSON.stringify(auditDetail.metadata_redacted ?? {}, null, 2)}</pre></dd></div></dl>}</div>}
-            <p className="text-xs text-amber-200">Cobertura limitada al actor exacto. La RPC de listado no permite filtrar por target_type + target_id; por eso no se atribuyen aquí eventos de membresía como si fueran actividad de esta persona.</p>
+            <p className="text-xs text-amber-200">La actividad se divide en dos relaciones verificables: actor_user_id exacto para acciones realizadas por la cuenta y target_type = membership + target_id exacto para eventos dirigidos a cada membresía. Eventos cuyo vínculo solo aparezca en metadata no se atribuyen. Ambas consultas son paginadas y registran su propia lectura en la bitácora.</p>
           </section>
           <p className="text-xs text-slate-500">La vista no permite modificar la cuenta Auth, el perfil personal ni ninguna membresía. Cada ámbito conserva su aislamiento institucional y requiere un contrato de escritura independiente.</p>
         </section>
