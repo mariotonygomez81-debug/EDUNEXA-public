@@ -42,6 +42,9 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [invitationHistory, setInvitationHistory] = useState<InvitationAudit[]>([]);
   const [historyFilter, setHistoryFilter] = useState<"all" | "invite" | "approve">("all");
   const [historyOutcome, setHistoryOutcome] = useState("all");
+  const [historyCursors, setHistoryCursors] = useState<{ invite: InvitationAudit | null; approve: InvitationAudit | null }>({ invite: null, approve: null });
+  const [historyHasMore, setHistoryHasMore] = useState({ invite: false, approve: false });
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [userId, setUserId] = useState("");
   const [reason, setReason] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -59,6 +62,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       setAdministrators([]);
       setInvitationTrail({});
       setInvitationHistory([]);
+      setHistoryCursors({ invite: null, approve: null });
+      setHistoryHasMore({ invite: false, approve: false });
       return;
     }
     setLoading(true);
@@ -66,8 +71,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
     try {
       const [adminsResponse, invitedResponse, approvedResponse] = await Promise.all([
         fetch(`/api/platform/institutions/${institutionId}/administrators`, { cache: "no-store" }),
-        fetch(`/api/platform/audit?limit=100&institutionId=${institutionId}&action=platform.institution.admin.invite`, { cache: "no-store" }),
-        fetch(`/api/platform/audit?limit=100&institutionId=${institutionId}&action=platform.institution.admin.approve`, { cache: "no-store" }),
+        fetch(`/api/platform/audit?limit=50&institutionId=${institutionId}&action=platform.institution.admin.invite`, { cache: "no-store" }),
+        fetch(`/api/platform/audit?limit=50&institutionId=${institutionId}&action=platform.institution.admin.approve`, { cache: "no-store" }),
       ]);
       const [adminsData, invitedData, approvedData] = await Promise.all([
         adminsResponse.json().catch(() => ({})), invitedResponse.json().catch(() => ({})), approvedResponse.json().catch(() => ({})),
@@ -81,6 +86,10 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       const uniqueHistory = Array.from(new Map(historyEvents.map((event) => [event.id, event])).values())
         .sort((a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime());
       setInvitationHistory(uniqueHistory);
+      const inviteEvents = invitedResponse.ok && Array.isArray(invitedData.events) ? invitedData.events as InvitationAudit[] : [];
+      const approveEvents = approvedResponse.ok && Array.isArray(approvedData.events) ? approvedData.events as InvitationAudit[] : [];
+      setHistoryCursors({ invite: inviteEvents.at(-1) ?? null, approve: approveEvents.at(-1) ?? null });
+      setHistoryHasMore({ invite: inviteEvents.length === 50, approve: approveEvents.length === 50 });
       const trail: Record<string, InvitationTrail> = {};
       if (invitedResponse.ok && Array.isArray(invitedData.events)) for (const event of invitedData.events as InvitationAudit[]) {
         if (event.target_id && event.outcome === "success") trail[event.target_id] = { ...trail[event.target_id], invited: event };
@@ -94,6 +103,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       setAdministrators([]);
       setInvitationHistory([]);
       setInvitationTrail({});
+      setHistoryCursors({ invite: null, approve: null });
+      setHistoryHasMore({ invite: false, approve: false });
       setMessage(error instanceof Error ? error.message : "Error al consultar administradores.");
     } finally {
       setLoading(false);
@@ -101,9 +112,52 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   }
 
   useEffect(() => {
-    if (!institutionId) { setAdministrators([]); setInvitationTrail({}); setInvitationHistory([]); return; }
+    if (!institutionId) { setAdministrators([]); setInvitationTrail({}); setInvitationHistory([]); setHistoryCursors({ invite: null, approve: null }); setHistoryHasMore({ invite: false, approve: false }); return; }
     void loadAdministrators();
   }, [institutionId]);
+
+  async function loadMoreInvitationHistory() {
+    if (!institutionId || historyLoadingMore || (!historyHasMore.invite && !historyHasMore.approve)) return;
+    setHistoryLoadingMore(true);
+    try {
+      const feeds = (["invite", "approve"] as const).filter((kind) => historyHasMore[kind]);
+      const responses = await Promise.all(feeds.map(async (kind) => {
+        const cursor = historyCursors[kind];
+        const params = new URLSearchParams({
+          limit: "50",
+          institutionId,
+          action: kind === "invite" ? "platform.institution.admin.invite" : "platform.institution.admin.approve",
+        });
+        if (cursor) {
+          params.set("before", cursor.occurred_at);
+          params.set("beforeId", cursor.id);
+        }
+        const response = await fetch(`/api/platform/audit?${params.toString()}`, { cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo ampliar el historial.");
+        return { kind, events: Array.isArray(data.events) ? data.events as InvitationAudit[] : [] };
+      }));
+      const nextCursors = { ...historyCursors };
+      const nextHasMore = { ...historyHasMore };
+      const incoming: InvitationAudit[] = [];
+      for (const feed of responses) {
+        incoming.push(...feed.events);
+        nextCursors[feed.kind] = feed.events.at(-1) ?? nextCursors[feed.kind];
+        nextHasMore[feed.kind] = feed.events.length === 50;
+      }
+      setInvitationHistory((current) => {
+        const merged = new Map(current.map((event) => [event.id, event]));
+        for (const event of incoming) merged.set(event.id, event);
+        return Array.from(merged.values()).sort((a, b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime());
+      });
+      setHistoryCursors(nextCursors);
+      setHistoryHasMore(nextHasMore);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudo ampliar el historial.");
+    } finally {
+      setHistoryLoadingMore(false);
+    }
+  }
 
   async function assignAdministrator(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -382,6 +436,16 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                 </div>
               ) : <p className="p-4 text-sm text-slate-400">No hay eventos que coincidan con los filtros seleccionados.</p>;
             })()}
+            {(historyHasMore.invite || historyHasMore.approve) && (
+              <div className="border-t border-white/10 p-3 text-center">
+                <button type="button" onClick={() => void loadMoreInvitationHistory()} disabled={historyLoadingMore || loading} className="rounded-lg border border-violet-200/20 px-4 py-2 text-xs font-semibold text-violet-100 disabled:opacity-50">
+                  {historyLoadingMore ? "Cargando historial…" : "Cargar 50 registros más por tipo"}
+                </button>
+              </div>
+            )}
+            {!historyHasMore.invite && !historyHasMore.approve && invitationHistory.length > 0 && (
+              <p className="border-t border-white/10 px-3 py-2 text-center text-[11px] text-slate-500">No hay más registros disponibles en las consultas actuales.</p>
+            )}
           </div>
         </>
       )}
