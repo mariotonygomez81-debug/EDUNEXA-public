@@ -1,6 +1,6 @@
 # EDUNEXA — Diseño técnico de backups, recuperación y configuración global
 
-**Estado:** diseño técnico pendiente de implementación de backend  
+**Estado:** primera etapa de contratos de backend y panel versionada en el repositorio; proveedor/worker aún no habilitados  
 **Ámbito:** Centro de Superadministración  
 **Rama de referencia:** `feature/EDUNEXA-MODELES`  
 **Restricción de esta etapa:** documentación únicamente. No ejecutar migraciones, no cambiar Supabase ni Render, no desplegar servicios.
@@ -304,3 +304,20 @@ La UI no debe presentar una clave como editable si no está incluida en el catá
 - Límites de tamaño y frecuencia compatibles con el presupuesto sin servicios pagos.
 
 **Resultado de esta etapa:** diseño trazable contra los contratos versionados existentes. No se agregaron tablas, RPC, endpoints ni estados a la base; no se cambió Supabase ni Render y no se habilitó ninguna operación destructiva.
+
+
+## 11. Estado de implementación — primera etapa de Backups y Recuperación
+
+La rama `feature/EDUNEXA-MODELES` contiene ahora una primera capa de contratos, todavía pendiente de aplicar mediante una migración autorizada:
+
+- Migración `20261128223000_superadmin_backups_recovery.sql`: modelos privados para trabajos, artefactos y restauraciones; RLS y revocación de acceso directo; funciones RPC para inventario, solicitud y aprobación de backups, preflight, solicitud y aprobación de restauración.
+- Todas las entradas RPC validan `private.require_platform_superadmin()`; las mutaciones usan `private.platform_idempotency_claim/complete` y `private.platform_audit_append`.
+- La aprobación de backup exige un segundo Superadministrador. Sin proveedor, almacenamiento ni worker, la aprobación deja el trabajo en `blocked_configuration`, no lo declara ejecutado ni crea artefactos.
+- La solicitud de backup parcial por institución se rechaza hasta demostrar el aislamiento de todas las relaciones y dependencias.
+- El adaptador `src/lib/platform/backup-storage.ts` define la frontera para almacenamiento privado, verificación y restauración aislada, pero devuelve explícitamente que no existe proveedor configurado.
+- El panel `src/components/admin/platform-backups-panel.tsx` consume el inventario persistido, muestra trabajos y artefactos reales, checksum, tamaño, versión y retención; no inventa copias ni política de retención.
+- Las rutas servidor están conectadas bajo `/api/platform/backups` y `/api/platform/restores`. El preflight es auditado e idempotente. La restauración admite únicamente `isolated_new_environment`; no existe destino ni acción de restauración de producción.
+
+**Bloqueos deliberados:** no se seleccionó proveedor, bucket, namespace, gestor de claves, cifrado, retención, worker, política RPO/RTO ni presupuesto. Por eso la función `private.platform_backup_storage_ready()` permanece cerrada (`false`), el preflight informa que no está listo y no pueden encolarse restauraciones. No se registraron artefactos ficticios. La tabla de artefactos solo podrá recibir registros desde un worker confiable después de integrar y revisar el adaptador.
+
+**Importante:** el código y la migración están versionados; la migración no fue aplicada. No se consultaron ni modificaron proyectos Supabase o servicios Render, no se desplegó ningún worker y no se ejecutaron builds ni pruebas avanzadas.
