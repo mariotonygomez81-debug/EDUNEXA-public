@@ -360,3 +360,6 @@ El historial presenta un resumen por cada `request_id` no vacío que aparece en 
 Al abrir una solicitud se muestra la secuencia cronológica de sus eventos relacionados, según el `request_id` real. Cada evento permite abrir su detalle mediante el endpoint existente `GET /api/platform/audit/:id` (RPC `platform_get_audit_event`). El panel conserva en memoria el detalle ya consultado y comparte promesas de consultas en curso por ID de evento, evitando peticiones duplicadas. Desde el detalle se puede avanzar al evento anterior o siguiente de esa solicitud dentro del conjunto cargado.
 
 Los datos del detalle proceden de `id`, `occurred_at`, `actor_user_id`, `action`, `target_type`, `target_id`, `institution_id`, `reason`, `request_id`, `outcome` y `metadata_redacted`, que son los campos devueltos por el RPC existente. No se infieren filas, estados ni vínculos por hashes, destino o proximidad temporal.
+
+
+En el contrato actual, el endpoint de validación genera un `request_id` para la vista previa de la lista y el endpoint de invitación genera otro `request_id` por fila invitada. Por eso esos grupos aparecen separados en el historial. No se intenta relacionarlos mediante `email_hash`, número de fila, `target_id` ni proximidad temporal: los hashes no son una clave de relación y el RPC no expone un identificador común de lote para esos eventos.
