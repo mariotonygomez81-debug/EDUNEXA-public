@@ -367,7 +367,7 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
     setValidating(true); setMessage(""); setValidated(false);
     try {
       const response = await fetch("/api/platform/user-import/validate", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({
           institution: selectedInstitution.slug, roleKey, directorSubprofile,
           rows: rows.map(row => ({ rowNumber: row.rowNumber, email: row.email, firstName: row.firstName, lastName: row.lastName })),
