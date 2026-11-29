@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlatformInstitution } from "@/components/admin/platform-superadmin-console";
 
 type ImportRole = { key: string; label: string };
@@ -50,7 +50,7 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
   const [toDate, setToDate] = useState("");
   const [feeds, setFeeds] = useState<Feeds>(emptyFeeds);
   const [details, setDetails] = useState<Record<string, AuditDetail>>({});
-  const [detailPromises, setDetailPromises] = useState<Record<string, boolean>>({});
+  const detailRequests = useRef<Record<string, Promise<AuditDetail | null>>>({});
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
@@ -122,23 +122,26 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
 
   async function ensureDetail(eventId: string): Promise<AuditDetail | null> {
     if (details[eventId]) return details[eventId];
-    if (detailPromises[eventId]) return null;
-    setDetailPromises(current => ({ ...current, [eventId]: true }));
-    try {
-      const response = await fetch(`/api/platform/audit/${encodeURIComponent(eventId)}`, { cache: "no-store" });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.event || typeof data.event !== "object") {
-        throw new Error(typeof data.error === "string" ? data.error : "No se pudo recuperar el detalle del evento.");
+    if (detailRequests.current[eventId]) return detailRequests.current[eventId];
+    const request = (async () => {
+      try {
+        const response = await fetch(`/api/platform/audit/${encodeURIComponent(eventId)}`, { cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.event || typeof data.event !== "object") {
+          throw new Error(typeof data.error === "string" ? data.error : "No se pudo recuperar el detalle del evento.");
+        }
+        const detail = data.event as AuditDetail;
+        setDetails(current => ({ ...current, [eventId]: detail }));
+        return detail;
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "No se pudo recuperar el detalle del evento.");
+        return null;
+      } finally {
+        delete detailRequests.current[eventId];
       }
-      const detail = data.event as AuditDetail;
-      setDetails(current => ({ ...current, [eventId]: detail }));
-      return detail;
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "No se pudo recuperar el detalle del evento.");
-      return null;
-    } finally {
-      setDetailPromises(current => { const next = { ...current }; delete next[eventId]; return next; });
-    }
+    })();
+    detailRequests.current[eventId] = request;
+    return request;
   }
 
   const allEvents = useMemo(() => {
@@ -170,11 +173,13 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
 
   async function exportLoadedEvents() {
     if (!visibleEvents.length) return;
-    await Promise.all(visibleEvents.filter(event => !details[event.id]).map(event => ensureDetail(event.id)));
+    const fetchedDetails = await Promise.all(visibleEvents.map(event => ensureDetail(event.id)));
+    const detailById = { ...details };
+    visibleEvents.forEach((event, index) => { if (fetchedDetails[index]) detailById[event.id] = fetchedDetails[index]!; });
     const rows = [
       ["evento_id","fecha_hora","accion","resultado","institucion_id","solicitud_id","actor_id","destino_id","motivo","metadata"],
       ...visibleEvents.map(event => {
-        const detail = details[event.id];
+        const detail = detailById[event.id];
         return [
           event.id,event.occurred_at,event.action,event.outcome,event.institution_id,
           detail?.request_id ?? event.request_id ?? "",event.actor_user_id,event.target_id,
