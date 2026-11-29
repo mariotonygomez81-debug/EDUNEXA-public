@@ -701,6 +701,29 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                         </div>
                         {(() => {
                           const trace = adminTraces[admin.membership_id];
+                          if (!trace) return null;
+                          const hasMorePages = Object.values(trace.hasMore).some(Boolean);
+                          if (trace.loading) return (
+                            <div role="status" className="mt-3 flex items-center gap-2 rounded-lg border border-cyan-200/20 bg-cyan-200/[0.05] px-3 py-2 text-[11px] text-cyan-100">
+                              <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-300" />
+                              Cargando trazabilidad{trace.events.length > 0 ? " y actualizando eventos" : "…"}
+                            </div>
+                          );
+                          if (trace.error) return (
+                            <div role="alert" className="mt-3 rounded-lg border border-rose-200/20 bg-rose-200/[0.05] px-3 py-2 text-[11px] text-rose-200">
+                              No se pudo completar la consulta: {trace.error}
+                            </div>
+                          );
+                          if (traceFiltersDirty) return null;
+                          return (
+                            <div role="status" className={`mt-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-[11px] ${hasMorePages ? "border-amber-200/20 bg-amber-200/[0.05] text-amber-100" : "border-emerald-200/20 bg-emerald-200/[0.05] text-emerald-100"}`}>
+                              <span className={`h-2 w-2 rounded-full ${hasMorePages ? "bg-amber-300" : "bg-emerald-300"}`} />
+                              {hasMorePages ? "Hay más páginas disponibles para cargar." : "Consulta completa: no hay más páginas disponibles según la respuesta recibida."}
+                            </div>
+                          );
+                        })()}
+                        {(() => {
+                          const trace = adminTraces[admin.membership_id];
                           const events = trace?.events ?? [];
                           if (traceFiltersDirty || trace?.loading || trace?.error || events.length === 0) return null;
                           const summary = events.reduce((counts, event) => {
