@@ -197,6 +197,10 @@ Deno.serve(async (req: Request) => {
       return response({ error: "Email confirmation does not activate institutional access. An institution administrator must approve the invitation." }, 410, origin);
     }
 
+    if (action === "validate_import_rows" && !superadminImportAction) {
+      return response({ error: "Platform superadministrator access required." }, 403, origin);
+    }
+
     if (action === "validate_import_rows") {
       const roleKey = clean(body.role_key, 40);
       const directorSubprofile = clean(body.director_subprofile, 40);
@@ -224,14 +228,18 @@ Deno.serve(async (req: Request) => {
       let accepted = 0;
       const validatedRows = inputRows.map((value, index) => {
         const row = value && typeof value === "object" ? value as Record<string, unknown> : {};
-        const email = clean(row.email, 254).toLowerCase();
-        const firstName = clean(row.firstName ?? row.first_name, 80);
-        const lastName = clean(row.lastName ?? row.last_name, 80);
+        const rawEmail = typeof row.email === "string" ? row.email.trim() : "";
+        const rawFirstName = typeof (row.firstName ?? row.first_name) === "string" ? String(row.firstName ?? row.first_name).trim() : "";
+        const rawLastName = typeof (row.lastName ?? row.last_name) === "string" ? String(row.lastName ?? row.last_name).trim() : "";
+        const email = rawEmail.toLowerCase();
+        const firstName = rawFirstName;
+        const lastName = rawLastName;
         const rawNumber = row.rowNumber ?? row.row_number;
         const rowNumber = Number.isSafeInteger(Number(rawNumber)) && Number(rawNumber) >= 2
           ? Number(rawNumber) : index + 2;
         let detail = "";
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || firstName.length < 2 || lastName.length < 2) {
+        if (email.length > 254 || firstName.length > 80 || lastName.length > 80
+          || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || firstName.length < 2 || lastName.length < 2) {
           detail = "Correo, nombre o apellido inválido.";
         } else if (seen.has(email)) {
           detail = "Correo duplicado dentro del archivo.";
