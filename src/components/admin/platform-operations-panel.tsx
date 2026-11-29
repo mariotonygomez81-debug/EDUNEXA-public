@@ -17,7 +17,15 @@ type Delegation = {
 };
 type CopilotPlan = {
   id: string; provider: "groq"; instruction: string; status: string; created_at: string;
-  plan: { summary?: string; category?: string; risk?: string; steps?: { system: string; action: string; description: string }[] };
+  requested_by?: string; approved_by?: string | null; approved_at?: string | null;
+  executed_at?: string | null; execution_summary?: {
+    completed?: number; actions?: { system: string; action: string; status: string; reference?: string }[];
+  } | null;
+  plan: {
+    summary?: string; category?: string; risk?: string; executionMode?: string;
+    requiresSecondApproval?: boolean; rollback?: string; affectedResources?: string[];
+    steps?: { system: string; action: string; description: string; input?: Record<string, unknown>; requiresApproval?: boolean }[];
+  };
 };
 
 const moduleOptions = [
@@ -26,9 +34,10 @@ const moduleOptions = [
   ["administrador", "Administrador"],
 ] as const;
 const label = (status: string) => ({
-  pending_approval: "Pendiente de segunda aprobación", queued: "Aprobado · en cola",
-  running: "En ejecución", completed: "Completado", failed: "Fallido",
-  active: "Activo", revoked: "Revocado", expired: "Vencido", pending: "Pendiente",
+  pending_approval: "Pendiente de segunda aprobación", pending_second_approval: "Pendiente de segunda aprobación",
+  queued: "Aprobado · en cola", running: "En ejecución", completed: "Completado",
+  executed: "Ejecutado", failed: "Fallido", rejected: "Rechazado", approved: "Aprobado · listo para ejecutar",
+  active: "Activo", revoked: "Revocado", expired: "Vencido", pending: "Pendiente de aprobación",
 }[status] ?? status);
 
 export default function PlatformOperationsPanel({ institutions }: { institutions: Institution[] }) {
@@ -123,7 +132,7 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
   async function createCopilotPlan(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (instruction.trim().length < 12) return;
-    const ok = await send("/api/platform/copilot/plans", { instruction });
+    const ok = await send("/api/platform/copilot/plans", { instruction }, true);
     if (ok) setInstruction("");
   }
 
@@ -165,12 +174,61 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
           <h3 className="font-semibold text-white">Planes y aprobaciones del Copiloto</h3>
           <div className="mt-3 max-h-[360px] space-y-2 overflow-auto">
             {plans.length ? plans.map((item) => <div key={item.id} className="rounded-xl border border-white/10 p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold uppercase tracking-wide text-cyan-200">{item.plan.category ?? "Plan"} · {item.status}</p><span className="font-mono text-[10px] text-slate-500">{item.id.slice(0, 8)}</span></div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-cyan-200">{item.plan.category ?? "Plan"} · {label(item.status)}</p>
+                <span className="font-mono text-[10px] text-slate-500">{item.id}</span>
+              </div>
               <p className="mt-2 text-sm text-white">{item.plan.summary ?? item.instruction}</p>
-              <p className="mt-1 text-xs text-slate-400">Proveedor: Groq · Riesgo: {item.plan.risk ?? "alto"} · Acciones: {item.plan.steps?.length ?? 0}</p>
+              <p className="mt-1 text-xs text-slate-400">Groq · Riesgo: {item.plan.risk ?? "alto"} · Acciones: {item.plan.steps?.length ?? 0} · {item.plan.executionMode ?? "review_only"}</p>
+              <details className="mt-3 rounded-lg border border-white/10 bg-slate-950/50 p-3">
+                <summary className="cursor-pointer text-xs font-semibold text-cyan-100">Revisar plan completo antes de aprobar</summary>
+                <div className="mt-3 space-y-3">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Instrucción registrada</p>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-xs text-slate-300">{item.instruction}</p>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Recursos afectados declarados por Groq</p>
+                    {item.plan.affectedResources?.length
+                      ? <ul className="mt-1 list-disc space-y-1 pl-5 text-xs text-slate-300">{item.plan.affectedResources.map((resource, index) => <li key={index}>{resource}</li>)}</ul>
+                      : <p className="mt-1 text-xs text-slate-500">No se declararon recursos afectados.</p>}
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Pasos allowlisted</p>
+                    <ol className="mt-2 space-y-2">
+                      {(item.plan.steps ?? []).map((step, index) => <li key={index} className="rounded-lg border border-white/10 p-3">
+                        <p className="text-xs font-semibold text-white">{index + 1}. {step.system} / {step.action}</p>
+                        <p className="mt-1 text-xs leading-5 text-slate-300">{step.description || "Sin descripción adicional."}</p>
+                        <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-amber-200">Requiere aprobación: {step.requiresApproval === false ? "No declarada" : "Sí"}</p>
+                        {step.input && Object.keys(step.input).length > 0 && <pre className="mt-2 overflow-x-auto rounded bg-black/30 p-2 text-[10px] text-slate-400">{JSON.stringify(step.input, null, 2)}</pre>}
+                      </li>)}
+                    </ol>
+                  </div>
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Reversión declarada</p>
+                    <p className="mt-1 whitespace-pre-wrap text-xs text-slate-300">{item.plan.rollback || "No se declaró un procedimiento de reversión."}</p>
+                  </div>
+                  <div className="grid gap-1 text-[10px] text-slate-500 sm:grid-cols-2">
+                    <p>Solicitante: <span className="break-all text-slate-300">{item.requested_by ?? "No informado"}</span></p>
+                    <p>Aprobador: <span className="break-all text-slate-300">{item.approved_by ?? "Pendiente"}</span></p>
+                    <p>Creación: {new Date(item.created_at).toLocaleString("es-AR")}</p>
+                    <p>Aprobación: {item.approved_at ? new Date(item.approved_at).toLocaleString("es-AR") : "—"}</p>
+                    <p>Ejecución: {item.executed_at ? new Date(item.executed_at).toLocaleString("es-AR") : "—"}</p>
+                  </div>
+                  {item.execution_summary && <div className="rounded-lg border border-emerald-300/15 bg-emerald-300/[0.04] p-3">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-200">Resultado registrado</p>
+                    <p className="mt-1 text-xs text-slate-300">Acciones completadas: {item.execution_summary.completed ?? 0}</p>
+                    {(item.execution_summary.actions ?? []).map((action, index) => <p key={index} className="mt-1 break-words text-[10px] text-slate-400">{action.system}/{action.action} · {action.status}{action.reference ? ` · ${action.reference}` : ""}</p>)}
+                  </div>}
+                  <p className="text-[10px] text-amber-100/80">La aprobación debe realizarla un Superadministrador distinto del solicitante. La ejecución disponible solo puede inspeccionar el repositorio o despachar CI en la rama autorizada. No crea ramas ni PR y no opera sobre Supabase o Render.</p>
+                </div>
+              </details>
               <div className="mt-3 flex flex-wrap gap-2">
-                {item.status === "pending" && <button type="button" disabled={!!busy} onClick={() => void send(`/api/platform/copilot/plans/${item.id}/approve`)} className="rounded-lg border border-emerald-300/20 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50">Aprobar plan</button>}
-                {item.status === "approved" && <button type="button" disabled={!!busy} onClick={() => void send(`/api/platform/copilot/plans/${item.id}/execute`)} className="rounded-lg border border-cyan-300/20 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">Ejecutar plan aprobado</button>}
+                {item.status === "pending" && <button type="button" disabled={!!busy} onClick={() => void send(`/api/platform/copilot/plans/${item.id}/approve`, {}, true)} className="rounded-lg border border-emerald-300/20 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50">Aprobar plan (requiere otro Superadministrador)</button>}
+                {item.status === "approved" && <button type="button" disabled={!!busy} onClick={() => {
+                  const accepted = window.confirm("El plan ya fue aprobado por otro Superadministrador. ¿Ejecutar ahora las acciones GitHub allowlisted? Puede despachar CI y no es reversible.");
+                  if (accepted) void send(`/api/platform/copilot/plans/${item.id}/execute`);
+                }} className="rounded-lg border border-cyan-300/20 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">Ejecutar plan aprobado</button>}
               </div>
             </div>) : <p className="text-sm text-slate-500">Todavía no hay planes de Groq.</p>}
           </div>
