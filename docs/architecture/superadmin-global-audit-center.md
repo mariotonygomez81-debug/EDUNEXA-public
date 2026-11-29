@@ -101,3 +101,16 @@ Para actor se muestra el `user_id` exacto, la cantidad de eventos presentes y el
 La vista agrega por separado el estado de la lista de membresías relacionadas (carga, error y `has_more`), porque una lista paginada puede no contener todavía todas las membresías. La advertencia de cobertura parcial permanece activa ante consultas no realizadas, en curso, fallidas, con páginas pendientes o ante una lista de membresías incompleta. Los conteos reflejan eventos efectivamente cargados por origen; no se deduce que no existan eventos a partir de una consulta pendiente, fallida o vacía.
 
 No se dispara ninguna consulta desde la vista de cobertura. La señal de carga de membresía se publica desde la petición ya existente; no introduce endpoints, RPC, tablas ni estados de backend.
+
+### Resumen cuantitativo de cobertura por identidad
+
+La vista de cobertura incluye un resumen de cantidades calculadas en memoria a partir de los estados y snapshots ya recibidos:
+
+- **Actor Auth:** cantidad de eventos en el estado de actor y conteo de su única consulta visible por estado (cargada, en curso, no consultada o error), más el indicador independiente de páginas pendientes.
+- **Membresías exactas:** suma de filas de eventos presentes en los snapshots de las membresías actualmente listadas y cantidades de consultas por estado. El conteo de páginas pendientes se deriva directamente de `snapshot.hasMore`, independientemente de que la consulta también tenga un error.
+- **Lista de membresías relacionadas:** cantidad de membresías efectivamente cargadas, petición en curso, error y `has_more`. La vista no estima cuántas membresías faltan ni presenta la cantidad cargada como total global.
+- **Línea de tiempo consolidada:** cantidad de eventos únicos después de deduplicar por `event_id`, como indicador separado.
+
+Los conteos de eventos de actor y de membresías son conteos por origen/consulta. Un mismo evento puede aparecer en más de uno y, por ello, esos valores no se suman ni se presentan como cantidad de eventos únicos. Solo el contador de la línea de tiempo consolidada representa registros deduplicados entre los orígenes efectivamente cargados.
+
+El resumen no realiza llamadas de red, no completa páginas ni deduce eventos o relaciones. Todos los valores se limitan al estado disponible en el cliente y la advertencia de cobertura parcial sigue aplicándose ante consultas no realizadas, en curso, fallidas o paginadas, y ante una lista de membresías incompleta.
