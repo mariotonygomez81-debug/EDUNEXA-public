@@ -285,6 +285,9 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   const [activity, setActivity] = useState<AuditEvent[]>([]);
   const [activityLoaded, setActivityLoaded] = useState(false);
   const [membershipAuditSnapshots, setMembershipAuditSnapshots] = useState<Record<string, MembershipAuditSnapshot>>({});
+  const [timelineOriginFilter, setTimelineOriginFilter] = useState<"all" | "actor" | "membership">("all");
+  const [timelineActionFilter, setTimelineActionFilter] = useState("");
+  const [timelineOutcomeFilter, setTimelineOutcomeFilter] = useState("");
   const [activityHasMore, setActivityHasMore] = useState(false);
   const [activityCursor, setActivityCursor] = useState<{ occurred_at: string; id: string } | null>(null);
   const [activityLoading, setActivityLoading] = useState(false);
@@ -454,6 +457,16 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
       return !snapshot?.loaded || snapshot.hasMore || Boolean(snapshot.error);
     });
   const timelinePartial = !activityLoaded || activityHasMore || Boolean(activityError) || membershipTimelinePartial;
+  const timelineActions = [...new Set(consolidatedTimeline.map(entry => entry.event.action))].sort((a, b) => a.localeCompare(b));
+  const timelineOutcomes = [...new Set(consolidatedTimeline.map(entry => entry.event.outcome))].sort((a, b) => a.localeCompare(b));
+  const filteredTimeline = consolidatedTimeline.filter(entry => {
+    const matchesOrigin = timelineOriginFilter === "all"
+      || (timelineOriginFilter === "actor" && entry.actorRelation)
+      || (timelineOriginFilter === "membership" && entry.membershipRelations.length > 0);
+    return matchesOrigin
+      && (!timelineActionFilter || entry.event.action === timelineActionFilter)
+      && (!timelineOutcomeFilter || entry.event.outcome === timelineOutcomeFilter);
+  });
 
 
   return (
@@ -556,12 +569,42 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
               <span className="text-xs text-slate-400">{consolidatedTimeline.length} eventos únicos</span>
             </div>
             {timelinePartial && <p className="rounded-lg border border-amber-200/20 bg-amber-200/[0.06] p-2 text-xs text-amber-100">Cobertura parcial: se muestran únicamente los eventos actualmente cargados. Hay consultas sin completar, errores o páginas pendientes en uno o más orígenes. Cada origen conserva su paginación independiente.</p>}
+            <div className="grid gap-2 rounded-lg border border-white/10 bg-black/15 p-3 md:grid-cols-4">
+              <label className="space-y-1 text-xs font-semibold text-slate-300">
+                Origen
+                <select value={timelineOriginFilter} onChange={event => setTimelineOriginFilter(event.target.value as "all" | "actor" | "membership")} className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white">
+                  <option value="all">Todos los orígenes</option>
+                  <option value="actor">Actor Auth</option>
+                  <option value="membership">Membresía exacta</option>
+                </select>
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-300">
+                Acción
+                <select value={timelineActionFilter} onChange={event => setTimelineActionFilter(event.target.value)} className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white">
+                  <option value="">Todas las acciones cargadas</option>
+                  {timelineActions.map(action => <option key={action} value={action}>{action}</option>)}
+                </select>
+              </label>
+              <label className="space-y-1 text-xs font-semibold text-slate-300">
+                Resultado
+                <select value={timelineOutcomeFilter} onChange={event => setTimelineOutcomeFilter(event.target.value)} className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2 text-sm text-white">
+                  <option value="">Todos los resultados cargados</option>
+                  {timelineOutcomes.map(outcome => <option key={outcome} value={outcome}>{outcome}</option>)}
+                </select>
+              </label>
+              <div className="flex items-end">
+                <button type="button" onClick={() => { setTimelineOriginFilter("all"); setTimelineActionFilter(""); setTimelineOutcomeFilter(""); }} className="w-full rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-slate-200">Limpiar filtros</button>
+              </div>
+              <p className="text-xs text-slate-500 md:col-span-4">Filtros locales sobre {consolidatedTimeline.length} eventos únicos ya cargados; no generan consultas ni modifican la paginación. Coincidencias visibles: {filteredTimeline.length}.</p>
+            </div>
+
             {!timelinePartial && <p className="text-xs text-slate-500">No hay páginas pendientes en las consultas cargadas. La línea de tiempo sigue limitada a las membresías y páginas consultadas en esta sesión.</p>}
             {consolidatedTimeline.length === 0 && <p className="text-sm text-slate-500">Todavía no hay eventos cargados para consolidar. Expandí la actividad de las membresías y cargá sus páginas por separado.</p>}
-            {consolidatedTimeline.length > 0 && <div className="overflow-x-auto">
+            {consolidatedTimeline.length > 0 && filteredTimeline.length === 0 && <p className="text-sm text-slate-500">Ningún evento cargado coincide con los filtros seleccionados.</p>}
+            {filteredTimeline.length > 0 && <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-left text-xs">
                 <thead className="text-slate-400"><tr><th className="p-2">Fecha</th><th className="p-2">Origen exacto</th><th className="p-2">Acción</th><th className="p-2">Resultado</th><th className="p-2">Objetivo registrado</th><th className="p-2">Detalle</th></tr></thead>
-                <tbody>{consolidatedTimeline.map(entry => <tr key={entry.event.id} className="border-t border-white/10 align-top">
+                <tbody>{filteredTimeline.map(entry => <tr key={entry.event.id} className="border-t border-white/10 align-top">
                   <td className="p-2 whitespace-nowrap text-slate-400">{dateTime(entry.event.occurred_at)}</td>
                   <td className="p-2 text-slate-300">
                     {entry.actorRelation && <span className="mb-1 inline-block rounded border border-cyan-200/20 px-2 py-1 text-cyan-100">Actor Auth · {selected.user_id}</span>}
