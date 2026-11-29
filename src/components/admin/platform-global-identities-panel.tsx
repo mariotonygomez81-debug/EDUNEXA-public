@@ -47,7 +47,7 @@ const field = (label: string, value: string | null | undefined) => (
 
 const csvCell = (value: unknown) => {
   const raw = String(value ?? "");
-  const safe = /^[=+@\-\\t\\r]/.test(raw) ? "'" + raw : raw;
+    const safe = /^[\u0009\u000D=+\-@]/.test(raw) ? "'" + raw : raw;
   return '"' + safe.replace(/"/g, '""') + '"';
 };
 
