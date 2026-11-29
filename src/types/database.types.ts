@@ -1,3 +1,5 @@
+// Supabase codegen marks scalar RPC parameters as non-null even where the SQL contract accepts NULL.
+// The nullable argument unions below preserve the existing optional-field semantics used by EDUNEXA.
 export type Json =
   | string
   | number
@@ -4880,7 +4882,7 @@ export type Database = {
           p_description: string
           p_document_date: string
           p_institution_id: string
-          p_reference_code: string
+          p_reference_code: string | null
           p_title: string
         }
         Returns: string
@@ -4903,7 +4905,7 @@ export type Database = {
           p_audience: string
           p_body: string
           p_division_id?: string
-          p_expires_at?: string
+          p_expires_at?: string | null
           p_institution_id: string
           p_title: string
         }
@@ -4923,9 +4925,9 @@ export type Database = {
       create_classroom_assignment: {
         Args: {
           p_classroom_id: string
-          p_due_at: string
-          p_instructions: string
-          p_max_score: number
+          p_due_at: string | null
+          p_instructions: string | null
+          p_max_score: number | null
           p_publish?: boolean
           p_title: string
         }
@@ -4946,10 +4948,10 @@ export type Database = {
       create_classroom_file_upload_intent: {
         Args: {
           p_byte_size: number
-          p_material_id: string
+          p_material_id: string | null
           p_mime_type: string
           p_original_filename: string
-          p_submission_id: string
+          p_submission_id: string | null
         }
         Returns: {
           file_id: string
@@ -4958,7 +4960,7 @@ export type Database = {
       }
       create_classroom_material: {
         Args: {
-          p_body: string
+          p_body: string | null
           p_classroom_id: string
           p_publish?: boolean
           p_title: string
@@ -4967,22 +4969,22 @@ export type Database = {
       }
       create_course: {
         Args: {
-          p_grade_number?: number
+          p_grade_number?: number | null
           p_institution_id: string
           p_level_id: string
           p_name: string
-          p_shift?: string
+          p_shift?: string | null
         }
         Returns: string
       }
       create_course_with_orientation: {
         Args: {
-          p_grade_number?: number
+          p_grade_number?: number | null
           p_institution_id: string
           p_level_id: string
           p_name: string
-          p_orientation_id?: string
-          p_shift?: string
+          p_orientation_id?: string | null
+          p_shift?: string | null
         }
         Returns: string
       }
@@ -4997,8 +4999,8 @@ export type Database = {
       create_division: {
         Args: {
           p_academic_year_id: string
-          p_campus_id: string
-          p_capacity: number
+          p_campus_id: string | null
+          p_capacity: number | null
           p_course_id: string
           p_institution_id: string
           p_name: string
@@ -5016,14 +5018,14 @@ export type Database = {
       }
       create_grading_scale: {
         Args: {
-          p_description: string
+          p_description: string | null
           p_display_mode: string
           p_institution_id: string
           p_levels: Json
           p_maximum_value: number
           p_minimum_value: number
           p_name: string
-          p_passing_value: number
+          p_passing_value: number | null
         }
         Returns: string
       }
@@ -5084,8 +5086,8 @@ export type Database = {
       create_teacher_guardian_appointment_commitment: {
         Args: {
           p_appointment_id: string
-          p_details?: string
-          p_due_date?: string
+          p_details?: string | null
+          p_due_date?: string | null
           p_responsible?: string
           p_title: string
         }
@@ -5093,8 +5095,8 @@ export type Database = {
       }
       create_teacher_virtual_classroom: {
         Args: {
-          p_course_subject_id: string
-          p_description: string
+          p_course_subject_id: string | null
+          p_description: string | null
           p_division_id: string
           p_institution_id: string
           p_title: string
@@ -5103,8 +5105,8 @@ export type Database = {
       }
       create_virtual_classroom: {
         Args: {
-          p_course_subject_id: string
-          p_description: string
+          p_course_subject_id: string | null
+          p_description: string | null
           p_division_id: string
           p_institution_id: string
           p_owner_membership_id: string
@@ -5202,7 +5204,7 @@ export type Database = {
         Returns: Json
       }
       grade_classroom_submission: {
-        Args: { p_feedback?: string; p_score: number; p_submission_id: string }
+        Args: { p_feedback?: string | null; p_score: number | null; p_submission_id: string }
         Returns: string
       }
       import_students_to_division: {
@@ -5223,7 +5225,7 @@ export type Database = {
         Returns: number
       }
       join_classroom_by_invite: {
-        Args: { p_code?: string; p_token?: string }
+        Args: { p_code?: string | null; p_token?: string | null }
         Returns: string
       }
       list_academic_year_backups: {
@@ -5372,13 +5374,13 @@ export type Database = {
       }
       list_course_orientation_history_page: {
         Args: {
-          p_actor_name?: string
+          p_actor_name?: string | null
           p_course_id: string
-          p_from_date?: string
+          p_from_date?: string | null
           p_institution_id: string
           p_page?: number
           p_page_size?: number
-          p_to_date?: string
+          p_to_date?: string | null
         }
         Returns: {
           actor_name: string
@@ -5420,13 +5422,13 @@ export type Database = {
       }
       list_institution_admin_audit_events_page: {
         Args: {
-          p_action?: string
-          p_actor_user_id?: string
-          p_from_date?: string
+          p_action?: string | null
+          p_actor_user_id?: string | null
+          p_from_date?: string | null
           p_institution_id: string
           p_limit?: number
           p_offset?: number
-          p_to_date?: string
+          p_to_date?: string | null
         }
         Returns: {
           action: string
@@ -6051,8 +6053,8 @@ export type Database = {
       respond_teacher_guardian_appointment_with_details: {
         Args: {
           p_appointment_id: string
-          p_note?: string
-          p_proposed_at?: string
+          p_note?: string | null
+          p_proposed_at?: string | null
           p_response: string
         }
         Returns: boolean
@@ -6100,9 +6102,9 @@ export type Database = {
       }
       save_education_level: {
         Args: {
-          p_code?: string
+          p_code?: string | null
           p_institution_id: string
-          p_level_id?: string
+          p_level_id?: string | null
           p_name?: string
           p_sort_order?: number
         }
@@ -6110,19 +6112,19 @@ export type Database = {
       }
       save_education_orientation: {
         Args: {
-          p_code?: string
+          p_code?: string | null
           p_education_level_id: string
           p_institution_id: string
           p_is_active?: boolean
           p_name?: string
-          p_orientation_id?: string
+          p_orientation_id?: string | null
         }
         Returns: string
       }
       save_grade_records_batch: {
         Args: {
           p_assessment_id: string
-          p_change_reason?: string
+          p_change_reason?: string | null
           p_rows: Json
         }
         Returns: number
@@ -6150,7 +6152,7 @@ export type Database = {
         Returns: string
       }
       set_classroom_submission_review_status: {
-        Args: { p_review_status: string; p_submission_id: string }
+        Args: { p_review_status: string | null; p_submission_id: string }
         Returns: string
       }
       set_classroom_teacher_permissions: {
@@ -6191,8 +6193,8 @@ export type Database = {
       }
       support_assign_ticket: {
         Args: {
-          p_assignee_membership_id: string
-          p_expected_assignee_membership_id: string
+          p_assignee_membership_id: string | null
+          p_expected_assignee_membership_id: string | null
           p_ticket_id: string
         }
         Returns: string
@@ -6228,9 +6230,9 @@ export type Database = {
         Args: {
           p_assignment_id: string
           p_classroom_id: string
-          p_due_at: string
-          p_instructions: string
-          p_max_score: number
+          p_due_at: string | null
+          p_instructions: string | null
+          p_max_score: number | null
           p_publish: boolean
           p_title: string
         }
@@ -6238,7 +6240,7 @@ export type Database = {
       }
       update_classroom_material: {
         Args: {
-          p_body: string
+          p_body: string | null
           p_classroom_id: string
           p_material_id: string
           p_publish: boolean
@@ -6256,20 +6258,20 @@ export type Database = {
       }
       update_institution_profile: {
         Args: {
-          p_address_line: string
-          p_city: string
-          p_contact_email: string
-          p_contact_phone: string
+          p_address_line: string | null
+          p_city: string | null
+          p_contact_email: string | null
+          p_contact_phone: string | null
           p_country: string
           p_display_name: string
           p_expected_updated_at: string
           p_institution_id: string
           p_legal_name: string
           p_locale: string
-          p_province: string
-          p_tax_id: string
+          p_province: string | null
+          p_tax_id: string | null
           p_timezone: string
-          p_website_url: string
+          p_website_url: string | null
         }
         Returns: string
       }
@@ -6300,13 +6302,13 @@ export type Database = {
         Returns: undefined
       }
       update_teacher_owned_classroom: {
-        Args: { p_classroom_id: string; p_description: string; p_title: string }
+        Args: { p_classroom_id: string; p_description: string | null; p_title: string }
         Returns: undefined
       }
       update_virtual_classroom: {
         Args: {
           p_classroom_id: string
-          p_description: string
+          p_description: string | null
           p_institution_id: string
           p_owner_membership_id: string
           p_title: string
