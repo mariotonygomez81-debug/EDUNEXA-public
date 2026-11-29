@@ -6,6 +6,7 @@ import PlatformOperationsPanel from "@/components/admin/platform-operations-pane
 import PlatformVersionsPanel from "@/components/admin/platform-versions-panel";
 import PlatformInfrastructurePanel from "@/components/admin/platform-infrastructure-panel";
 import PlatformSecurityPanel from "@/components/admin/platform-security-panel";
+import PlatformBackupsPanel from "@/components/admin/platform-backups-panel";
 import PlatformGovernancePanel from "@/components/admin/platform-governance-panel";
 import PlatformInstitutionAdminsPanel from "@/components/admin/platform-institution-admins-panel";
 import {
@@ -328,6 +329,8 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
 
     <PlatformSecurityPanel />
 
+    <PlatformBackupsPanel />
+
     <section className="space-y-4">
       <div><p className="text-[11px] font-bold tracking-[0.18em] text-violet-200">CENTRO DE HERRAMIENTAS</p><h2 className="mt-1 text-xl font-bold text-white">Administración avanzada</h2><p className="mt-1 text-sm text-slate-400">Áreas previstas para el control integral de EDUNEXA.</p></div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -340,7 +343,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         <ToolCard title="Copiloto EDUNEXA (Groq)" description="Generar, revisar y aprobar planes allowlisted. Las operaciones remotas siguen limitadas por sus permisos." icon={Bot} tone="violet" href="#operations-panel"/>
         <ToolCard title="Infraestructura y despliegues" description="Disponibilidad pública de EDUNEXA y ejecuciones CI recientes de la rama autorizada." icon={Cloud} tone="cyan" href="#platform-infrastructure"/>
         <ToolCard title="Seguridad y accesos" description="Superadministradores, solicitudes de privilegios, accesos delegados y auditoría global." icon={ShieldCheck} tone="amber" href="#platform-security"/>
-        <ToolCard title="Backups y recuperación" description="Estado de respaldos, puntos de restauración y simulacros de recuperación por institución." icon={Database} tone="cyan"/>
+        <ToolCard title="Backups y recuperación" description="Inventario de capacidades de respaldo y recuperación comprobables en el repositorio." icon={Database} tone="cyan" href="#platform-backups"/>
         <ToolCard title="Versiones y cambios" description="Historial de commits de la rama autorizada, con consulta de solo lectura." icon={GitBranch} tone="violet" href="#platform-versions"/>
         <ToolCard title="Configuración global" description="Planes, límites, dominios, parámetros regionales, notificaciones y políticas comunes." icon={Settings2} tone="amber"/>
       </div>
