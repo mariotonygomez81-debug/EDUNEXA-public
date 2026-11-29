@@ -23,6 +23,33 @@ export async function GET(request: Request, route: RouteContext) {
   if ("response" in auth) return auth.response;
   const { segments } = await route.params;
   const url = new URL(request.url);
+  if (segments.length === 1 && segments[0] === "releases") {
+    const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+    const [branchResponse, commitsResponse] = await Promise.all([
+      fetch("https://api.github.com/repos/mariotonygomez81-debug/EDUNEXA-public/branches/feature%2FEDUNEXA-MODELES", { headers, cache: "no-store" }),
+      fetch("https://api.github.com/repos/mariotonygomez81-debug/EDUNEXA-public/commits?sha=feature%2FEDUNEXA-MODELES&per_page=12", { headers, cache: "no-store" }),
+    ]);
+    if (!branchResponse.ok || !commitsResponse.ok) {
+      return json({ error: "GitHub no pudo entregar el historial de la rama autorizada." }, 502);
+    }
+    const [branchData, commitsData] = await Promise.all([branchResponse.json(), commitsResponse.json()]);
+    const commits = Array.isArray(commitsData) ? commitsData.map((item: {
+      sha?: string; html_url?: string; commit?: { message?: string; author?: { name?: string; date?: string } };
+      author?: { login?: string } | null;
+    }) => ({
+      sha: item.sha ?? "",
+      message: (item.commit?.message ?? "").split("\\n")[0].slice(0, 240),
+      author: item.author?.login ?? item.commit?.author?.name ?? "Autor no informado",
+      date: item.commit?.author?.date ?? null,
+      url: item.html_url ?? "",
+    })) : [];
+    return json({
+      repository: "mariotonygomez81-debug/EDUNEXA-public",
+      branch: "feature/EDUNEXA-MODELES",
+      head: branchData?.commit?.sha ?? "",
+      commits,
+    });
+  }
   if (segments.length === 1 && segments[0] === "institutions") {
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? "50") || 50));
     const result = await platformRpc(auth.supabase, "platform_list_institutions", {
