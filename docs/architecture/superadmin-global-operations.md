@@ -158,3 +158,21 @@ La conciliación destaca tres situaciones derivadas de campos reales:
 La recuperación de un lease elegible reutiliza exclusivamente `POST /api/platform/clones/execute-next`, que llama al RPC de trabajador `platform_claim_clone_job` y `platform_finish_clone_job`. La operación reclama el siguiente trabajo elegible de la cola, no un ID elegido desde la interfaz. No se permite reiniciar clonaciones agotadas ni reejecutar planes fallidos porque no existe un contrato de reinicio/reejecución disponible para esos casos.
 
 La pantalla declara que su cobertura corresponde a los registros cargados por las consultas actuales. Un resultado vacío no demuestra que no existan operaciones fuera de la ventana del backend. No se agregan estados, eventos, endpoints, RPCs, mecanismos de compensación ni acciones de recuperación ficticias.
+
+
+## Importador masivo de usuarios
+
+El panel de Superadministrador consume el contrato existente de la Edge Function `manage-institution-users` mediante rutas autenticadas de la API:
+
+- `GET /api/platform/user-import/roles?institution=<slug>`: devuelve los perfiles configurados para la institución seleccionada.
+- `POST /api/platform/user-import/validate`: valida entre 1 y 20 filas, perfil, subperfil de Directivos cuando corresponde, correos repetidos en el archivo, cuentas Auth ya existentes y cupo horario. La validación registra cada fila con `platform_user_import_validation_audit`; las direcciones se guardan como hash en los metadatos de auditoría.
+- `POST /api/platform/user-import/invite`: procesa una invitación individual con `Idempotency-Key`, crea la identidad Auth y la membresía `invited`, asigna el perfil y registra solicitud/resultado con `platform_user_import_claim` y `platform_user_import_complete`. La aprobación institucional sigue siendo necesaria para activar el acceso.
+- El historial consulta los eventos append-only de validación, solicitud y resultado mediante las rutas de auditoría existentes.
+
+**Corrección de enrutamiento:** las operaciones de validación e invitación se encuentran en el handler HTTP `POST`; la consulta de perfiles permanece en `GET`. Las mutaciones requieren autenticación Superadministrador y protección same-origin de la ruta.
+
+El CSV admite `email,first_name,last_name` o `email,nombre,apellido`, con campos entrecomillados. La vista previa rechaza encabezados duplicados, filas con cantidad de columnas distinta al encabezado y lotes mayores de 20 filas antes de llamar al servidor. La validación servidor sigue siendo la autoridad: el cliente no decide si una cuenta existe, si el perfil está configurado o si queda cupo horario.
+
+El envío procesa únicamente filas devueltas como `ready`, secuencialmente, con una clave idempotente por fila. Los resultados `sent` y `error` se muestran por fila; el estado `sent` representa invitación enviada y membresía pendiente, no usuario habilitado. Las fallas y resultados confirmados se registran por el contrato de auditoría; si una llamada no devuelve confirmación, el operador debe consultar el historial antes de repetirla.
+
+La pantalla no promete atomicidad para el archivo completo: cada invitación es una operación individual. Los fallos de una fila no revierten invitaciones anteriores. No se agregan roles, estados, tablas ni endpoints de importación nuevos.
