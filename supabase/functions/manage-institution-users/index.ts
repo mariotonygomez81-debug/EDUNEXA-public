@@ -75,7 +75,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const superadminImportAction = actor.app_metadata?.platform_role === "superadmin"
-      && ["list_import_roles", "invite"].includes(action);
+      && ["list_import_roles", "validate_import_rows", "invite"].includes(action);
     if (action === "list_import_roles") {
       if (!superadminImportAction) return response({ error: "Platform superadministrator access required." }, 403, origin);
       const { data: roleRows, error: roleError } = await admin.from("roles")
@@ -197,6 +197,57 @@ Deno.serve(async (req: Request) => {
       return response({ error: "Email confirmation does not activate institutional access. An institution administrator must approve the invitation." }, 410, origin);
     }
 
+    if (action === "validate_import_rows") {
+      const roleKey = clean(body.role_key, 40);
+      const directorSubprofile = clean(body.director_subprofile, 40);
+      const inputRows = Array.isArray(body.rows) ? body.rows.slice(0, 20) : [];
+      if (!inputRows.length || inputRows.length > 20 || !roles.has(roleKey) || !allowedRoles.has(roleKey)) {
+        return response({ error: "Select one configured profile and between 1 and 20 rows." }, 400, origin);
+      }
+      if (roleKey === "director" && !directorSubprofiles.has(directorSubprofile)) {
+        return response({ error: "Select a valid Directivos subprofile." }, 400, origin);
+      }
+      const { count: recentInvites, error: rateError } = await admin.from("audit_logs")
+        .select("id", { count: "exact", head: true })
+        .eq("institution_id", institution.id).eq("actor_user_id", actor.id)
+        .eq("action", "membership.invited")
+        .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString());
+      if (rateError) throw rateError;
+      const existingEmails = new Set<string>();
+      for (let page = 1; page <= 10; page++) {
+        const { data, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (usersError) throw usersError;
+        for (const user of data.users) if (user.email) existingEmails.add(user.email.toLowerCase());
+        if (data.users.length < 1000) break;
+      }
+      const seen = new Set<string>();
+      let accepted = 0;
+      const validatedRows = inputRows.map((value, index) => {
+        const row = value && typeof value === "object" ? value as Record<string, unknown> : {};
+        const email = clean(row.email, 254).toLowerCase();
+        const firstName = clean(row.firstName ?? row.first_name, 80);
+        const lastName = clean(row.lastName ?? row.last_name, 80);
+        const rawNumber = row.rowNumber ?? row.row_number;
+        const rowNumber = Number.isSafeInteger(Number(rawNumber)) && Number(rawNumber) >= 2
+          ? Number(rawNumber) : index + 2;
+        let detail = "";
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || firstName.length < 2 || lastName.length < 2) {
+          detail = "Correo, nombre o apellido inválido.";
+        } else if (seen.has(email)) {
+          detail = "Correo duplicado dentro del archivo.";
+        } else if (existingEmails.has(email)) {
+          detail = "Ya existe una cuenta Auth con este correo; el flujo actual no permite invitar cuentas existentes.";
+        } else if ((recentInvites ?? 0) + accepted >= 20) {
+          detail = "Se alcanzó el límite de 20 invitaciones por hora para este actor e institución.";
+        }
+        seen.add(email);
+        if (!detail) accepted += 1;
+        return { row_number: rowNumber, email, first_name: firstName, last_name: lastName,
+          status: detail ? "error" : "ready", detail };
+      });
+      return response({ rows: validatedRows, role_key: roleKey }, 200, origin);
+    }
+
     if (!superadminImportAction) {
       const { data: actorMembership, error: actorMembershipError } = await admin
         .from("memberships").select("id").eq("institution_id", institution.id)
@@ -268,68 +319,141 @@ Deno.serve(async (req: Request) => {
       if (roleKeys.includes("director") && !directorSubprofiles.has(directorSubprofile)) {
         return response({ error: "Select a Directivos subprofile." }, 400, origin);
       }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
           firstName.length < 2 || lastName.length < 2 || !roleKeys.length ||
           roleKeys.some((key) => !allowedRoles.has(key) || !roles.has(key))) {
         return response({ error: "Check the email, name and selected profiles." }, 400, origin);
       }
-      const { count: recentInvites, error: rateError } = await admin.from("audit_logs")
-        .select("id", { count: "exact", head: true })
-        .eq("institution_id", institution.id)
-        .eq("actor_user_id", actor.id)
-        .eq("action", "membership.invited")
-        .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString());
-      if (rateError) throw rateError;
-      if ((recentInvites ?? 0) >= 20) {
-        return response({ error: "You have reached the hourly invitation limit. Try again later." }, 429, origin);
-      }
-      const { data: allUsers, error: usersError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-      if (usersError) throw usersError;
-      if (allUsers.users.some((u) => u.email?.toLowerCase() === email)) {
-        return response({ error: "An account with this email already exists. Ask the user to contact the institution administrator." }, 409, origin);
-      }
-      const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
-        data: { first_name: firstName, last_name: lastName, display_name: firstName + " " + lastName },
-        redirectTo: appUrl.replace(/\/$/, "") + "/auth/confirm?next=/reset-password&institution=" + encodeURIComponent(slug),
-      });
-      if (error || !data.user) return response({ error: error?.message ?? "Invitation could not be created." }, 502, origin);
 
-      const { data: membership, error: membershipError } = await admin.from("memberships").insert({
-        institution_id: institution.id, user_id: data.user.id, status: "invited",
-        director_subprofile: roleKeys.includes("director") ? directorSubprofile : null,
-      }).select("id").single();
-      if (membershipError || !membership) {
-        await admin.auth.admin.deleteUser(data.user.id);
-        throw membershipError ?? new Error("Membership could not be created.");
-      }
-      const selectedRoles = roleKeys.map((key) => roles.get(key)!).filter(Boolean);
-      const { error: assignError } = await admin.from("membership_roles").insert(
-        selectedRoles.map((role) => ({
-          membership_id: membership.id, institution_id: institution.id, role_id: role.id,
-        })),
-      );
-      if (assignError) {
-        await admin.from("memberships").delete().eq("id", membership.id).eq("institution_id", institution.id);
-        await admin.auth.admin.deleteUser(data.user.id);
-        throw assignError;
-      }
-      if (roleKeys.includes("guardian")) {
-        const { error: guardianCreateError } = await admin.from("guardians").insert({
-          institution_id: institution.id,
-          membership_id: membership.id,
-          receives_notifications: true,
+      let pendingImport: {
+        actorId: string; institutionId: string; email: string; roleKey: string;
+        requestId: string; idempotencyKey: string; userId: string | null; membershipId: string | null;
+      } | null = null;
+      const finishImport = async (outcome: "success" | "failed", detail: string) => {
+        if (!pendingImport) return;
+        const { error: completionError } = await admin.rpc("platform_user_import_complete", {
+          p_actor_id: pendingImport.actorId, p_institution_id: pendingImport.institutionId,
+          p_email: pendingImport.email, p_role_key: pendingImport.roleKey,
+          p_request_id: pendingImport.requestId, p_idempotency_key: pendingImport.idempotencyKey,
+          p_outcome: outcome, p_detail: detail.slice(0, 1000),
+          p_user_id: pendingImport.userId, p_membership_id: pendingImport.membershipId,
         });
-        if (guardianCreateError) {
-          await admin.from("membership_roles").delete().eq("membership_id", membership.id).eq("institution_id", institution.id);
+        if (completionError) throw completionError;
+        pendingImport = null;
+      };
+
+      if (superadminImportAction) {
+        const importRequestId = clean(body.request_id, 80);
+        const importIdempotencyKey = clean(body.idempotency_key, 200);
+        const importReason = clean(body.reason, 1000);
+        if (!/^[0-9a-f-]{36}$/i.test(importRequestId) || importIdempotencyKey.length < 16
+          || !importReason || importReason.length < 12) {
+          return response({ error: "Import request id, idempotency key and a reason of at least 12 characters are required." }, 400, origin);
+        }
+        const { data: claim, error: claimError } = await admin.rpc("platform_user_import_claim", {
+          p_actor_id: actor.id, p_institution_id: institution.id, p_email: email,
+          p_role_key: roleKeys[0], p_director_subprofile: directorSubprofile,
+          p_first_name: firstName, p_last_name: lastName, p_reason: importReason,
+          p_request_id: importRequestId, p_idempotency_key: importIdempotencyKey,
+        });
+        if (claimError) throw claimError;
+        if (claim?.claimed === false) {
+          const cached = claim?.result;
+          if (cached && typeof cached === "object") return response(cached, cached.ok === true ? 200 : 409, origin);
+          return response({ error: "Esta fila ya está siendo procesada. Consultá nuevamente antes de reintentar." }, 409, origin);
+        }
+        pendingImport = {
+          actorId: actor.id, institutionId: institution.id, email, roleKey: roleKeys[0],
+          requestId: importRequestId, idempotencyKey: importIdempotencyKey, userId: null, membershipId: null,
+        };
+      }
+
+      try {
+        const { count: recentInvites, error: rateError } = await admin.from("audit_logs")
+          .select("id", { count: "exact", head: true })
+          .eq("institution_id", institution.id).eq("actor_user_id", actor.id)
+          .eq("action", "membership.invited")
+          .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString());
+        if (rateError) throw rateError;
+        if ((recentInvites ?? 0) >= 20) {
+          await finishImport("failed", "Se alcanzó el límite de 20 invitaciones por hora.");
+          return response({ error: "You have reached the hourly invitation limit. Try again later." }, 429, origin);
+        }
+        let emailExists = false;
+        for (let page = 1; page <= 10; page++) {
+          const { data: allUsers, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+          if (usersError) throw usersError;
+          if (allUsers.users.some((user) => user.email?.toLowerCase() === email)) { emailExists = true; break; }
+          if (allUsers.users.length < 1000) break;
+        }
+        if (emailExists) {
+          await finishImport("failed", "Ya existe una cuenta Auth con este correo.");
+          return response({ error: "An account with this email already exists. Ask the user to contact the institution administrator." }, 409, origin);
+        }
+
+        const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
+          data: { first_name: firstName, last_name: lastName, display_name: firstName + " " + lastName },
+          redirectTo: appUrl.replace(/\\/$/, "") + "/auth/confirm?next=/reset-password&institution=" + encodeURIComponent(slug),
+        });
+        if (error || !data.user) {
+          await finishImport("failed", error?.message ?? "Invitation could not be created.");
+          return response({ error: error?.message ?? "Invitation could not be created." }, 502, origin);
+        }
+        if (pendingImport) pendingImport.userId = data.user.id;
+
+        const { data: membership, error: membershipError } = await admin.from("memberships").insert({
+          institution_id: institution.id, user_id: data.user.id, status: "invited",
+          director_subprofile: roleKeys.includes("director") ? directorSubprofile : null,
+        }).select("id").single();
+        if (membershipError || !membership) {
+          await admin.auth.admin.deleteUser(data.user.id);
+          await finishImport("failed", membershipError?.message ?? "Membership could not be created.");
+          throw membershipError ?? new Error("Membership could not be created.");
+        }
+        if (pendingImport) pendingImport.membershipId = membership.id;
+        const selectedRoles = roleKeys.map((key) => roles.get(key)!).filter(Boolean);
+        const { error: assignError } = await admin.from("membership_roles").insert(
+          selectedRoles.map((role) => ({
+            membership_id: membership.id, institution_id: institution.id, role_id: role.id,
+          })),
+        );
+        if (assignError) {
           await admin.from("memberships").delete().eq("id", membership.id).eq("institution_id", institution.id);
           await admin.auth.admin.deleteUser(data.user.id);
-          throw guardianCreateError;
+          await finishImport("failed", assignError.message ?? "Profile assignment failed.");
+          throw assignError;
         }
+        if (roleKeys.includes("guardian")) {
+          const { error: guardianCreateError } = await admin.from("guardians").insert({
+            institution_id: institution.id, membership_id: membership.id, receives_notifications: true,
+          });
+          if (guardianCreateError) {
+            await admin.from("membership_roles").delete().eq("membership_id", membership.id).eq("institution_id", institution.id);
+            await admin.from("memberships").delete().eq("id", membership.id).eq("institution_id", institution.id);
+            await admin.auth.admin.deleteUser(data.user.id);
+            await finishImport("failed", guardianCreateError.message ?? "Guardian profile creation failed.");
+            throw guardianCreateError;
+          }
+        }
+        const invitationMessage = "Invitación enviada; la membresía queda pendiente de aprobación institucional.";
+        if (pendingImport) {
+          await finishImport("success", invitationMessage);
+          try {
+            await audit(institution.id, actor.id, "membership.invited", membership.id, { email, roles: roleKeys });
+          } catch (auditError) {
+            console.error("[platform-user-import] legacy institutional audit mirror failed", auditError);
+          }
+        } else {
+          await audit(institution.id, actor.id, "membership.invited", membership.id, { email, roles: roleKeys });
+        }
+        return response({ ok: true, membership_id: membership.id, message: invitationMessage }, 201, origin);
+      } catch (error) {
+        if (pendingImport) {
+          try { await finishImport("failed", error instanceof Error ? error.message : "La invitación no pudo completarse."); }
+          catch (completionError) { console.error("[platform-user-import] audit completion failed", completionError); }
+        }
+        throw error;
       }
-      await audit(institution.id, actor.id, "membership.invited", membership.id, {
-        email, roles: roleKeys,
-      });
-      return response({ ok: true, message: "Invitation sent. The account will be enabled after the recipient confirms the email and sets a password." }, 201, origin);
     }
 
     const membershipId = clean(body.membership_id, 80);
