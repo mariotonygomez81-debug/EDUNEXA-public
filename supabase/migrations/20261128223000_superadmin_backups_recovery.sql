@@ -287,7 +287,9 @@ create or replace function public.platform_approve_restore(
 returns jsonb language plpgsql security definer set search_path=''
 as $$
 declare v_actor uuid:=private.require_platform_superadmin(); v_claim jsonb;
-  v_restore private.platform_restore_jobs%rowtype; v_result jsonb;
+  v_restore private.platform_restore_jobs%rowtype;
+  v_artifact private.platform_backup_artifacts%rowtype;
+  v_result jsonb;
 begin
   v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.approve',
     jsonb_build_object('restore_id',p_restore_id));
@@ -299,6 +301,9 @@ begin
   if v_restore.requested_by=v_actor then
     raise exception using errcode='42501',message='independent_approval_required';
   end if;
+  select * into v_artifact from private.platform_backup_artifacts
+    where id=v_restore.backup_artifact_id and status='verified';
+  if not found then raise exception using errcode='P0002',message='verified_backup_artifact_not_found'; end if;
   if v_restore.target_kind<>'isolated_new_environment'
     or coalesce((v_restore.preflight_report->>'ready')::boolean,false) is not true
     or not private.platform_backup_storage_ready() or not private.platform_backup_worker_ready() then
@@ -307,7 +312,7 @@ begin
   update private.platform_restore_jobs set approved_by=v_actor,approved_at=pg_catalog.now(),status='queued'
     where id=p_restore_id;
   v_result:=jsonb_build_object('id',p_restore_id,'status','queued','target_kind','isolated_new_environment');
-  perform private.platform_audit_append('platform.restore.approve','restore_job',p_restore_id::text,null,
+  perform private.platform_audit_append('platform.restore.approve','restore_job',p_restore_id::text,v_artifact.institution_id,
     v_restore.reason,p_request_id,'success',jsonb_build_object('target_kind','isolated_new_environment'));
   perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_result);
   return v_result;
