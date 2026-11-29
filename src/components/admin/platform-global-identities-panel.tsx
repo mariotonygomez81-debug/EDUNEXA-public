@@ -111,6 +111,124 @@ const exportLoadedMembershipsCsv = (
 
 type MembershipAuditSnapshot = { events: AuditEvent[]; hasMore: boolean; loaded: boolean; error: string };
 
+type ConsolidatedTimelineEntry = {
+  event: AuditEvent;
+  actorRelation: boolean;
+  membershipRelations: { membershipId: string; institutionName: string }[];
+};
+
+const exportConsolidatedIdentityTimelineCsv = ({
+  identity,
+  entries,
+  loadedUniqueCount,
+  filters,
+  actorLoaded,
+  actorHasMore,
+  actorError,
+  memberships,
+  membershipSnapshots,
+  membershipsHasMore,
+  membershipsLoading,
+  membershipsError,
+}: {
+  identity: GlobalMembership;
+  entries: ConsolidatedTimelineEntry[];
+  loadedUniqueCount: number;
+  filters: { origin: "all" | "actor" | "membership"; action: string; outcome: string };
+  actorLoaded: boolean;
+  actorHasMore: boolean;
+  actorError: string;
+  memberships: GlobalMembership[];
+  membershipSnapshots: Record<string, MembershipAuditSnapshot>;
+  membershipsHasMore: boolean;
+  membershipsLoading: boolean;
+  membershipsError: string;
+}) => {
+  if (!entries.length) return;
+  const exportedAt = new Date().toISOString();
+  const actorPartial = !actorLoaded || actorHasMore || Boolean(actorError);
+  const membershipPartial = membershipsLoading || Boolean(membershipsError) || membershipsHasMore
+    || memberships.some(membership => {
+      const snapshot = membershipSnapshots[membership.membership_id];
+      return !snapshot?.loaded || snapshot.hasMore || Boolean(snapshot.error);
+    });
+  const coveragePartial = actorPartial || membershipPartial;
+  const metadata: unknown[][] = [
+    ["seccion", "RESUMEN_EXPORTACION"],
+    ["identidad_auth_user_id", identity.user_id],
+    ["exportado_en_utc", exportedAt],
+    ["alcance", "Solo eventos únicos efectivamente cargados que coinciden con los filtros locales activos"],
+    ["eventos_unicos_cargados", loadedUniqueCount],
+    ["eventos_exportados_filtrados", entries.length],
+    ["filtro_origen", filters.origin],
+    ["filtro_accion", filters.action || "Sin filtro"],
+    ["filtro_resultado", filters.outcome || "Sin filtro"],
+    ["consulta_actor_cargada", actorLoaded ? "SI" : "NO"],
+    ["actor_paginas_pendientes", actorHasMore ? "SI" : "NO"],
+    ["actor_error", actorError || ""],
+    ["cobertura_actor_parcial", actorPartial ? "SI" : "NO"],
+    ["membresias_relacionadas_cargadas", memberships.length],
+    ["membresias_con_actividad_cargada", memberships.filter(membership => membershipSnapshots[membership.membership_id]?.loaded).length],
+    ["membresias_sin_actividad_cargada", memberships.filter(membership => !membershipSnapshots[membership.membership_id]?.loaded).length],
+    ["lista_membresias_paginas_pendientes", membershipsHasMore ? "SI" : "NO"],
+    ["lista_membresias_cargando", membershipsLoading ? "SI" : "NO"],
+    ["error_lista_membresias", membershipsError || ""],
+    ["cobertura_membresias_parcial", membershipPartial ? "SI" : "NO"],
+    ["cobertura_total_parcial", coveragePartial ? "SI" : "NO"],
+    ["advertencia_cobertura", coveragePartial
+      ? "Cobertura parcial: el CSV contiene solo los eventos actualmente cargados que coinciden con los filtros; no representa el historial completo."
+      : "No hay páginas pendientes o errores conocidos en las consultas disponibles; el CSV sigue limitado a las membresías y páginas consultadas en esta sesión."],
+    [],
+    ["seccion", "COBERTURA_POR_MEMBRESIA"],
+    ["membership_id", "institucion_id", "institucion_nombre", "consulta_realizada", "eventos_cargados", "mas_paginas", "error_consulta"],
+    ...memberships.map(membership => {
+      const snapshot = membershipSnapshots[membership.membership_id];
+      return [
+        membership.membership_id,
+        membership.institution_id,
+        membership.institution_name,
+        snapshot?.loaded ? "SI" : snapshot?.error ? "ERROR" : "NO",
+        snapshot?.events.length ?? 0,
+        snapshot?.hasMore ? "SI" : "NO",
+        snapshot?.error || "",
+      ];
+    }),
+    [],
+    ["seccion", "DETALLE_LINEA_TIEMPO_CONSOLIDADA"],
+    ["event_id", "occurred_at", "origen_actor_exacto", "actor_user_id_consultado",
+      "origen_membresia_exacta", "membership_ids_exactos", "instituciones_de_relacion",
+      "action", "outcome", "target_type", "target_id", "institution_id", "reason",
+      "request_id", "metadata_redacted"],
+    ...entries.map(({ event, actorRelation, membershipRelations }) => [
+      event.id,
+      event.occurred_at,
+      actorRelation ? "SI" : "NO",
+      actorRelation ? identity.user_id : "",
+      membershipRelations.length ? "SI" : "NO",
+      membershipRelations.map(relation => relation.membershipId).join("|"),
+      membershipRelations.map(relation => relation.institutionName).join("|"),
+      event.action,
+      event.outcome,
+      event.target_type,
+      event.target_id,
+      event.institution_id,
+      event.reason,
+      event.request_id,
+      JSON.stringify(event.metadata_redacted ?? {}),
+    ]),
+  ];
+  const csv = "\uFEFF" + metadata.map(row => row.map(csvCell).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "edunexa-linea-tiempo-identidad-" + identity.user_id + "-" + exportedAt.slice(0, 10) + ".csv";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+};
+
 const exportIdentityAuditCsv = (
   identity: GlobalMembership,
   actorEvents: AuditEvent[],
@@ -569,7 +687,23 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
                 <h5 className="font-semibold text-emerald-100">Línea de tiempo consolidada</h5>
                 <p className="text-xs text-slate-400">Orden cronológico descendente de eventos cargados por actor_user_id exacto y por target_type = membership + target_id exacto de cada membresía.</p>
               </div>
-              <span className="text-xs text-slate-400">{consolidatedTimeline.length} eventos únicos</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-slate-400">{consolidatedTimeline.length} eventos únicos</span>
+                <button type="button" disabled={filteredTimeline.length === 0} onClick={() => exportConsolidatedIdentityTimelineCsv({
+                  identity: selected,
+                  entries: filteredTimeline,
+                  loadedUniqueCount: consolidatedTimeline.length,
+                  filters: { origin: timelineOriginFilter, action: timelineActionFilter, outcome: timelineOutcomeFilter },
+                  actorLoaded: activityLoaded,
+                  actorHasMore: activityHasMore,
+                  actorError: activityError,
+                  memberships: relatedMemberships,
+                  membershipSnapshots: membershipAuditSnapshots,
+                  membershipsHasMore: Boolean(relatedPage?.has_more),
+                  membershipsLoading: relatedLoading,
+                  membershipsError: relatedError,
+                })} className="rounded-lg border border-emerald-200/25 px-3 py-1.5 text-xs font-semibold text-emerald-100 disabled:opacity-40">Exportar CSV ({filteredTimeline.length})</button>
+              </div>
             </div>
             {timelinePartial && <p className="rounded-lg border border-amber-200/20 bg-amber-200/[0.06] p-2 text-xs text-amber-100">Cobertura parcial: se muestran únicamente los eventos actualmente cargados. Hay consultas sin completar, errores o páginas pendientes en uno o más orígenes. Cada origen conserva su paginación independiente.</p>}
             <div className="grid gap-2 rounded-lg border border-white/10 bg-black/15 p-3 md:grid-cols-4">
