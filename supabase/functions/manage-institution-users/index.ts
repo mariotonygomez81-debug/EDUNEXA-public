@@ -370,9 +370,15 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "invite") {
-      const email = clean(body.email, 254).toLowerCase();
-      const firstName = clean(body.first_name, 80);
-      const lastName = clean(body.last_name, 80);
+      const rawEmail = typeof body.email === "string" ? body.email.trim() : "";
+      const rawFirstName = typeof body.first_name === "string" ? body.first_name.trim() : "";
+      const rawLastName = typeof body.last_name === "string" ? body.last_name.trim() : "";
+      if (superadminImportAction && (rawEmail.length > 254 || rawFirstName.length > 80 || rawLastName.length > 80)) {
+        return response({ error: "El correo admite hasta 254 caracteres y los nombres hasta 80." }, 400, origin);
+      }
+      const email = clean(rawEmail, 254).toLowerCase();
+      const firstName = clean(rawFirstName, 80);
+      const lastName = clean(rawLastName, 80);
       const requestedRoleKeys = Array.isArray(body.role_keys)
         ? body.role_keys.map((key: unknown) => clean(key, 40))
         : [clean(body.role_key, 40)];
