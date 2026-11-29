@@ -193,16 +193,23 @@ begin
 end;
 $$;
 
+
 create or replace function public.platform_preflight_restore(
   p_artifact_id uuid,p_reason text,p_request_id text,p_idempotency_key text
 )
 returns jsonb language plpgsql security definer set search_path=''
-as $
+as $$
 declare v_actor uuid:=private.require_platform_superadmin(); v_claim jsonb; v_preflight_id uuid;
   v_artifact private.platform_backup_artifacts%rowtype; v_ready boolean; v_report jsonb;
 begin
   if length(btrim(coalesce(p_reason,'')))<12 or length(p_reason)>1000
-    or p_request_id is null or p_request_id !~ '^[A-Za-z0-9._:-]{12,128}
+    or p_request_id is null or p_request_id !~ '^[A-Za-z0-9._:-]{12,128}$' then
+    raise exception using errcode='22023',message='invalid_restore_preflight';
+  end if;
+  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.preflight',
+    jsonb_build_object('artifact_id',p_artifact_id,'reason',p_reason));
+  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
+  select * into v_artifact from private.platform_backup_artifacts where id=p_artifact_id;
   if not found then raise exception using errcode='P0002',message='backup_artifact_not_found'; end if;
   v_ready:=v_artifact.status='verified' and private.platform_backup_storage_ready();
   v_report:=jsonb_build_object('ready',v_ready,'artifact_id',p_artifact_id,
@@ -218,28 +225,47 @@ begin
   update private.platform_restore_preflights set preflight_report=v_report where id=v_preflight_id;
   perform private.platform_audit_append('platform.restore.preflight','backup_artifact',p_artifact_id::text,
     v_artifact.institution_id,p_reason,p_request_id,case when v_ready then 'success' else 'rejected' end,
-    jsonb_build_object('ready',v_ready,'preflight_id',v_preflight_id,'artifact_status',v_artifact.status,'target_kind','isolated_new_environment'));
+    jsonb_build_object('ready',v_ready,'preflight_id',v_preflight_id,'artifact_status',v_artifact.status,
+      'target_kind','isolated_new_environment'));
   perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_report);
   return v_report;
 end;
-$;
+$$;
 
 create or replace function public.platform_request_restore(
   p_artifact_id uuid,p_preflight_id uuid,p_reason text,p_request_id text,p_idempotency_key text
 )
 returns jsonb language plpgsql security definer set search_path=''
-as $
+as $$
 declare v_actor uuid:=private.require_platform_superadmin(); v_claim jsonb;
   v_artifact private.platform_backup_artifacts%rowtype; v_preflight private.platform_restore_preflights%rowtype;
   v_id uuid; v_result jsonb;
 begin
   if length(btrim(coalesce(p_reason,'')))<12 or length(p_reason)>1000
-    or p_request_id is null or p_request_id !~ '^[A-Za-z0-9._:-]{12,128}
-  v_result:=jsonb_build_object('id',v_id,'status','pending_approval','target_kind','isolated_new_environment',
-    'requires_second_approval',true);
+    or p_request_id is null or p_request_id !~ '^[A-Za-z0-9._:-]{12,128}$' then
+    raise exception using errcode='22023',message='invalid_restore_request';
+  end if;
+  select * into v_preflight from private.platform_restore_preflights
+    where id=p_preflight_id and backup_artifact_id=p_artifact_id and requested_by=v_actor and ready=true;
+  if not found then raise exception using errcode='22023',message='restore_preflight_not_ready'; end if;
+  select * into v_artifact from private.platform_backup_artifacts
+    where id=p_artifact_id and status='verified';
+  if not found then raise exception using errcode='P0002',message='verified_backup_artifact_not_found'; end if;
+  if not private.platform_backup_storage_ready() then
+    raise exception using errcode='55000',message='restore_storage_adapter_unconfigured';
+  end if;
+  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.request',
+    jsonb_build_object('artifact_id',p_artifact_id,'preflight_id',p_preflight_id,'reason',p_reason));
+  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
+  insert into private.platform_restore_jobs(backup_artifact_id,requested_by,status,preflight_report,reason,request_id)
+  values(p_artifact_id,v_actor,'pending_approval',v_preflight.preflight_report,btrim(p_reason),p_request_id)
+  returning id into v_id;
+  v_result:=jsonb_build_object('id',v_id,'status','pending_approval',
+    'target_kind','isolated_new_environment','requires_second_approval',true);
   perform private.platform_audit_append('platform.restore.request','restore_job',v_id::text,
-    v_artifact.institution_id,p_reason,p_request_id,'started',jsonb_build_object('artifact_id',p_artifact_id,
-    'target_kind','isolated_new_environment'));
+    v_artifact.institution_id,p_reason,p_request_id,'started',
+    jsonb_build_object('artifact_id',p_artifact_id,'preflight_id',p_preflight_id,
+      'target_kind','isolated_new_environment'));
   perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_result);
   return v_result;
 end;
@@ -289,280 +315,4 @@ grant execute on function public.platform_request_backup(text,uuid,text,text,tex
 grant execute on function public.platform_approve_backup(uuid,text,text) to authenticated;
 grant execute on function public.platform_preflight_restore(uuid,text,text,text) to authenticated;
 grant execute on function public.platform_request_restore(uuid,uuid,text,text,text) to authenticated;
-grant execute on function public.platform_approve_restore(uuid,text,text) to authenticated;
- then
-    raise exception using errcode='22023',message='invalid_restore_preflight';
-  end if;
-  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.preflight',
-    jsonb_build_object('artifact_id',p_artifact_id,'reason',p_reason));
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
-  select * into v_artifact from private.platform_backup_artifacts where id=p_artifact_id;
-  if not found then raise exception using errcode='P0002',message='backup_artifact_not_found'; end if;
-  v_ready:=v_artifact.status='verified' and private.platform_backup_storage_ready();
-  v_report:=jsonb_build_object('ready',v_ready,'artifact_id',p_artifact_id,
-    'artifact_status',v_artifact.status,'checksum_present',v_artifact.checksum_sha256 is not null,
-    'isolated_target_only',true,'production_target_allowed',false,
-    'blockers',case when not private.platform_backup_storage_ready()
-      then jsonb_build_array('storage_adapter_unconfigured','restore_worker_unavailable')
-      else '[]'::jsonb end);
-  perform private.platform_audit_append('platform.restore.preflight','backup_artifact',p_artifact_id::text,
-    v_artifact.institution_id,p_reason,p_request_id,case when v_ready then 'success' else 'rejected' end,
-    jsonb_build_object('ready',v_ready,'artifact_status',v_artifact.status,'target_kind','isolated_new_environment'));
-  return v_report;
-end;
-$$;
-
-create or replace function public.platform_request_restore(
-  p_artifact_id uuid,p_preflight_report jsonb,p_reason text,p_request_id text,p_idempotency_key text
-)
-returns jsonb language plpgsql security definer set search_path=''
-as $$
-declare v_actor uuid:=private.require_platform_superadmin(); v_claim jsonb;
-  v_artifact private.platform_backup_artifacts%rowtype; v_id uuid; v_result jsonb;
-begin
-  if length(btrim(coalesce(p_reason,'')))<12 or length(p_reason)>1000
-    or p_request_id is null or p_request_id !~ '^[A-Za-z0-9._:-]{12,128}$'
-    or coalesce((p_preflight_report->>'ready')::boolean,false) is not true
-    or coalesce((p_preflight_report->>'artifact_id')::uuid,null) is distinct from p_artifact_id then
-    raise exception using errcode='22023',message='restore_preflight_not_ready';
-  end if;
-  select * into v_artifact from private.platform_backup_artifacts where id=p_artifact_id and status='verified';
-  if not found then raise exception using errcode='P0002',message='verified_backup_artifact_not_found'; end if;
-  if not private.platform_backup_storage_ready() then
-    raise exception using errcode='55000',message='restore_storage_adapter_unconfigured';
-  end if;
-  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.request',
-    jsonb_build_object('artifact_id',p_artifact_id,'reason',p_reason,'preflight',p_preflight_report));
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
-  insert into private.platform_restore_jobs(backup_artifact_id,requested_by,status,preflight_report,reason,request_id)
-  values(p_artifact_id,v_actor,'pending_approval',p_preflight_report,btrim(p_reason),p_request_id)
-  returning id into v_id;
-  v_result:=jsonb_build_object('id',v_id,'status','pending_approval','target_kind','isolated_new_environment',
-    'requires_second_approval',true);
-  perform private.platform_audit_append('platform.restore.request','restore_job',v_id::text,
-    v_artifact.institution_id,p_reason,p_request_id,'started',jsonb_build_object('artifact_id',p_artifact_id,
-    'target_kind','isolated_new_environment'));
-  perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_result);
-  return v_result;
-end;
-$$;
-
-create or replace function public.platform_approve_restore(
-  p_restore_id uuid,p_request_id text,p_idempotency_key text
-)
-returns jsonb language plpgsql security definer set search_path=''
-as $$
-declare v_actor uuid:=private.require_platform_superadmin(); v_claim jsonb;
-  v_restore private.platform_restore_jobs%rowtype; v_result jsonb;
-begin
-  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.approve',
-    jsonb_build_object('restore_id',p_restore_id));
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
-  select * into v_restore from private.platform_restore_jobs where id=p_restore_id for update;
-  if not found or v_restore.status<>'pending_approval' then
-    raise exception using errcode='P0002',message='restore_request_not_pending';
-  end if;
-  if v_restore.requested_by=v_actor then
-    raise exception using errcode='42501',message='independent_approval_required';
-  end if;
-  if v_restore.target_kind<>'isolated_new_environment'
-    or coalesce((v_restore.preflight_report->>'ready')::boolean,false) is not true
-    or not private.platform_backup_storage_ready() then
-    raise exception using errcode='55000',message='isolated_restore_prerequisites_not_met';
-  end if;
-  update private.platform_restore_jobs set approved_by=v_actor,approved_at=pg_catalog.now(),status='queued'
-    where id=p_restore_id;
-  v_result:=jsonb_build_object('id',p_restore_id,'status','queued','target_kind','isolated_new_environment');
-  perform private.platform_audit_append('platform.restore.approve','restore_job',p_restore_id::text,null,
-    v_restore.reason,p_request_id,'success',jsonb_build_object('target_kind','isolated_new_environment'));
-  perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_result);
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_list_backup_center() from public,anon;
-revoke all on function public.platform_request_backup(text,uuid,text,text,text) from public,anon;
-revoke all on function public.platform_approve_backup(uuid,text,text) from public,anon;
-revoke all on function public.platform_preflight_restore(uuid,text,text) from public,anon;
-revoke all on function public.platform_request_restore(uuid,jsonb,text,text,text) from public,anon;
-revoke all on function public.platform_approve_restore(uuid,text,text) from public,anon;
-grant execute on function public.platform_list_backup_center() to authenticated;
-grant execute on function public.platform_request_backup(text,uuid,text,text,text) to authenticated;
-grant execute on function public.platform_approve_backup(uuid,text,text) to authenticated;
-grant execute on function public.platform_preflight_restore(uuid,text,text) to authenticated;
-grant execute on function public.platform_request_restore(uuid,jsonb,text,text,text) to authenticated;
-grant execute on function public.platform_approve_restore(uuid,text,text) to authenticated;
- then
-    raise exception using errcode='22023',message='invalid_restore_request';
-  end if;
-  select * into v_preflight from private.platform_restore_preflights
-    where id=p_preflight_id and backup_artifact_id=p_artifact_id and requested_by=v_actor and ready=true;
-  if not found then raise exception using errcode='22023',message='restore_preflight_not_ready'; end if;
-  select * into v_artifact from private.platform_backup_artifacts where id=p_artifact_id and status='verified';
-  if not found then raise exception using errcode='P0002',message='verified_backup_artifact_not_found'; end if;
-  if not private.platform_backup_storage_ready() then
-    raise exception using errcode='55000',message='restore_storage_adapter_unconfigured';
-  end if;
-  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.request',
-    jsonb_build_object('artifact_id',p_artifact_id,'preflight_id',p_preflight_id,'reason',p_reason));
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
-  insert into private.platform_restore_jobs(backup_artifact_id,requested_by,status,preflight_report,reason,request_id)
-  values(p_artifact_id,v_actor,'pending_approval',v_preflight.preflight_report,btrim(p_reason),p_request_id)
-  returning id into v_id;
-  v_result:=jsonb_build_object('id',v_id,'status','pending_approval','target_kind','isolated_new_environment',
-    'requires_second_approval',true);
-  perform private.platform_audit_append('platform.restore.request','restore_job',v_id::text,
-    v_artifact.institution_id,p_reason,p_request_id,'started',jsonb_build_object('artifact_id',p_artifact_id,
-    'target_kind','isolated_new_environment'));
-  perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_result);
-  return v_result;
-end;
-$$;
-
-create or replace function public.platform_approve_restore(
-  p_restore_id uuid,p_request_id text,p_idempotency_key text
-)
-returns jsonb language plpgsql security definer set search_path=''
-as $$
-declare v_actor uuid:=private.require_platform_superadmin(); v_claim jsonb;
-  v_restore private.platform_restore_jobs%rowtype; v_result jsonb;
-begin
-  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.approve',
-    jsonb_build_object('restore_id',p_restore_id));
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
-  select * into v_restore from private.platform_restore_jobs where id=p_restore_id for update;
-  if not found or v_restore.status<>'pending_approval' then
-    raise exception using errcode='P0002',message='restore_request_not_pending';
-  end if;
-  if v_restore.requested_by=v_actor then
-    raise exception using errcode='42501',message='independent_approval_required';
-  end if;
-  if v_restore.target_kind<>'isolated_new_environment'
-    or coalesce((v_restore.preflight_report->>'ready')::boolean,false) is not true
-    or not private.platform_backup_storage_ready() then
-    raise exception using errcode='55000',message='isolated_restore_prerequisites_not_met';
-  end if;
-  update private.platform_restore_jobs set approved_by=v_actor,approved_at=pg_catalog.now(),status='queued'
-    where id=p_restore_id;
-  v_result:=jsonb_build_object('id',p_restore_id,'status','queued','target_kind','isolated_new_environment');
-  perform private.platform_audit_append('platform.restore.approve','restore_job',p_restore_id::text,null,
-    v_restore.reason,p_request_id,'success',jsonb_build_object('target_kind','isolated_new_environment'));
-  perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_result);
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_list_backup_center() from public,anon;
-revoke all on function public.platform_request_backup(text,uuid,text,text,text) from public,anon;
-revoke all on function public.platform_approve_backup(uuid,text,text) from public,anon;
-revoke all on function public.platform_preflight_restore(uuid,text,text,text) from public,anon;
-revoke all on function public.platform_request_restore(uuid,jsonb,text,text,text) from public,anon;
-revoke all on function public.platform_approve_restore(uuid,text,text) from public,anon;
-grant execute on function public.platform_list_backup_center() to authenticated;
-grant execute on function public.platform_request_backup(text,uuid,text,text,text) to authenticated;
-grant execute on function public.platform_approve_backup(uuid,text,text) to authenticated;
-grant execute on function public.platform_preflight_restore(uuid,text,text,text) to authenticated;
-grant execute on function public.platform_request_restore(uuid,jsonb,text,text,text) to authenticated;
-grant execute on function public.platform_approve_restore(uuid,text,text) to authenticated;
- then
-    raise exception using errcode='22023',message='invalid_restore_preflight';
-  end if;
-  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.preflight',
-    jsonb_build_object('artifact_id',p_artifact_id,'reason',p_reason));
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
-  select * into v_artifact from private.platform_backup_artifacts where id=p_artifact_id;
-  if not found then raise exception using errcode='P0002',message='backup_artifact_not_found'; end if;
-  v_ready:=v_artifact.status='verified' and private.platform_backup_storage_ready();
-  v_report:=jsonb_build_object('ready',v_ready,'artifact_id',p_artifact_id,
-    'artifact_status',v_artifact.status,'checksum_present',v_artifact.checksum_sha256 is not null,
-    'isolated_target_only',true,'production_target_allowed',false,
-    'blockers',case when not private.platform_backup_storage_ready()
-      then jsonb_build_array('storage_adapter_unconfigured','restore_worker_unavailable')
-      else '[]'::jsonb end);
-  perform private.platform_audit_append('platform.restore.preflight','backup_artifact',p_artifact_id::text,
-    v_artifact.institution_id,p_reason,p_request_id,case when v_ready then 'success' else 'rejected' end,
-    jsonb_build_object('ready',v_ready,'artifact_status',v_artifact.status,'target_kind','isolated_new_environment'));
-  return v_report;
-end;
-$$;
-
-create or replace function public.platform_request_restore(
-  p_artifact_id uuid,p_preflight_report jsonb,p_reason text,p_request_id text,p_idempotency_key text
-)
-returns jsonb language plpgsql security definer set search_path=''
-as $$
-declare v_actor uuid:=private.require_platform_superadmin(); v_claim jsonb;
-  v_artifact private.platform_backup_artifacts%rowtype; v_id uuid; v_result jsonb;
-begin
-  if length(btrim(coalesce(p_reason,'')))<12 or length(p_reason)>1000
-    or p_request_id is null or p_request_id !~ '^[A-Za-z0-9._:-]{12,128}$'
-    or coalesce((p_preflight_report->>'ready')::boolean,false) is not true
-    or coalesce((p_preflight_report->>'artifact_id')::uuid,null) is distinct from p_artifact_id then
-    raise exception using errcode='22023',message='restore_preflight_not_ready';
-  end if;
-  select * into v_artifact from private.platform_backup_artifacts where id=p_artifact_id and status='verified';
-  if not found then raise exception using errcode='P0002',message='verified_backup_artifact_not_found'; end if;
-  if not private.platform_backup_storage_ready() then
-    raise exception using errcode='55000',message='restore_storage_adapter_unconfigured';
-  end if;
-  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.request',
-    jsonb_build_object('artifact_id',p_artifact_id,'reason',p_reason,'preflight',p_preflight_report));
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
-  insert into private.platform_restore_jobs(backup_artifact_id,requested_by,status,preflight_report,reason,request_id)
-  values(p_artifact_id,v_actor,'pending_approval',p_preflight_report,btrim(p_reason),p_request_id)
-  returning id into v_id;
-  v_result:=jsonb_build_object('id',v_id,'status','pending_approval','target_kind','isolated_new_environment',
-    'requires_second_approval',true);
-  perform private.platform_audit_append('platform.restore.request','restore_job',v_id::text,
-    v_artifact.institution_id,p_reason,p_request_id,'started',jsonb_build_object('artifact_id',p_artifact_id,
-    'target_kind','isolated_new_environment'));
-  perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_result);
-  return v_result;
-end;
-$$;
-
-create or replace function public.platform_approve_restore(
-  p_restore_id uuid,p_request_id text,p_idempotency_key text
-)
-returns jsonb language plpgsql security definer set search_path=''
-as $$
-declare v_actor uuid:=private.require_platform_superadmin(); v_claim jsonb;
-  v_restore private.platform_restore_jobs%rowtype; v_result jsonb;
-begin
-  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.approve',
-    jsonb_build_object('restore_id',p_restore_id));
-  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
-  select * into v_restore from private.platform_restore_jobs where id=p_restore_id for update;
-  if not found or v_restore.status<>'pending_approval' then
-    raise exception using errcode='P0002',message='restore_request_not_pending';
-  end if;
-  if v_restore.requested_by=v_actor then
-    raise exception using errcode='42501',message='independent_approval_required';
-  end if;
-  if v_restore.target_kind<>'isolated_new_environment'
-    or coalesce((v_restore.preflight_report->>'ready')::boolean,false) is not true
-    or not private.platform_backup_storage_ready() then
-    raise exception using errcode='55000',message='isolated_restore_prerequisites_not_met';
-  end if;
-  update private.platform_restore_jobs set approved_by=v_actor,approved_at=pg_catalog.now(),status='queued'
-    where id=p_restore_id;
-  v_result:=jsonb_build_object('id',p_restore_id,'status','queued','target_kind','isolated_new_environment');
-  perform private.platform_audit_append('platform.restore.approve','restore_job',p_restore_id::text,null,
-    v_restore.reason,p_request_id,'success',jsonb_build_object('target_kind','isolated_new_environment'));
-  perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_result);
-  return v_result;
-end;
-$$;
-
-revoke all on function public.platform_list_backup_center() from public,anon;
-revoke all on function public.platform_request_backup(text,uuid,text,text,text) from public,anon;
-revoke all on function public.platform_approve_backup(uuid,text,text) from public,anon;
-revoke all on function public.platform_preflight_restore(uuid,text,text) from public,anon;
-revoke all on function public.platform_request_restore(uuid,jsonb,text,text,text) from public,anon;
-revoke all on function public.platform_approve_restore(uuid,text,text) from public,anon;
-grant execute on function public.platform_list_backup_center() to authenticated;
-grant execute on function public.platform_request_backup(text,uuid,text,text,text) to authenticated;
-grant execute on function public.platform_approve_backup(uuid,text,text) to authenticated;
-grant execute on function public.platform_preflight_restore(uuid,text,text) to authenticated;
-grant execute on function public.platform_request_restore(uuid,jsonb,text,text,text) to authenticated;
 grant execute on function public.platform_approve_restore(uuid,text,text) to authenticated;
