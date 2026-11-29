@@ -36,6 +36,7 @@ export default function PlatformGovernancePanel() {
   const [loading,setLoading] = useState(false);
   const [message,setMessage] = useState("");
   const [loadError,setLoadError] = useState("");
+  const [retryKeys,setRetryKeys] = useState<Record<string,string>>({});
   const [auditSearch,setAuditSearch] = useState("");
   const [auditInstitution,setAuditInstitution] = useState("");
   const [auditAction,setAuditAction] = useState("");
@@ -78,20 +79,24 @@ export default function PlatformGovernancePanel() {
   }, [refresh]);
 
   async function send(url:string,body?:Record<string,unknown>) {
+    const operationKey=url+":"+JSON.stringify(body??{});
+    const idempotencyKey=retryKeys[operationKey]??crypto.randomUUID();
+    if(!retryKeys[operationKey]) setRetryKeys(current=>({...current,[operationKey]:idempotencyKey}));
     setBusy(url); setMessage("");
     try {
       const response=await fetch(url,{
         method:"POST",
-        headers:{"Content-Type":"application/json","Idempotency-Key":crypto.randomUUID()},
+        headers:{"Content-Type":"application/json","Idempotency-Key":idempotencyKey},
         ...(body?{body:JSON.stringify(body)}:{}),
       });
       const data=await response.json().catch(()=>({}));
       if(!response.ok) throw new Error(typeof data.error==="string"?data.error:"La operación fue rechazada.");
+      setRetryKeys(current=>{const next={...current};delete next[operationKey];return next;});
       setMessage("Operación registrada. Se actualizó el estado del control global.");
       await refresh();
       return true;
     } catch(error) {
-      setMessage(error instanceof Error?error.message:"No se pudo completar la operación.");
+      setMessage(error instanceof Error?error.message:"No se pudo completar la operación. Si el resultado es incierto, reintentá sin modificar los datos para reutilizar la misma clave idempotente.");
       return false;
     } finally { setBusy(""); }
   }
