@@ -341,18 +341,24 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
       const emailIndex = headers.indexOf("email");
       const firstIndex = headers.indexOf("first_name") >= 0 ? headers.indexOf("first_name") : headers.indexOf("nombre");
       const lastIndex = headers.indexOf("last_name") >= 0 ? headers.indexOf("last_name") : headers.indexOf("apellido");
+      if (new Set(headers).size !== headers.length) throw new Error("El CSV contiene encabezados duplicados.");
       if (emailIndex < 0 || firstIndex < 0 || lastIndex < 0) {
         throw new Error("Se requieren las columnas email, first_name y last_name (o nombre y apellido).");
       }
-      const parsed = records.slice(1).map((record, index) => ({
-        rowNumber: index + 2,
-        email: (record[emailIndex] ?? "").toLowerCase().trim(),
-        firstName: (record[firstIndex] ?? "").trim(),
-        lastName: (record[lastIndex] ?? "").trim(),
-        status: "pending" as const,
-        idempotencyKey: crypto.randomUUID(),
-      }));
-      if (parsed.length > 20) throw new Error("El servicio admite hasta 20 invitaciones por hora y por actor e institución; dividí el archivo en lotes de hasta 20.");
+      const parsed = records.slice(1).map((record, index) => {
+        if (record.length !== headers.length) {
+          throw new Error(`La fila ${index + 2} tiene ${record.length} columnas y el encabezado tiene ${headers.length}.`);
+        }
+        return {
+          rowNumber: index + 2,
+          email: (record[emailIndex] ?? "").toLowerCase().trim(),
+          firstName: (record[firstIndex] ?? "").trim(),
+          lastName: (record[lastIndex] ?? "").trim(),
+          status: "pending" as const,
+          idempotencyKey: crypto.randomUUID(),
+        };
+      });
+      if (parsed.length > 20) throw new Error("El lote admite hasta 20 filas. El servidor también aplica un límite de 20 invitaciones por hora y actor e institución.");
       setRows(parsed);
       setMessage("Archivo leído. Validá las filas contra la institución y las cuentas existentes antes de importar.");
     } catch (error) {
