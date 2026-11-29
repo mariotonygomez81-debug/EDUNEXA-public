@@ -1,0 +1,172 @@
+"use client";
+
+import { useState } from "react";
+import type { PlatformInstitution } from "@/components/admin/platform-superadmin-console";
+
+type MembershipRole = { key: string; name: string };
+type GlobalMembership = {
+  membership_id: string;
+  institution_id: string;
+  institution_name: string;
+  institution_slug: string;
+  user_id: string;
+  email: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  display_name: string | null;
+  membership_status: string;
+  director_subprofile: string | null;
+  roles: MembershipRole[];
+  created_at: string;
+  updated_at: string;
+};
+type Cursor = { created_at: string; id: string };
+type Page = { limit: number; has_more: boolean; next_cursor: Cursor | null };
+
+const dateTime = (value: string | null | undefined) => {
+  if (!value) return "No informado";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Fecha no disponible"
+    : new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" }).format(date);
+};
+
+const field = (label: string, value: string | null | undefined) => (
+  <div key={label} className="min-w-0 rounded-lg border border-white/10 bg-black/10 p-3">
+    <dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">{label}</dt>
+    <dd className="mt-1 break-all text-sm text-slate-100">{value || "No informado"}</dd>
+  </div>
+);
+
+export default function PlatformGlobalIdentitiesPanel({ institutions }: { institutions: PlatformInstitution[] }) {
+  const [institutionId, setInstitutionId] = useState("");
+  const [roleKey, setRoleKey] = useState("");
+  const [membershipStatus, setMembershipStatus] = useState("");
+  const [search, setSearch] = useState("");
+  const [items, setItems] = useState<GlobalMembership[]>([]);
+  const [page, setPage] = useState<Page | null>(null);
+  const [selected, setSelected] = useState<GlobalMembership | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+
+  async function loadPage(cursor: Cursor | null, append = false) {
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ limit: "50" });
+      if (institutionId) params.set("institutionId", institutionId);
+      if (roleKey.trim()) params.set("roleKey", roleKey.trim());
+      if (membershipStatus.trim()) params.set("status", membershipStatus.trim());
+      if (search.trim()) params.set("search", search.trim());
+      if (cursor) {
+        params.set("beforeCreatedAt", cursor.created_at);
+        params.set("beforeId", cursor.id);
+      }
+      const response = await fetch(`/api/platform/identities?${params.toString()}`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo consultar el registro global de membresías.");
+      const nextItems = Array.isArray(data.items) ? data.items as GlobalMembership[] : [];
+      const nextPage = data.page && typeof data.page === "object" ? data.page as Page : null;
+      setItems(current => append ? [...current, ...nextItems] : nextItems);
+      setPage(nextPage);
+      setLoaded(true);
+      if (!append) setSelected(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Error al consultar identidades globales.");
+      if (!append) { setItems([]); setPage(null); setSelected(null); }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function applyFilters(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void loadPage(null);
+  }
+
+  const selectedRoles = selected?.roles?.length
+    ? selected.roles.map(role => role.name ? `${role.name} (${role.key})` : role.key).join(", ")
+    : "Sin perfiles asociados";
+
+  return (
+    <section className="space-y-4 rounded-2xl border border-white/10 bg-slate-950/40 p-4 md:p-5">
+      <header className="space-y-1">
+        <p className="text-[11px] font-bold tracking-[0.16em] text-cyan-200">COBERTURA GLOBAL DE IDENTIDADES ORDINARIAS</p>
+        <h3 className="text-lg font-bold text-white">Membresías de todas las instituciones</h3>
+        <p className="max-w-4xl text-sm leading-6 text-slate-400">Consulta global de asignaciones institucionales con paginación por cursor y lectura auditada. La cuenta Auth, el perfil personal y cada membresía se muestran como ámbitos separados. Esta pantalla es de solo lectura.</p>
+      </header>
+
+      <form onSubmit={applyFilters} className="grid gap-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 md:grid-cols-2 xl:grid-cols-4">
+        <label className="space-y-1 text-xs font-semibold text-slate-300">
+          Institución
+          <select value={institutionId} onChange={event => setInstitutionId(event.target.value)} className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2.5 text-sm text-white">
+            <option value="">Todas las instituciones</option>
+            {institutions.map(institution => <option key={institution.id} value={institution.id}>{institution.display_name}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-slate-300">
+          Perfil (clave exacta)
+          <input value={roleKey} onChange={event => setRoleKey(event.target.value)} maxLength={80} placeholder="Ej.: docente" className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2.5 text-sm text-white placeholder:text-slate-500"/>
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-slate-300">
+          Estado de membresía (clave exacta)
+          <input value={membershipStatus} onChange={event => setMembershipStatus(event.target.value)} maxLength={40} placeholder="Ingresar estado existente" className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2.5 text-sm text-white placeholder:text-slate-500"/>
+        </label>
+        <label className="space-y-1 text-xs font-semibold text-slate-300">
+          Búsqueda
+          <input value={search} onChange={event => setSearch(event.target.value)} maxLength={120} placeholder="Correo, nombre o identificador" className="w-full rounded-lg border border-white/15 bg-slate-900 px-3 py-2.5 text-sm text-white placeholder:text-slate-500"/>
+        </label>
+        <div className="flex flex-wrap items-end gap-2 md:col-span-2 xl:col-span-4">
+          <button type="submit" disabled={loading} className="rounded-lg border border-cyan-200/30 bg-cyan-200/10 px-4 py-2.5 text-sm font-semibold text-cyan-100 disabled:opacity-50">{loading ? "Consultando…" : "Aplicar filtros"}</button>
+          <button type="button" disabled={loading} onClick={() => { setInstitutionId(""); setRoleKey(""); setMembershipStatus(""); setSearch(""); void loadPage(null); }} className="rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-300 disabled:opacity-50">Limpiar filtros</button>
+          {loaded && <span className="text-xs text-slate-500">Mostrando {items.length} registros cargados; no representa necesariamente el total global.</span>}
+        </div>
+      </form>
+
+      {error && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/10 p-3 text-sm text-rose-100">{error}</p>}
+
+      <div className="overflow-x-auto rounded-xl border border-white/10">
+        <table className="w-full min-w-[850px] text-left text-sm">
+          <thead className="bg-white/[0.04] text-xs uppercase tracking-wide text-slate-400">
+            <tr><th className="p-3">Persona / cuenta Auth</th><th className="p-3">Institución</th><th className="p-3">Perfiles</th><th className="p-3">Estado de membresía</th><th className="p-3">Actualización</th><th className="p-3">Detalle</th></tr>
+          </thead>
+          <tbody>
+            {items.map(item => (
+              <tr key={item.membership_id} className="border-t border-white/[0.07] align-top">
+                <td className="p-3"><p className="font-semibold text-white">{item.display_name || [item.first_name, item.last_name].filter(Boolean).join(" ") || "Nombre no informado"}</p><p className="mt-1 text-xs text-slate-400">{item.email || "Correo no informado"}</p><p className="mt-1 break-all font-mono text-[10px] text-slate-500">Auth: {item.user_id}</p></td>
+                <td className="p-3"><p className="text-slate-200">{item.institution_name}</p><p className="mt-1 text-xs text-slate-500">{item.institution_slug}</p></td>
+                <td className="p-3 text-slate-300">{item.roles?.length ? item.roles.map(role => role.name || role.key).join(", ") : "Sin perfiles"}</td>
+                <td className="p-3"><span className="rounded-full border border-white/15 px-2 py-1 text-xs text-slate-200">{item.membership_status}</span></td>
+                <td className="p-3 whitespace-nowrap text-xs text-slate-400">{dateTime(item.updated_at)}</td>
+                <td className="p-3"><button type="button" onClick={() => setSelected(item)} className="rounded-lg border border-cyan-200/25 px-3 py-1.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-200/10">Ver detalle</button></td>
+              </tr>
+            ))}
+            {!items.length && <tr><td colSpan={6} className="p-8 text-center text-sm text-slate-500">{loading ? "Cargando membresías…" : loaded ? "No hay membresías para los filtros aplicados." : "Aplicá los filtros para consultar las identidades globales."}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      {page?.has_more && page.next_cursor && (
+        <div className="flex justify-center">
+          <button type="button" disabled={loading} onClick={() => void loadPage(page.next_cursor, true)} className="rounded-lg border border-white/15 px-5 py-2.5 text-sm font-semibold text-slate-200 disabled:opacity-50">{loading ? "Cargando…" : "Cargar siguiente página"}</button>
+        </div>
+      )}
+
+      {selected && (
+        <section className="space-y-4 rounded-xl border border-cyan-200/20 bg-cyan-950/10 p-4" aria-label="Detalle de membresía">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><p className="text-[11px] font-bold tracking-[0.14em] text-cyan-200">DETALLE DE IDENTIDAD</p><h4 className="mt-1 text-lg font-bold text-white">{selected.display_name || [selected.first_name, selected.last_name].filter(Boolean).join(" ") || "Identidad sin nombre"}</h4></div>
+            <button type="button" onClick={() => setSelected(null)} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-300">Cerrar detalle</button>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <section className="space-y-2"><h5 className="font-semibold text-cyan-100">Cuenta Auth</h5><dl className="grid gap-2">{field("ID de usuario", selected.user_id)}{field("Correo de Auth", selected.email)}</dl></section>
+            <section className="space-y-2"><h5 className="font-semibold text-cyan-100">Perfil personal compartido</h5><dl className="grid gap-2">{field("Nombre", selected.first_name)}{field("Apellido", selected.last_name)}{field("Nombre visible", selected.display_name)}</dl></section>
+            <section className="space-y-2"><h5 className="font-semibold text-cyan-100">Membresía institucional</h5><dl className="grid gap-2">{field("ID de membresía", selected.membership_id)}{field("Institución", selected.institution_name)}{field("ID de institución", selected.institution_id)}{field("Estado", selected.membership_status)}{field("Perfiles asignados", selectedRoles)}{field("Subperfil Directivos", selected.director_subprofile)}{field("Creada", dateTime(selected.created_at))}{field("Actualizada", dateTime(selected.updated_at))}</dl></section>
+          </div>
+          <p className="text-xs text-slate-500">La vista no permite modificar la cuenta Auth, el perfil personal ni la membresía. Cada uno requiere un contrato de escritura independiente.</p>
+        </section>
+      )}
+    </section>
+  );
+}
