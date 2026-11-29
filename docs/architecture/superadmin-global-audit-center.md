@@ -34,3 +34,16 @@ La API existente conserva `GET /api/platform/audit` y `GET /api/platform/audit/:
 ## Alcance de esta entrega
 
 Se modificó la interfaz del Centro en `src/components/admin/platform-governance-panel.tsx`. Las rutas, RPC, tablas y políticas permanecen sin cambios. No se creó ni aplicó una migración. No se ejecutaron builds, pruebas, CI ni verificaciones avanzadas. No hubo cambios en Supabase ni Render.
+
+## Exportación de actividad auditada por identidad
+
+El detalle de identidad incorpora una exportación CSV separada por relación verificable:
+
+- `DETALLE_EVENTOS_ACTOR`: contiene únicamente los eventos efectivamente cargados en la consulta cuyo filtro es `actor_user_id` igual al UUID exacto de la cuenta Auth seleccionada.
+- `DETALLE_EVENTOS_POR_MEMBRESIA`: contiene únicamente eventos cargados por las consultas individuales de membresía, con `target_type = 'membership'` y `target_id` igual al `membership_id` exacto correspondiente.
+- `COBERTURA_POR_MEMBRESIA`: informa para cada membresía cargada si se consultó su historial, cuántos eventos se cargaron, si quedan páginas y si hubo error de consulta.
+- `RESUMEN_GENERAL`: identifica la cuenta, fecha de exportación, cantidades cargadas y advertencias de cobertura parcial.
+
+La exportación no dispara consultas adicionales ni intenta completar páginas automáticamente. Solo serializa los eventos que ya están presentes en el estado de la interfaz. Las membresías relacionadas que aún no se consultaron se informan como no consultadas; las páginas pendientes de membresías o eventos se marcan como cobertura parcial. Los errores de consulta quedan identificados y no se interpretan como ausencia de eventos.
+
+Cada fila conserva la clasificación de origen y los campos de evento devueltos por las consultas, incluida únicamente la metadata redactada. No se agregan eventos por coincidencias en correo, nombres o metadata, ni se mezclan los eventos de actor con los eventos dirigidos a membresías. La exportación no modifica la bitácora ni sustituye las consultas auditadas de lectura.
