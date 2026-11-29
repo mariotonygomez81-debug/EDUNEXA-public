@@ -14,6 +14,7 @@ type CloneJob = {
 };
 type ClonePreview = {
   source_institution_id: string; copy_mode: "configuration_only";
+  snapshot_updated_at?: string | null; preview_generated_at?: string;
   categories: { key: string; available: boolean; top_level_items: number }[];
   counts: Record<string, number>; excluded_data: string[];
   personal_data_copied: false; preview_only: true;
@@ -300,6 +301,7 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
                 {clonePreview.categories.map((category) => <span key={category.key} className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-slate-300">{category.key} · {category.top_level_items}</span>)}
               </div>
             </div>
+            <p className="text-[10px] leading-4 text-slate-400">Snapshot actualizado: {clonePreview.snapshot_updated_at ? new Date(clonePreview.snapshot_updated_at).toLocaleString("es-AR") : "fecha no informada"}. La vista previa es informativa: la configuración se vuelve a validar al ejecutar y puede cambiar si el origen se modifica.</p>
             <p className="text-[10px] leading-4 text-slate-400">Se excluyen siempre: usuarios y membresías, alumnos, tutores, matrículas, asistencias, calificaciones, boletines, mensajes, tickets y archivos personales. El destino se crea pendiente y no recibe miembros ni accesos.</p>
           </div>}
           <div className="grid gap-2 sm:grid-cols-2">
