@@ -13,6 +13,7 @@ type Delegation = {
   id: string; institution_name: string; institution_slug: string; status: string;
   module_scope: string[]; requested_by: string; approved_by: string | null;
   reason: string; expires_at: string; created_at: string;
+  institution_id: string; approved_at: string | null; revoked_at: string | null;
 };
 type CopilotPlan = {
   id: string; provider: "groq"; instruction: string; status: string; created_at: string;
@@ -38,6 +39,7 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
+  const [retryKeys, setRetryKeys] = useState<Record<string, string>>({});
   const [cloneSource, setCloneSource] = useState(institutions[0]?.id ?? "");
   const [cloneName, setCloneName] = useState("");
   const [cloneLegal, setCloneLegal] = useState("");
@@ -69,21 +71,31 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
   useEffect(() => { const timer = window.setTimeout(() => { void refresh(); }, 0); return () => window.clearTimeout(timer); }, [refresh]);
 
   async function send(path: string, body: Record<string, unknown> = {}, idempotent = false) {
+    const operationKey = path + ":" + JSON.stringify(body);
+    const idempotencyKey = idempotent ? (retryKeys[operationKey] ?? crypto.randomUUID()) : "";
+    if (idempotent && !retryKeys[operationKey]) {
+      setRetryKeys(current => ({ ...current, [operationKey]: idempotencyKey }));
+    }
     setBusy(path); setMessage("");
     try {
       const response = await fetch(path, {
         method: "POST", headers: {
           "Content-Type": "application/json",
-          ...(idempotent ? { "Idempotency-Key": crypto.randomUUID() } : {}),
+          ...(idempotent ? { "Idempotency-Key": idempotencyKey } : {}),
         }, body: JSON.stringify(body),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "La operación fue rechazada.");
+      if (idempotent) setRetryKeys(current => {
+        const next = { ...current }; delete next[operationKey]; return next;
+      });
       setMessage("Operación registrada. Se actualizó el estado del control.");
       await refresh();
       return true;
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "No se pudo completar la operación.");
+      setMessage(error instanceof Error
+        ? error.message + (idempotent ? " Si el resultado es incierto, reintentá sin cambiar los datos para reutilizar la misma clave idempotente." : "")
+        : "No se pudo completar la operación.");
       return false;
     } finally { setBusy(""); }
   }
@@ -125,7 +137,7 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
       setMessage("La revocación requiere un motivo de al menos 12 caracteres.");
       return;
     }
-    void send(`/api/platform/delegations/${id}/revoke`, { reason: reason.trim() });
+    void send(`/api/platform/delegations/${id}/revoke`, { reason: reason.trim() }, true);
   }
 
   return (
@@ -229,9 +241,19 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
           <div className="mt-3 space-y-2">
             {delegations.length ? delegations.map((item) => <div key={item.id} className="rounded-xl border border-white/10 p-3">
               <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-semibold text-white">{item.institution_name}</p><p className="mt-1 text-xs text-slate-400">{label(item.status)} · vence {new Date(item.expires_at).toLocaleString("es-AR")}</p></div><span className="font-mono text-[10px] text-slate-500">{item.id.slice(0, 8)}</span></div>
-              <p className="mt-2 text-xs text-slate-400">Módulos: {item.module_scope.map((key) => moduleOptions.find(([k]) => k === key)?.[1] ?? key).join(", ")}</p>
-              {item.status === "pending" && <button type="button" disabled={!!busy} onClick={() => void send(`/api/platform/delegations/${item.id}/approve`)} className="mt-3 rounded-lg border border-emerald-300/20 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50">Aprobar (segundo Superadministrador)</button>}
-              {item.status === "active" && <button type="button" disabled={!!busy} onClick={() => revokeDelegation(item.id)} className="mt-3 rounded-lg border border-rose-300/20 px-3 py-2 text-xs font-semibold text-rose-200 disabled:opacity-50">Revocar acceso</button>}
+              <p className="mt-2 text-xs text-slate-300">{item.reason}</p>
+              <p className="mt-2 text-xs text-slate-400">Módulos autorizados: {item.module_scope.map((key) => moduleOptions.find(([k]) => k === key)?.[1] ?? key).join(", ")}</p>
+              <div className="mt-3 grid gap-1 rounded-lg bg-slate-950/50 p-3 text-[10px] text-slate-500 sm:grid-cols-2">
+                <p>Solicitó: <span className="break-all text-slate-300">{item.requested_by}</span></p>
+                <p>Aprobó: <span className="break-all text-slate-300">{item.approved_by ?? "Sin aprobación"}</span></p>
+                <p>Fecha de solicitud: {new Date(item.created_at).toLocaleString("es-AR")}</p>
+                <p>Fecha de aprobación: {item.approved_at ? new Date(item.approved_at).toLocaleString("es-AR") : "—"}</p>
+                <p>Vencimiento: {new Date(item.expires_at).toLocaleString("es-AR")}</p>
+                <p>Revocación: {item.revoked_at ? new Date(item.revoked_at).toLocaleString("es-AR") : "—"}</p>
+                <p className="sm:col-span-2">Institución: {item.institution_id} · {item.institution_slug}</p>
+              </div>
+              {item.status === "pending" && <button type="button" disabled={!!busy} onClick={() => void send(`/api/platform/delegations/${item.id}/approve`, {}, true)} className="mt-3 rounded-lg border border-emerald-300/20 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50">Aprobar (segundo Superadministrador)</button>}
+              {(item.status === "active" || item.status === "expired" || item.status === "pending") && <button type="button" disabled={!!busy} onClick={() => revokeDelegation(item.id)} className="mt-3 ml-2 rounded-lg border border-rose-300/20 px-3 py-2 text-xs font-semibold text-rose-200 disabled:opacity-50">Revocar autorización</button>}
             </div>) : <p className="text-sm text-slate-500">No hay accesos delegados registrados.</p>}
           </div>
         </article>
