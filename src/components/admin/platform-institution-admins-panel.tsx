@@ -726,6 +726,10 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                                   <p className="mt-1 text-[10px] text-slate-400">{hasMore ? "Exportación parcial: existen más páginas disponibles; solo se incluirán los eventos cargados." : "Se incluirán únicamente los eventos cargados; no representa un total histórico global."}</p>
                                   <div className="mt-3">
                                     <p className="text-[11px] font-semibold text-slate-300">Columnas del CSV</p>
+                                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                                      <button type="button" onClick={() => setSelectedTraceCsvColumns(traceCsvColumnsDefault)} className="rounded-md border border-cyan-200/20 px-2 py-1 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/5">Seleccionar todas</button>
+                                      <button type="button" onClick={() => setSelectedTraceCsvColumns([...traceCsvColumnsDefault])} className="rounded-md border border-white/10 px-2 py-1 text-[10px] font-semibold text-slate-300 hover:bg-white/5">Restablecer selección predeterminada</button>
+                                    </div>
                                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
                                       {traceCsvColumnOptions.map((column) => (
                                         <label key={column.key} className="inline-flex items-center gap-1.5 text-[10px] text-slate-300">
