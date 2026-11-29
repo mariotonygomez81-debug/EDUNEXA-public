@@ -100,6 +100,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [expandedTraceAuditId, setExpandedTraceAuditId] = useState<string | null>(null);
   const [auditDetailErrors, setAuditDetailErrors] = useState<Record<string, string>>({});
   const [adminTraceId, setAdminTraceId] = useState<string | null>(null);
+  const [csvPreviewAdminId, setCsvPreviewAdminId] = useState<string | null>(null);
   const [traceActionFilter, setTraceActionFilter] = useState<"all" | "invite" | "approve">("all");
   const [traceOutcomeFilter, setTraceOutcomeFilter] = useState<"all" | "success" | "rejected" | "started" | "failed">("all");
   const [traceFiltersDirty, setTraceFiltersDirty] = useState(false);
@@ -704,10 +705,33 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                               </div>
                               <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[10px] text-slate-500">La exportación incluye solo estos eventos cargados y los filtros activos.</span>
-                                <button type="button" onClick={() => exportAdministratorTraceCsv(admin, events, traceActionFilter, traceOutcomeFilter, hasMore)} className="inline-flex items-center gap-2 rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-200/5">
-                                  Exportar CSV
+                                <button type="button" onClick={() => setCsvPreviewAdminId((current) => current === admin.membership_id ? null : admin.membership_id)} aria-expanded={csvPreviewAdminId === admin.membership_id} className="inline-flex items-center gap-2 rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-200/5">
+                                  {csvPreviewAdminId === admin.membership_id ? "Cerrar vista previa" : "Vista previa CSV"}
                                 </button>
                               </div>
+                              {csvPreviewAdminId === admin.membership_id && (
+                                <div className="mt-3 rounded-lg border border-cyan-200/15 bg-slate-950/60 p-3">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="text-xs font-semibold text-slate-200">Vista previa de exportación</p>
+                                    <span className="text-[10px] text-slate-400">{events.length} filas de datos · {events.length + 1} filas CSV con encabezado</span>
+                                  </div>
+                                  <p className="mt-1 text-[10px] text-slate-400">{hasMore ? "Exportación parcial: existen más páginas disponibles; solo se incluirán los eventos cargados." : "Se incluirán únicamente los eventos cargados; no representa un total histórico global."}</p>
+                                  <div className="mt-2 overflow-x-auto">
+                                    <table className="w-full min-w-[680px] border-collapse text-left text-[10px]">
+                                      <thead><tr className="border-b border-white/10 text-slate-400">
+                                        <th className="px-2 py-1.5">Fecha</th><th className="px-2 py-1.5">Acción</th><th className="px-2 py-1.5">Resultado</th><th className="px-2 py-1.5">Membresía</th><th className="px-2 py-1.5">Actor</th><th className="px-2 py-1.5">ID evento</th>
+                                      </tr></thead>
+                                      <tbody>{events.slice(0, 5).map((event) => (
+                                        <tr key={event.id} className="border-b border-white/[0.06] text-slate-300">
+                                          <td className="px-2 py-1.5 whitespace-nowrap">{event.occurred_at}</td><td className="px-2 py-1.5">{event.action}</td><td className="px-2 py-1.5">{event.outcome}</td><td className="px-2 py-1.5 break-all">{event.target_id ?? ""}</td><td className="px-2 py-1.5 break-all">{event.actor_user_id ?? ""}</td><td className="px-2 py-1.5 break-all">{event.id}</td>
+                                        </tr>
+                                      ))}</tbody>
+                                    </table>
+                                  </div>
+                                  <p className="mt-2 text-[10px] text-slate-500">Muestra de {Math.min(events.length, 5)} de {events.length} eventos cargados. Los filtros actuales: acción «{traceActionFilter}» y resultado «{traceOutcomeFilter}».</p>
+                                  <button type="button" onClick={() => exportAdministratorTraceCsv(admin, events, traceActionFilter, traceOutcomeFilter, hasMore)} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-200/5">Descargar CSV</button>
+                                </div>
+                              )}
                               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                                 <div><p className="text-[10px] text-slate-500">Invitaciones</p><p className="text-sm font-semibold text-slate-200">{summary.invitations}</p></div>
                                 <div><p className="text-[10px] text-slate-500">Aprobaciones</p><p className="text-sm font-semibold text-slate-200">{summary.approvals}</p></div>
