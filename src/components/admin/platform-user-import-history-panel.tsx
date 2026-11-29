@@ -152,7 +152,6 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
     const rows = [
       ["evento_id","fecha_hora","accion","resultado","institucion_id","solicitud_id","actor_id","destino_id","motivo","metadata"],
       ...visibleEvents.map(event => {
-        const detail = detailById[event.id];
         return [
           event.id,event.occurred_at,event.action,event.outcome,event.institution_id,
           event.request_id ?? "",event.actor_user_id,event.target_id,
@@ -214,7 +213,7 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-white">Solicitud</strong><code className="break-all text-xs text-cyan-100">{group.requestId.startsWith("evento:") ? "Sin ID de solicitud disponible" : group.requestId}</code></div>
             <EventRows events={group.events} />
           </div>
-        )) : <EventRows events={visibleEvents} details={details} onDetail={ensureDetail}/>}
+        )) : <EventRows events={visibleEvents} details={details} />}
         {!visibleEvents.length && !loading && <p className="rounded-lg border border-white/10 p-4 text-sm text-slate-400">No hay eventos cargados que coincidan con los filtros.</p>}
       </div>
       {hasMore && <div className="text-center"><button type="button" onClick={() => void loadHistory(false)} disabled={loadingMore || loading} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{loadingMore ? "Cargando…" : "Cargar más eventos por tipo"}</button></div>}
@@ -235,11 +234,11 @@ function EventRows({ events }: { events: AuditRow[] }) {
           <div className="min-w-0">
             <p className="break-all text-xs font-semibold text-white">{event.action}</p>
             <p className="mt-1 text-xs text-slate-400">{dateLabel(event.occurred_at)} · {event.outcome}</p>
-            <p className="mt-1 text-[11px] text-slate-500">{roleKey ? `Perfil: ${roleKey}` : "Perfil disponible en detalle"}{rowNumber !== null ? ` · Fila CSV: ${rowNumber}` : ""}{rowStatus ? ` · Validación: ${rowStatus}` : ""}</p>
+            <p className="mt-1 text-[11px] text-slate-500">{roleKey ? `Perfil: ${roleKey}` : "Perfil no informado en el evento"}{rowNumber !== null ? ` · Fila CSV: ${rowNumber}` : ""}{rowStatus ? ` · Validación: ${rowStatus}` : ""}</p>
           </div>
           
         </div>
-        {detail && <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
+        {<dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
           <div><dt className="text-slate-500">ID de solicitud</dt><dd className="break-all text-slate-200">{event.request_id || "No informado en el evento"}</dd></div>
           <div><dt className="text-slate-500">Destino</dt><dd className="break-all text-slate-200">{event.target_id || "No informado"}</dd></div>
           {event.reason && <div className="sm:col-span-2"><dt className="text-slate-500">Motivo / detalle</dt><dd className="whitespace-pre-wrap text-slate-200">{event.reason}</dd></div>}
