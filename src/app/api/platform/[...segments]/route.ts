@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient as createSupabaseAdminClient } from "@supabase/supabase-js";
 import { executeApprovedPlan } from "@/lib/platform/approved-plan-executor";
+import { getBackupStorageAvailability } from "@/lib/platform/backup-storage";
 import {
   platformRpc, readJson, requestId, requirePlatformSuperadmin, rpcErrorResponse, validUuid,
 } from "@/lib/auth/platform-api";
@@ -87,6 +88,12 @@ export async function GET(request: Request, route: RouteContext) {
     if (settings.error) return rpcErrorResponse(settings.error);
     if (requests.error) return rpcErrorResponse(requests.error);
     return json({ settings: settings.data ?? [], requests: requests.data ?? [] });
+  }
+  if (segments.length === 1 && segments[0] === "backups") {
+    const result = await platformRpc(auth.supabase, "platform_list_backup_center");
+    if (result.error) return rpcErrorResponse(result.error);
+    const center = result.data && typeof result.data === "object" ? result.data as Record<string, unknown> : {};
+    return json({ ...center, storageAdapter: getBackupStorageAvailability() });
   }
   if (segments.length === 1 && segments[0] === "institutions") {
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? "50") || 50));
@@ -200,6 +207,55 @@ export async function POST(request: Request, route: RouteContext) {
     const outcome = result.data as { conflict?: boolean; status?: string; request_id?: string } | null;
     if (outcome?.conflict) return json({ result: outcome, error: "La configuración cambió desde la última lectura. Actualizá los datos." }, 409);
     return json({ result: outcome }, outcome?.status === "pending" ? 202 : 200);
+  }
+  if (segments.length === 1 && segments[0] === "backups") {
+    if (body.scope !== "platform" || body.institutionId != null || !requiredReason(body.reason) || !key) {
+      return json({ error: "Esta etapa solo permite backup completo de plataforma; se requiere motivo e Idempotency-Key." }, 400);
+    }
+    result = await platformRpc(auth.supabase, "platform_request_backup", {
+      p_scope: "platform", p_institution_id: null, p_reason: text(body.reason),
+      p_request_id: requestIdValue, p_idempotency_key: key,
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    return json({ job: result.data }, 202);
+  }
+  if (segments.length === 3 && segments[0] === "backups" && segments[2] === "approve" && validUuid(segments[1])) {
+    if (!key) return json({ error: "Falta la cabecera Idempotency-Key." }, 400);
+    result = await platformRpc(auth.supabase, "platform_approve_backup", {
+      p_job_id: segments[1], p_request_id: requestIdValue, p_idempotency_key: key,
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    return json({ approval: result.data });
+  }
+  if (segments.length === 2 && segments[0] === "restores" && segments[1] === "preflight") {
+    if (!validUuid(body.artifactId) || !requiredReason(body.reason)) {
+      return json({ error: "Artefacto y motivo (mínimo 12 caracteres) son obligatorios." }, 400);
+    }
+    result = await platformRpc(auth.supabase, "platform_preflight_restore", {
+      p_artifact_id: body.artifactId, p_reason: text(body.reason), p_request_id: requestIdValue,
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    return json({ preflight: result.data });
+  }
+  if (segments.length === 1 && segments[0] === "restores") {
+    if (!validUuid(body.artifactId) || !body.preflightReport || typeof body.preflightReport !== "object"
+      || !requiredReason(body.reason) || !key) {
+      return json({ error: "Artefacto, preflight, motivo e Idempotency-Key son obligatorios." }, 400);
+    }
+    result = await platformRpc(auth.supabase, "platform_request_restore", {
+      p_artifact_id: body.artifactId, p_preflight_report: body.preflightReport,
+      p_reason: text(body.reason), p_request_id: requestIdValue, p_idempotency_key: key,
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    return json({ restore: result.data }, 202);
+  }
+  if (segments.length === 3 && segments[0] === "restores" && segments[2] === "approve" && validUuid(segments[1])) {
+    if (!key) return json({ error: "Falta la cabecera Idempotency-Key." }, 400);
+    result = await platformRpc(auth.supabase, "platform_approve_restore", {
+      p_restore_id: segments[1], p_request_id: requestIdValue, p_idempotency_key: key,
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    return json({ approval: result.data });
   }
 
   if (segments.length === 4 && segments[0] === "settings" && segments[1] === "global"
