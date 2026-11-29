@@ -108,12 +108,102 @@ const exportLoadedMembershipsCsv = (
   URL.revokeObjectURL(url);
 };
 
+
+type MembershipAuditSnapshot = { events: AuditEvent[]; hasMore: boolean; loaded: boolean; error: string };
+
+const exportIdentityAuditCsv = (
+  identity: GlobalMembership,
+  actorEvents: AuditEvent[],
+  actorHasMore: boolean,
+  memberships: GlobalMembership[],
+  membershipSnapshots: Record<string, MembershipAuditSnapshot>,
+  membershipsHasMore: boolean,
+) => {
+  const exportedAt = new Date().toISOString();
+  const loadedSnapshots = memberships
+    .map(membership => ({ membership, snapshot: membershipSnapshots[membership.membership_id] }))
+    .filter((entry): entry is { membership: GlobalMembership; snapshot: MembershipAuditSnapshot } => Boolean(entry.snapshot));
+  const membershipEvents = loadedSnapshots.flatMap(({ membership, snapshot }) =>
+    snapshot.events.map(event => ({ membership, event })),
+  );
+  const actorPartial = actorHasMore;
+  const membershipPartial = membershipsHasMore || loadedSnapshots.some(({ snapshot }) => !snapshot.loaded || snapshot.hasMore);
+  const rows: unknown[][] = [
+    ["seccion", "RESUMEN_GENERAL"],
+    ["identidad_auth_user_id", identity.user_id],
+    ["identidad_correo", identity.email || ""],
+    ["exportado_en_utc", exportedAt],
+    ["eventos_actor_cargados", actorEvents.length],
+    ["eventos_membresias_cargados", membershipEvents.length],
+    ["membresias_cargadas", memberships.length],
+    ["membresias_con_consulta_de_auditoria", loadedSnapshots.filter(({ snapshot }) => snapshot.loaded).length],
+    ["membresias_sin_consulta_de_auditoria", memberships.length - loadedSnapshots.length],
+    ["paginas_actor_pendientes", actorPartial ? "SI" : "NO"],
+    ["cobertura_membresias_parcial", membershipPartial ? "SI" : "NO"],
+    ["membresias_relacionadas_pendientes", membershipsHasMore ? "SI" : "NO"],
+    ["advertencia_cobertura", actorPartial || membershipPartial
+      ? "Exportación parcial: incluye únicamente eventos y páginas efectivamente cargados; no representa el historial completo."
+      : "Incluye únicamente las páginas efectivamente cargadas en esta sesión; no representa un total histórico independiente."],
+    [],
+    ["seccion", "COBERTURA_POR_MEMBRESIA"],
+    ["membership_id", "institucion_id", "institucion_nombre", "consulta_realizada", "eventos_cargados", "mas_paginas", "error_consulta"],
+    ...memberships.map(membership => {
+      const snapshot = membershipSnapshots[membership.membership_id];
+      return [
+        membership.membership_id, membership.institution_id, membership.institution_name,
+        snapshot?.loaded ? "SI" : snapshot?.error ? "ERROR" : "NO",
+        snapshot?.events.length ?? 0,
+        snapshot?.hasMore ? "SI" : "NO",
+        snapshot?.error || "",
+      ];
+    }),
+    [],
+    ["seccion", "DETALLE_EVENTOS_ACTOR"],
+    ["relacion", "actor_user_id exacto", "membership_id", "institucion_id", "institucion_nombre",
+      "event_id", "occurred_at", "actor_user_id", "action", "target_type", "target_id",
+      "outcome", "reason", "request_id", "metadata_redacted"],
+    ...actorEvents.map(event => [
+      "ACTOR", identity.user_id, "", "", "", event.id, event.occurred_at, event.actor_user_id,
+      event.action, event.target_type, event.target_id, event.outcome, event.reason,
+      event.request_id, JSON.stringify(event.metadata_redacted ?? {}),
+    ]),
+    [],
+    ["seccion", "DETALLE_EVENTOS_POR_MEMBRESIA"],
+    ["relacion", "membership_id exacto", "membership_id", "institucion_id", "institucion_nombre",
+      "event_id", "occurred_at", "actor_user_id", "action", "target_type", "target_id",
+      "outcome", "reason", "request_id", "metadata_redacted"],
+    ...membershipEvents.map(({ membership, event }) => [
+      "MEMBRESIA", membership.membership_id, membership.membership_id, membership.institution_id,
+      membership.institution_name, event.id, event.occurred_at, event.actor_user_id,
+      event.action, event.target_type, event.target_id, event.outcome, event.reason,
+      event.request_id, JSON.stringify(event.metadata_redacted ?? {}),
+    ]),
+  ];
+  const csvCell = (value: unknown) => {
+    const raw = String(value ?? "");
+    const safe = /^[=+@\\-\\t\\r]/.test(raw) ? "'" + raw : raw;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  };
+  const csv = "\\uFEFF" + rows.map(row => row.map(csvCell).join(",")).join("\\r\\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "edunexa-auditoria-identidad-" + identity.user_id + "-" + exportedAt.slice(0, 10) + ".csv";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+};
+
 function MembershipAuditActivity({
   membership,
   onOpenEvent,
+  onSnapshot,
 }: {
   membership: GlobalMembership;
   onOpenEvent: (eventId: string) => void;
+  onSnapshot: (membershipId: string, snapshot: MembershipAuditSnapshot) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -137,14 +227,19 @@ function MembershipAuditActivity({
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo consultar la actividad de esta membresía.");
       const rows = Array.isArray(data.events) ? data.events as AuditEvent[] : [];
       const visible = rows.slice(0, 50);
-      setEvents(current => append
-        ? [...current, ...visible.filter(event => !current.some(existing => existing.id === event.id))]
-        : visible);
-      setHasMore(rows.length > 50);
+      const nextEvents = append
+        ? [...events, ...visible.filter(event => !events.some(existing => existing.id === event.id))]
+        : visible;
+      const nextHasMore = rows.length > 50;
+      setEvents(nextEvents);
+      setHasMore(nextHasMore);
+      onSnapshot(membership.membership_id, { events: nextEvents, hasMore: nextHasMore, loaded: true, error: "" });
       setCursor(visible.length ? { occurred_at: visible[visible.length - 1].occurred_at, id: visible[visible.length - 1].id } : null);
       setLoaded(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Error al consultar la actividad de la membresía.");
+      const message = cause instanceof Error ? cause.message : "Error al consultar la actividad de la membresía.";
+      setError(message);
+      onSnapshot(membership.membership_id, { events: append ? events : [], hasMore: append ? hasMore : false, loaded: false, error: message });
       if (!append) { setEvents([]); setHasMore(false); setCursor(null); }
     } finally { setLoading(false); }
   }
@@ -188,6 +283,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   const [relatedLoading, setRelatedLoading] = useState(false);
   const [relatedError, setRelatedError] = useState("");
   const [activity, setActivity] = useState<AuditEvent[]>([]);
+  const [membershipAuditSnapshots, setMembershipAuditSnapshots] = useState<Record<string, MembershipAuditSnapshot>>({});
   const [activityHasMore, setActivityHasMore] = useState(false);
   const [activityCursor, setActivityCursor] = useState<{ occurred_at: string; id: string } | null>(null);
   const [activityLoading, setActivityLoading] = useState(false);
@@ -302,6 +398,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
     setRelatedMemberships([]);
     setRelatedPage(null);
     setActivity([]);
+    setMembershipAuditSnapshots({});
     setActivityCursor(null);
     setActivityHasMore(false);
     setAuditDetail(null);
@@ -400,14 +497,14 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
             {relatedLoading && <p className="text-sm text-slate-400">Consultando membresías asociadas…</p>}
             {!relatedLoading && !relatedMemberships.length && !relatedError && <p className="text-sm text-slate-500">La consulta no devolvió membresías.</p>}
             {relatedMemberships.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="text-slate-400"><tr><th className="p-2">Institución</th><th className="p-2">ID membresía</th><th className="p-2">Perfiles de esa institución</th><th className="p-2">Subperfil</th><th className="p-2">Estado</th><th className="p-2">Actualizada</th></tr></thead><tbody>{relatedMemberships.map(membership => <tr key={membership.membership_id} className="border-t border-white/10"><td className="p-2 text-slate-200">{membership.institution_name}<span className="block text-slate-500">{membership.institution_slug}</span></td><td className="p-2 break-all font-mono text-slate-400">{membership.membership_id}</td><td className="p-2 text-slate-300">{membership.roles?.length ? membership.roles.map(role => role.name || role.key).join(", ") : "Sin perfiles"}</td><td className="p-2 text-slate-300">{membership.director_subprofile || "—"}</td><td className="p-2 text-slate-300">{membership.membership_status}</td><td className="p-2 whitespace-nowrap text-slate-400">{dateTime(membership.updated_at)}</td></tr>)}</tbody></table></div>}
-            {relatedMemberships.map(membership => <MembershipAuditActivity key={membership.membership_id} membership={membership} onOpenEvent={openAuditDetail} />)}
+            {relatedMemberships.map(membership => <MembershipAuditActivity key={membership.membership_id} membership={membership} onOpenEvent={openAuditDetail} onSnapshot={(membershipId, snapshot) => setMembershipAuditSnapshots(current => ({ ...current, [membershipId]: snapshot }))} />)}
             {relatedPage?.has_more && relatedPage.next_cursor && <div className="flex justify-center"><button type="button" disabled={relatedLoading} onClick={() => void loadUserMemberships(selected.user_id, relatedPage.next_cursor, true)} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{relatedLoading ? "Cargando…" : "Cargar más membresías"}</button></div>}
             {relatedPage?.has_more && <p className="text-xs text-amber-200">Hay más páginas pendientes; la lista de membresías asociadas todavía es parcial.</p>}
           </section>
           <section className="space-y-3 rounded-lg border border-white/10 bg-black/10 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><h5 className="font-semibold text-white">Actividad auditada de esta identidad</h5><p className="text-xs text-slate-400">Vinculación exacta por actor_user_id = {selected.user_id}. No incluye operaciones donde la identidad solo sea objetivo o destinataria.</p></div>
-              <span className="text-xs text-slate-400">{activity.length} eventos cargados</span>
+              <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-slate-400">{activity.length} eventos cargados</span><button type="button" disabled={!activity.length && !Object.values(membershipAuditSnapshots).some(snapshot => snapshot.loaded && snapshot.events.length > 0)} onClick={() => void exportIdentityAuditCsv(selected, activity, activityHasMore, relatedMemberships, membershipAuditSnapshots, Boolean(relatedPage?.has_more))} className="rounded-lg border border-emerald-200/25 px-3 py-1.5 text-xs font-semibold text-emerald-100 disabled:opacity-40">Exportar actividad CSV</button></div>
             </div>
             {activityError && <p role="alert" className="text-sm text-rose-200">{activityError}</p>}
             {activityLoading && <p className="text-sm text-slate-400">Consultando eventos de auditoría…</p>}
