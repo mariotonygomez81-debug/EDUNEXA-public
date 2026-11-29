@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Activity, KeyRound, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { Activity, Download, KeyRound, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 
 type Superadmin = { user_id: string; email: string | null; created_at: string; last_sign_in_at: string | null };
 type ChangeRequest = {
@@ -52,7 +52,7 @@ export default function PlatformGovernancePanel() {
         fetch("/api/platform/superadmins",{cache:"no-store"}),
         fetch("/api/platform/superadmins/requests?limit=50",{cache:"no-store"}),
         fetch(`/api/platform/audit?${new URLSearchParams({
-          limit:"30",
+          limit:String(AUDIT_PAGE_SIZE + 1),
           ...(auditSearch.trim()?{search:auditSearch.trim()}:{}),
           ...(auditInstitution.trim()?{institutionId:auditInstitution.trim()}:{}),
           ...(auditAction.trim()?{action:auditAction.trim()}:{}),
@@ -74,9 +74,61 @@ export default function PlatformGovernancePanel() {
   },[auditSearch,auditInstitution,auditAction,auditActor,auditOutcome]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => { void refresh(); }, 0);
+    const timer = window.setTimeout(() => { void refresh(); }, 350);
     return () => window.clearTimeout(timer);
   }, [refresh]);
+
+  async function loadMoreAuditEvents() {
+    if (!auditHasMore || auditLoadingMore || events.length === 0) return;
+    const last = events[events.length - 1];
+    const params = new URLSearchParams({
+      limit: String(AUDIT_PAGE_SIZE + 1),
+      before: last.occurred_at,
+      beforeId: last.id,
+      ...(auditSearch.trim() ? { search: auditSearch.trim() } : {}),
+      ...(auditInstitution.trim() ? { institutionId: auditInstitution.trim() } : {}),
+      ...(auditAction.trim() ? { action: auditAction.trim() } : {}),
+      ...(auditActor.trim() ? { actorUserId: auditActor.trim() } : {}),
+      ...(auditOutcome ? { outcome: auditOutcome } : {}),
+    });
+    setAuditLoadingMore(true);
+    setAuditError("");
+    try {
+      const response = await fetch(`/api/platform/audit?${params.toString()}`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo cargar la página siguiente.");
+      const rows: AuditEvent[] = Array.isArray(data.events) ? data.events : [];
+      const visibleRows = rows.slice(0,AUDIT_PAGE_SIZE);
+      setEvents(current => {
+        const known = new Set(current.map(item => item.id));
+        return [...current,...visibleRows.filter(item => !known.has(item.id))];
+      });
+      setAuditHasMore(rows.length > AUDIT_PAGE_SIZE);
+    } catch (error) {
+      setAuditError(error instanceof Error ? error.message : "No se pudo cargar la página siguiente.");
+    } finally {
+      setAuditLoadingMore(false);
+    }
+  }
+
+  function exportLoadedAuditEvents() {
+    if (events.length === 0) return;
+    const columns: (keyof AuditEvent)[] = [
+      "id","occurred_at","actor_user_id","action","target_type","target_id",
+      "institution_id","reason","request_id","outcome","metadata_redacted",
+    ];
+    const csv = [
+      columns.map(auditCsvCell).join(","),
+      ...events.map(event => columns.map(column => auditCsvCell(event[column])).join(",")),
+    ].join("\r\n");
+    const blob = new Blob(["\\uFEFF",csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `edunexa-auditoria-eventos-cargados-${new Date().toISOString().replace(/[:.]/g,"-")}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
 
   async function send(url:string,body?:Record<string,unknown>) {
     const operationKey=url+":"+JSON.stringify(body??{});
@@ -164,9 +216,16 @@ export default function PlatformGovernancePanel() {
         </select>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] text-slate-500">{events.length} eventos cargados · Aplicá filtros para acotar la búsqueda</p>
-        <button type="button" onClick={()=>void refresh()} disabled={loading||!!busy} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">Aplicar filtros</button>
+        <div>
+          <p className="text-[11px] text-slate-300">{events.length} eventos cargados en esta consulta</p>
+          <p className="text-[10px] text-slate-500">{auditHasMore ? "Hay más resultados disponibles. La exportación incluye únicamente los eventos cargados." : "No hay más páginas según la consulta actual."}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={exportLoadedAuditEvents} disabled={events.length===0} className="inline-flex items-center gap-2 rounded-lg border border-cyan-200/20 px-3 py-2 text-xs text-cyan-100 disabled:opacity-40"><Download size={13}/>Exportar eventos cargados CSV</button>
+          <button type="button" onClick={()=>void refresh()} disabled={loading||!!busy} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">Aplicar filtros</button>
+        </div>
       </div>
+      {auditError&&<p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-xs text-rose-200">{auditError}</p>}
       {events.length===0?<p className="rounded-xl border border-white/10 p-4 text-sm text-slate-500">No hay eventos para esos filtros.</p>:<div className="space-y-2">{events.map(event=><article key={event.id} className="grid gap-2 rounded-xl border border-white/10 bg-slate-950/40 p-3 md:grid-cols-[170px_1fr_auto]">
         <div><p className="text-xs font-semibold text-white">{dateLabel(event.occurred_at)}</p><p className="mt-1 text-[10px] text-slate-500">{event.outcome}</p></div>
         <div><p className="text-sm font-semibold text-cyan-100">{event.action}</p><p className="mt-1 text-xs text-slate-300">{event.reason}</p><p className="mt-1 break-all font-mono text-[10px] text-slate-600">Actor {event.actor_user_id} · {event.target_type} {event.target_id||""}</p></div>
@@ -176,12 +235,23 @@ export default function PlatformGovernancePanel() {
         </div>
       </article>)}</div>}
       {selectedAuditEvent&&<div className="rounded-xl border border-cyan-200/20 bg-slate-950/70 p-4">
-        <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold text-white">Detalle del evento</h3><button type="button" onClick={()=>setSelectedAuditEvent(null)} className="text-xs text-slate-400">Cerrar</button></div>
-        <p className="mt-2 break-all font-mono text-[10px] text-slate-400">{selectedAuditEvent.id} · {selectedAuditEvent.request_id}</p>
-        <p className="mt-2 text-xs text-slate-200">{selectedAuditEvent.action} · {selectedAuditEvent.outcome}</p>
-        <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words text-[11px] text-slate-400">{JSON.stringify(selectedAuditEvent.metadata_redacted,null,2)}</pre>
+        <div className="flex items-center justify-between gap-2"><h3 className="text-sm font-semibold text-white">Detalle del evento · lectura redactada</h3><button type="button" onClick={()=>setSelectedAuditEvent(null)} className="text-xs text-slate-400">Cerrar</button></div>
+        <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
+          <div><dt className="text-slate-500">Fecha y hora</dt><dd className="mt-1 text-slate-200">{dateLabel(selectedAuditEvent.occurred_at)}</dd></div>
+          <div><dt className="text-slate-500">Resultado</dt><dd className="mt-1 text-slate-200">{selectedAuditEvent.outcome}</dd></div>
+          <div><dt className="text-slate-500">Acción</dt><dd className="mt-1 break-all text-slate-200">{selectedAuditEvent.action}</dd></div>
+          <div><dt className="text-slate-500">Actor</dt><dd className="mt-1 break-all font-mono text-slate-200">{selectedAuditEvent.actor_user_id}</dd></div>
+          <div><dt className="text-slate-500">Objetivo</dt><dd className="mt-1 break-all text-slate-200">{selectedAuditEvent.target_type} · {selectedAuditEvent.target_id||"Sin identificador"}</dd></div>
+          <div><dt className="text-slate-500">Institución</dt><dd className="mt-1 break-all font-mono text-slate-200">{selectedAuditEvent.institution_id||"Evento global"}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-slate-500">Motivo</dt><dd className="mt-1 whitespace-pre-wrap text-slate-200">{selectedAuditEvent.reason||"No informado en el evento"}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-slate-500">ID del evento</dt><dd className="mt-1 break-all font-mono text-slate-300">{selectedAuditEvent.id}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-slate-500">ID de correlación / solicitud</dt><dd className="mt-1 break-all font-mono text-slate-300">{selectedAuditEvent.request_id||"No informado"}</dd></div>
+        </dl>
+        <div className="mt-3"><p className="text-xs font-semibold text-slate-300">Metadata redactada</p><pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/30 p-3 text-[11px] text-slate-400">{JSON.stringify(selectedAuditEvent.metadata_redacted,null,2)}</pre></div>
       </div>}
-      {auditHasMore&&events.length>0&&<button type="button" onClick={async()=>{const last=events[events.length-1];const params=new URLSearchParams({limit:"30",before:last.occurred_at,beforeId:last.id,...(auditSearch.trim()?{search:auditSearch.trim()}:{}),...(auditInstitution.trim()?{institutionId:auditInstitution.trim()}:{}),...(auditAction.trim()?{action:auditAction.trim()}:{}),...(auditActor.trim()?{actorUserId:auditActor.trim()}:{}),...(auditOutcome?{outcome:auditOutcome}:{})});const response=await fetch(`/api/platform/audit?${params.toString()}`,{cache:"no-store"});const data=await response.json().catch(()=>({}));if(response.ok){const rows=Array.isArray(data.events)?data.events:[];setEvents(current=>[...current,...rows]);setAuditHasMore(rows.length===30);}}} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-200">Cargar más</button>}
+      {auditHasMore&&events.length>0&&<button type="button" onClick={()=>void loadMoreAuditEvents()} disabled={auditLoadingMore} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">
+        {auditLoadingMore?<Loader2 size={13} className="animate-spin"/>:<RefreshCw size={13}/>} Cargar siguiente página
+      </button>}
       <p className="text-[11px] text-slate-500">La lectura de la bitácora también queda auditada. El detalle expone únicamente metadata previamente redactada.</p>
     </section>
   </div>;
