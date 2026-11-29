@@ -465,3 +465,22 @@ La migración `20261129130000_superadmin_delegation_lifecycle_idempotency.sql` i
 El espacio de soporte delegado limpia los datos consultados y bloquea nuevas consultas al alcanzar el vencimiento. Además, comprueba el vencimiento al recibir una respuesta para evitar mostrar datos de una consulta que haya finalizado después de expirar el acceso. La autorización definitiva sigue siendo la validación del servidor en cada lectura.
 
 Los cambios quedan versionados en `feature/EDUNEXA-MODELES`. La nueva migración no fue aplicada a Supabase y no se realizaron cambios en Render.
+
+### Copiloto EDUNEXA — planes Groq, aprobación y ejecución acotada
+
+El Copiloto utiliza exclusivamente el endpoint Groq configurado en servidor (GROQ_API_KEY y el modelo configurado para plataforma/informes). La instrucción se trata como contenido no confiable y se rechazan patrones de credenciales y datos personales antes de enviarla. La respuesta debe ser JSON válido y se valida contra la allowlist de ejecución antes de persistirla.
+
+El alcance ejecutable vigente está deliberadamente limitado a dos acciones de GitHub en el repositorio mariotonygomez81-debug/EDUNEXA-public y la rama fija feature/EDUNEXA-MODELES:
+
+- review_repository: lectura de metadatos del repositorio.
+- run_ci: despacho de un workflow GitHub sobre la rama autorizada.
+
+El adaptador valida el plan completo antes de realizar llamadas externas. Rechaza cualquier sistema o acción fuera de esa allowlist. No crea ramas, PR, commits, ni modifica archivos. No consulta ni modifica Supabase alojado, no aplica migraciones, no llama a Render y no despliega. El despacho CI no es reversible; la interfaz pide confirmación explícita antes de ejecutarlo y el resultado se conserva como evidencia.
+
+El ciclo persistido utiliza la tabla existente private.platform_ai_change_plans y los estados ya definidos: pending, approved, executing, executed, failed y rejected. La aprobación exige una identidad Superadministradora distinta del solicitante. La reclamación de ejecución vuelve a comprobar que quien ejecuta sea el aprobador independiente y cambia el estado bajo bloqueo transaccional; una segunda ejecución no puede reclamar el mismo plan aprobado.
+
+La migración 20261129150000_superadmin_copilot_plan_lifecycle.sql completa el RPC de listado que ya consume la ruta GET, devolviendo plan completo, solicitante, aprobador, fechas y resumen de ejecución, con lectura auditada. Incorpora wrappers idempotentes para creación y aprobación. Los reintentos de creación se identifican por actor, clave y la instrucción original; una nueva respuesta de Groq no sustituye el plan ya persistido para esa clave. La aprobación conserva su resultado ante reintentos. La ejecución externa no usa una clave de idempotencia que pudiera reproducir un efecto externo: se protege mediante la transición única de approved a executing.
+
+La interfaz muestra el plan íntegro antes de aprobar: resumen, riesgo, recursos declarados, cada paso y sus parámetros, requisito de segunda aprobación, reversión declarada, solicitante, aprobador y fechas. Después de la ejecución muestra las acciones y referencias que devolvió el adaptador. Los recursos afectados y el procedimiento de reversión son declaraciones del plan generado, no garantías del sistema; la única evidencia de ejecución es el resultado registrado por el adaptador y la auditoría.
+
+La migración y los cambios de API/interfaz están versionados en feature/EDUNEXA-MODELES. La migración no fue aplicada a Supabase. No se ejecutaron builds, pruebas, workflows ni despliegues; no hubo cambios en Supabase ni Render.
