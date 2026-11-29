@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, Loader2, Play, RefreshCw, ShieldCheck } from "lucide-react";
 
 type Institution = { id: string; display_name: string; legal_name: string; slug: string };
@@ -71,6 +71,38 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
   const [delegationReason, setDelegationReason] = useState("");
   const [duration, setDuration] = useState("15");
   const [scope, setScope] = useState<string[]>(["administrador"]);
+  const [reconciliationSearch, setReconciliationSearch] = useState("");
+  const [reconciliationInstitution, setReconciliationInstitution] = useState("all");
+  const [reconciliationStatus, setReconciliationStatus] = useState("all");
+
+  const normalizedSearch = reconciliationSearch.trim().toLocaleLowerCase("es");
+  const matchesReconciliation = useCallback((values: unknown[]) => {
+    const haystack = values.filter((value) => value !== null && value !== undefined)
+      .map((value) => typeof value === "string" ? value : JSON.stringify(value))
+      .join(" ").toLocaleLowerCase("es");
+    return (!normalizedSearch || haystack.includes(normalizedSearch));
+  }, [normalizedSearch]);
+
+  const reconciledClones = useMemo(() => clones.filter((job) =>
+    (reconciliationInstitution === "all" || job.source_institution_id === reconciliationInstitution || job.target_institution_id === reconciliationInstitution)
+    && (reconciliationStatus === "all" || job.status === reconciliationStatus)
+    && matchesReconciliation([job.id, job.source_name, job.target_name, job.source_institution_id, job.target_institution_id, job.requested_by, job.approved_by, job.reason, job.last_error_code, job.result_summary])
+  ), [clones, reconciliationInstitution, reconciliationStatus, matchesReconciliation]);
+  const reconciledPlans = useMemo(() => plans.filter((item) =>
+    (reconciliationStatus === "all" || item.status === reconciliationStatus)
+    && matchesReconciliation([item.id, item.instruction, item.plan, item.requested_by, item.approved_by, item.execution_summary])
+  ), [plans, reconciliationStatus, matchesReconciliation]);
+  const reconciledDelegations = useMemo(() => delegations.filter((item) =>
+    (reconciliationInstitution === "all" || item.institution_id === reconciliationInstitution)
+    && (reconciliationStatus === "all" || item.status === reconciliationStatus)
+    && matchesReconciliation([item.id, item.institution_name, item.institution_slug, item.institution_id, item.reason, item.requested_by, item.approved_by, item.module_scope])
+  ), [delegations, reconciliationInstitution, reconciliationStatus, matchesReconciliation]);
+
+  const expiredCloneLeases = reconciledClones.filter((job) =>
+    job.status === "running" && !!job.lease_expires_at && new Date(job.lease_expires_at).getTime() <= Date.now() && job.attempt_count < 3
+  );
+  const exhaustedCloneJobs = reconciledClones.filter((job) => job.status === "failed");
+  const failedCopilotPlans = reconciledPlans.filter((item) => item.status === "failed");
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -191,6 +223,52 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
         </button>
       </header>
       {message && <p role="status" className="rounded-xl border border-cyan-200/20 bg-cyan-200/[0.06] px-4 py-3 text-sm text-cyan-100">{message}</p>}
+      <article className="space-y-4 rounded-2xl border border-amber-200/20 bg-amber-950/15 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><p className="text-[11px] font-bold tracking-[0.16em] text-amber-200">CONTROL TRANSVERSAL</p>
+            <h3 className="mt-1 text-lg font-bold text-white">Conciliación de operaciones privilegiadas</h3>
+            <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">Consulta conjunta de clonaciones, planes del Copiloto y accesos delegados cargados por sus contratos actuales. Los filtros no amplían la consulta ni generan estados nuevos.</p></div>
+          <span className="rounded-lg border border-white/10 px-3 py-2 text-[10px] text-slate-400">Cobertura: registros cargados en esta sesión</span>
+        </div>
+        <div className="grid gap-2 md:grid-cols-3">
+          <input value={reconciliationSearch} onChange={(event) => setReconciliationSearch(event.target.value)} placeholder="Buscar ID, institución, motivo, actor o error" aria-label="Buscar operaciones privilegiadas" className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white md:col-span-1"/>
+          <select value={reconciliationInstitution} onChange={(event) => setReconciliationInstitution(event.target.value)} aria-label="Filtrar por institución" className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white">
+            <option value="all">Todas las instituciones</option>
+            {institutions.map((institution) => <option key={institution.id} value={institution.id}>{institution.display_name}</option>)}
+          </select>
+          <select value={reconciliationStatus} onChange={(event) => setReconciliationStatus(event.target.value)} aria-label="Filtrar por estado registrado" className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white">
+            <option value="all">Todos los estados registrados</option>
+            {[...new Set([...clones.map((item) => item.status), ...plans.map((item) => item.status), ...delegations.map((item) => item.status)])].sort().map((status) => <option key={status} value={status}>{label(status)}</option>)}
+          </select>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3"><p className="text-[10px] text-slate-500">Clonaciones coincidentes</p><p className="mt-1 text-2xl font-bold text-white">{reconciledClones.length}</p></div>
+          <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3"><p className="text-[10px] text-slate-500">Leases vencidos · intentos disponibles</p><p className="mt-1 text-2xl font-bold text-amber-200">{expiredCloneLeases.length}</p></div>
+          <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3"><p className="text-[10px] text-slate-500">Clonaciones registradas como fallidas</p><p className="mt-1 text-2xl font-bold text-rose-200">{exhaustedCloneJobs.length}</p></div>
+          <div className="rounded-xl border border-white/10 bg-slate-950/50 p-3"><p className="text-[10px] text-slate-500">Planes del Copiloto fallidos</p><p className="mt-1 text-2xl font-bold text-rose-200">{failedCopilotPlans.length}</p></div>
+        </div>
+        <div className="space-y-2">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-300">Elementos que requieren revisión</h4>
+          {expiredCloneLeases.map((job) => <div key={job.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200/20 bg-amber-200/[0.04] p-3">
+            <div><p className="text-xs font-semibold text-amber-100">Lease vencido · clonación {job.id.slice(0, 8)}</p><p className="mt-1 text-[10px] text-slate-400">{job.source_name} → {job.target_name} · intento {job.attempt_count}/3 · venció {new Date(job.lease_expires_at!).toLocaleString("es-AR")}</p></div>
+            <span className="text-[10px] text-amber-100">Recuperación disponible mediante la cola existente</span>
+          </div>)}
+          {exhaustedCloneJobs.map((job) => <div key={job.id} className="rounded-lg border border-rose-200/15 p-3">
+            <p className="text-xs font-semibold text-rose-100">Clonación fallida · {job.id.slice(0, 8)}</p><p className="mt-1 text-[10px] text-slate-400">{job.last_error_code ?? "El registro no informa código de error"} · intentos {job.attempt_count}/3. No se ofrece reintento porque el contrato actual no expone una operación de reinicio para este estado.</p>
+          </div>)}
+          {failedCopilotPlans.map((item) => <div key={item.id} className="rounded-lg border border-rose-200/15 p-3">
+            <p className="text-xs font-semibold text-rose-100">Plan del Copiloto fallido · {item.id.slice(0, 8)}</p><p className="mt-1 text-[10px] text-slate-400">{item.instruction} · El contrato actual no expone reejecución ni compensación desde el panel.</p>
+          </div>)}
+          {!expiredCloneLeases.length && !exhaustedCloneJobs.length && !failedCopilotPlans.length && <p className="rounded-lg border border-white/10 p-3 text-xs text-slate-500">No hay incidencias de estos tipos entre los registros cargados que coinciden con los filtros. Esto no certifica ausencia fuera de la ventana devuelta por el backend.</p>}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
+          <p className="text-[10px] leading-4 text-slate-500">Las clonaciones con lease vencido se recuperan solo a través del trabajador autorizado, que vuelve a validar el trabajo y respeta el límite de tres intentos. Los fallos del Copiloto y los trabajos agotados quedan visibles, sin acciones ficticias.</p>
+          {expiredCloneLeases.length > 0 && <button type="button" disabled={!!busy} onClick={() => {
+            const accepted = window.confirm("La cola existente reclamará un trabajo elegible y volverá a validar sus condiciones. No se reiniciarán trabajos agotados ni planes del Copiloto. ¿Continuar?");
+            if (accepted) void send("/api/platform/clones/execute-next");
+          }} className="rounded-lg border border-amber-200/30 px-3 py-2 text-xs font-semibold text-amber-100 disabled:opacity-50">Recuperar mediante trabajador autorizado</button>}
+        </div>
+      </article>
 
       <div className="grid gap-4 xl:grid-cols-[0.9fr_1.1fr]">
         <form onSubmit={createCopilotPlan} className="space-y-3 rounded-2xl border border-cyan-200/15 bg-cyan-950/30 p-5">
@@ -204,7 +282,7 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
         <article className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
           <h3 className="font-semibold text-white">Planes y aprobaciones del Copiloto</h3>
           <div className="mt-3 max-h-[360px] space-y-2 overflow-auto">
-            {plans.length ? plans.map((item) => <div key={item.id} className="rounded-xl border border-white/10 p-3">
+            {reconciledPlans.length ? reconciledPlans.map((item) => <div key={item.id} className="rounded-xl border border-white/10 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wide text-cyan-200">{item.plan.category ?? "Plan"} · {label(item.status)}</p>
                 <span className="font-mono text-[10px] text-slate-500">{item.id}</span>
@@ -344,7 +422,7 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
         <article className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
           <h3 className="font-semibold text-white">Cola de clonación</h3>
           <div className="mt-3 space-y-2">
-            {clones.length ? clones.map((job) => <div key={job.id} className="rounded-xl border border-white/10 p-3">
+            {reconciledClones.length ? reconciledClones.map((job) => <div key={job.id} className="rounded-xl border border-white/10 p-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div><p className="text-sm font-semibold text-white">{job.source_name} → {job.target_name}</p><p className="mt-1 text-xs text-slate-400">{label(job.status)} · {job.copy_mode}</p></div>
                 <span className="font-mono text-[10px] text-slate-500">{job.id.slice(0, 8)}</span>
@@ -379,7 +457,7 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
         <article className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
           <h3 className="font-semibold text-white">Accesos delegados</h3>
           <div className="mt-3 space-y-2">
-            {delegations.length ? delegations.map((item) => <div key={item.id} className="rounded-xl border border-white/10 p-3">
+            {reconciledDelegations.length ? reconciledDelegations.map((item) => <div key={item.id} className="rounded-xl border border-white/10 p-3">
               <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-semibold text-white">{item.institution_name}</p><p className="mt-1 text-xs text-slate-400">{label(item.status)} · vence {new Date(item.expires_at).toLocaleString("es-AR")}</p></div><span className="font-mono text-[10px] text-slate-500">{item.id.slice(0, 8)}</span></div>
               <p className="mt-2 text-xs text-slate-300">{item.reason}</p>
               <p className="mt-2 text-xs text-slate-400">Módulos autorizados: {item.module_scope.map((key) => moduleOptions.find(([k]) => k === key)?.[1] ?? key).join(", ")}</p>
