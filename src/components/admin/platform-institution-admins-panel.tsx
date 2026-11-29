@@ -302,7 +302,10 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       membershipInvite: null, membershipApprove: null, actorInvite: null, actorApprove: null,
     };
     const emptyMore: AdminTraceState["hasMore"] = {
-      membershipInvite: true, membershipApprove: true, actorInvite: true, actorApprove: true,
+      membershipInvite: traceActionFilter !== "approve",
+      membershipApprove: traceActionFilter !== "invite",
+      actorInvite: traceActionFilter !== "approve",
+      actorApprove: traceActionFilter !== "invite",
     };
     setAdminTraces((current) => ({
       ...current,
