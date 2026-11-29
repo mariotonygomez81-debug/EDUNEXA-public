@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
+import type { Json } from "@/types/database.types";
 function field(d:FormData,k:string){const v=d.get(k);return typeof v==="string"?v.trim():"";}
 async function adminContext(slug:string,permission="institution.manage"){
  const supabase=await createClient();const {data:{user}}=await supabase.auth.getUser();if(!user)redirect("/login");
@@ -43,7 +44,10 @@ export async function bulkImportStudents(slug:string,academicYearId:string,divis
  if(clean.some(r=>!r.student_number||r.first_name.length<2||r.last_name.length<2||(r.birth_date&&!/^\d{4}-\d{2}-\d{2}$/.test(r.birth_date))))redirect(`/dashboard/${slug}/admin/importacion?error=invalid`);
  if(new Set(clean.map(r=>r.student_number.toLowerCase())).size!==clean.length)redirect(`/dashboard/${slug}/admin/importacion?error=duplicates`);
  const {supabase,institution}=await adminContext(slug,"students.manage");const {data,error}=await supabase.rpc("import_students_to_division",{p_institution_id:institution.id,p_academic_year_id:academicYearId,p_division_id:divisionId,p_rows:clean});
- if(error)redirect(`/dashboard/${slug}/admin/importacion?error=import`);revalidatePath(`/dashboard/${slug}/students`);revalidatePath(`/dashboard/${slug}/admin`);redirect(`/dashboard/${slug}/admin/importacion?imported=${Number(data?.imported??clean.length)}`);
+ if(error)redirect(`/dashboard/${slug}/admin/importacion?error=import`);
+  const importResult=data&&typeof data==="object"&&!Array.isArray(data)?data as {imported?:number}:null;
+  revalidatePath(`/dashboard/${slug}/students`);revalidatePath(`/dashboard/${slug}/admin`);
+  redirect(`/dashboard/${slug}/admin/importacion?imported=${Number(importResult?.imported??clean.length)}`);
 }
 export async function createAcademicYearBackup(d:FormData){
  const slug=field(d,"slug");const {supabase,institution}=await adminContext(slug);const {data,error}=await supabase.rpc("create_academic_year_backup",{p_institution_id:institution.id,p_academic_year_id:field(d,"academic_year_id")});
@@ -51,14 +55,15 @@ export async function createAcademicYearBackup(d:FormData){
 }
 export async function prepareAcademicYearBackupStorageRestore(slug:string,yearId:string,snapshot:Record<string,unknown>){
  const {supabase,institution}=await adminContext(slug);
- const {data,error}=await supabase.rpc("create_academic_backup_storage_restore_intents",{p_institution_id:institution.id,p_academic_year_id:yearId,p_snapshot:snapshot});
+ const {data,error}=await supabase.rpc("create_academic_backup_storage_restore_intents",{p_institution_id:institution.id,p_academic_year_id:yearId,p_snapshot:snapshot as Json});
  if(error)return {ok:false,message:"No se pudo autorizar la restauración de adjuntos."};
  return {ok:true,count:Number(data??0)};
 }
 export async function finishAcademicYearBackupRestore(slug:string,yearId:string,snapshot:Record<string,unknown>){
  const {supabase,institution}=await adminContext(slug);
  const {data,error}=await supabase.rpc("restore_academic_year_backup_package",{p_institution_id:institution.id,p_academic_year_id:yearId,p_snapshot:snapshot});
- if(error||!data?.restored)return {ok:false,message:"No se pudo incorporar el paquete de datos."};
+ const restoreResult=data&&typeof data==="object"&&!Array.isArray(data)?data as {restored?:boolean}:null;
+  if(error||restoreResult?.restored!==true)return {ok:false,message:"No se pudo incorporar el paquete de datos."};
  const files=Array.isArray(snapshot.storage_files)?snapshot.storage_files as {bucket_id:string;object_path:string}[]:[];
  for(const file of files){const {error:completeError}=await supabase.rpc("complete_academic_backup_storage_restore_intent",{p_bucket_id:file.bucket_id,p_object_path:file.object_path});if(completeError)return {ok:false,message:"Los datos se restauraron, pero quedaron adjuntos pendientes de finalizar."};}
  revalidatePath("/dashboard/"+slug+"/admin/respaldo");revalidatePath("/dashboard/"+slug+"/students");
@@ -68,6 +73,8 @@ export async function restoreAcademicYearBackup(d:FormData){
  const slug=field(d,"slug"),yearId=field(d,"academic_year_id"),file=d.get("backup_file");
  if(!(file instanceof File)||file.size<1||file.size>25*1024*1024)redirect(`/dashboard/${slug}/admin/respaldo?error=file`);
  let snapshot:unknown;try{snapshot=JSON.parse(await file.text());}catch{redirect(`/dashboard/${slug}/admin/respaldo?error=format`);}
+  if(!snapshot||typeof snapshot!=="object"||Array.isArray(snapshot))redirect(`/dashboard/${slug}/admin/respaldo?error=format`);
  const {supabase,institution}=await adminContext(slug);const {data,error}=await supabase.rpc("restore_academic_year_backup_package",{p_institution_id:institution.id,p_academic_year_id:yearId,p_snapshot:snapshot});
- if(error||!data?.restored)redirect(`/dashboard/${slug}/admin/respaldo?error=restore`);revalidatePath(`/dashboard/${slug}/admin`);revalidatePath(`/dashboard/${slug}/students`);redirect(`/dashboard/${slug}/admin/respaldo?restored=1`);
+ const restoreResult=data&&typeof data==="object"&&!Array.isArray(data)?data as {restored?:boolean}:null;
+  if(error||restoreResult?.restored!==true)redirect(`/dashboard/${slug}/admin/respaldo?error=restore`);revalidatePath(`/dashboard/${slug}/admin`);revalidatePath(`/dashboard/${slug}/students`);redirect(`/dashboard/${slug}/admin/respaldo?restored=1`);
 }

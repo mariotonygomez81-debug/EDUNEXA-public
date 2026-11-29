@@ -385,7 +385,7 @@ export default function PlatformOperationsOverview() {
       const columns=["fecha_hora","evento_id","inicio_incidente_fallido","accion","resultado","actor_user_id","tipo_objetivo","objetivo_id","institucion_id","motivo","request_id","metadata_redactada"];
       const cell=(value:unknown)=>{
         let content=value==null?"":typeof value==="string"?value:JSON.stringify(value);
-        if(/^[=+\\-@\\t\\r]/.test(content)) content="'"+content;
+        if(/^[=+\-@\t\r]/.test(content)) content="'"+content;
         return '"'+content.replace(/"/g,'""')+'"';
       };
       const csv="\\uFEFF"+[columns,...selected.map(event=>[
@@ -666,7 +666,8 @@ export default function PlatformOperationsOverview() {
     return (["grant","revoke"] as const).map(operation=>{
       const operationRows=privilegeRequests.filter(row=>str(row.requested_action).toLowerCase()===operation);
       const stageSummaries=stages.map(stage=>{
-        const rows=operationRows.filter(row=>stage.statuses.includes(str(row.status).toLowerCase() as typeof stage.statuses[number]));
+        const allowedStatuses: readonly string[]=stage.statuses;
+        const rows=operationRows.filter(row=>allowedStatuses.includes(str(row.status).toLowerCase()));
         const valid=rows.map(row=>({created:typeof row[stage.timestamp]==="string"?Date.parse(row[stage.timestamp] as string):NaN}))
           .filter(item=>Number.isFinite(item.created)&&item.created<=now);
         const denominator=valid.length;
@@ -1000,7 +1001,7 @@ export default function PlatformOperationsOverview() {
     ];
     const cell=(value:unknown)=>{
       let content=value==null?"":typeof value==="string"?value:JSON.stringify(value);
-      if(/^[=+\\-@\\t\\r]/.test(content)) content="'"+content;
+      if(/^[=+\-@\t\r]/.test(content)) content="'"+content;
       return '"'+content.replace(/"/g,'""')+'"';
     };
     const rows=selectedRequestEvents.map(entry=>{
@@ -1461,7 +1462,7 @@ export default function PlatformOperationsOverview() {
               const grant=privilegeLifecycleSummary.operations.grant.metrics[metric.key];
               const revoke=privilegeLifecycleSummary.operations.revoke.metrics[metric.key];
               const enough=grant.samples>=2&&revoke.samples>=2&&grant.average!==null&&revoke.average!==null;
-              const delta=enough?revoke.average!-grant.average!:null;
+              const delta=grant.average!==null&&revoke.average!==null?revoke.average-grant.average:null;
               return <div key={metric.key} className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 pb-1.5 last:border-0"><span className="text-[10px] text-slate-400">{metric.label}</span><span className="text-[10px] text-slate-200">{!enough?"Muestras insuficientes":(delta===0?"Sin diferencia":(delta>0?"Revocación más lenta por ":"Alta más lenta por ")+durationLabel(Math.abs(delta)))+" · Alta "+durationLabel(grant.average)+" / Revocación "+durationLabel(revoke.average)}</span></div>;
             })}</div>
             <p className="mt-2 text-[9px] leading-4 text-slate-500">Una diferencia positiva indica mayor duración promedio en revocaciones; una negativa, mayor duración en altas. Solo se informa cuando ambos grupos aportan al menos dos intervalos válidos. Las solicitudes con acción distinta de grant/revoke quedan fuera de esta comparación.</p>

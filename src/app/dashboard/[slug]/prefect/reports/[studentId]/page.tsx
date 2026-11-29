@@ -136,8 +136,8 @@ export default async function PrefectStudentReportPage({ params, searchParams }:
   });
   for (const a of appointments.data ?? []) {
     if (a.student_id !== studentId || !a.scheduled_at || a.scheduled_at.slice(0, 10) < from || a.scheduled_at.slice(0, 10) > to) continue;
-    const finalObservation = (a.conversation ?? []).filter((event: { event_type: string }) =>
-      event.event_type === "teacher_final_observation").slice(-1)[0];
+    const conversationEvents=Array.isArray(a.conversation)?a.conversation as {event_type:string;body?:string|null}[]:[];
+    const finalObservation=conversationEvents.filter(event=>event.event_type==="teacher_final_observation").slice(-1)[0];
     timeline.push({
       id: a.appointment_id, date: a.scheduled_at, kind: "appointment", division: divisionName,
       title: a.reason, status: statusLabels[a.status] ?? a.status,

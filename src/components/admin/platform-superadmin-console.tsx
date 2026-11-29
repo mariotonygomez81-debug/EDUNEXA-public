@@ -148,7 +148,7 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
       const response = await fetch("/api/platform/institutions?" + params.toString(), { cache: "no-store" });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo consultar el inventario institucional.");
-      const rows = Array.isArray(data.institutions) ? data.institutions : [];
+      const rows: PlatformInstitution[] = Array.isArray(data.institutions) ? data.institutions as PlatformInstitution[] : [];
       setManagedInstitutions(current => {
         if (!append) return rows;
         const known = new Set(current.map(item => item.id));

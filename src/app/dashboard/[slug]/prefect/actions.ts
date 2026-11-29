@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
+import type { Json } from "@/types/database.types";
 
 function field(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -126,7 +127,7 @@ export async function createPrefectMinute(formData: FormData) {
   }
 
   const { supabase, institution, membership } = await getContext(slug, "prefect_minutes.manage");
-  let sourceSnapshot: Record<string, unknown> = {};
+  let sourceSnapshot: Json = {};
   if (noveltyId) {
     const { data: novelty, error: noveltyError } = await supabase.from("prefect_novelties")
       .select("id,division_id,student_id,category,title,description,event_date,status,follow_up,follow_up_due_on")

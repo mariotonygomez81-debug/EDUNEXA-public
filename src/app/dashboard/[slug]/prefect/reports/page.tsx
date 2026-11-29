@@ -129,7 +129,8 @@ export default async function PrefectReportsPage({ params, searchParams }: {
   for (const a of appointmentResult.data ?? []) {
     const divisionId = studentDivision.get(a.student_id);
     if (!divisionId) continue;
-    const finalObservation = ((a.conversation ?? []).filter((event: { event_type: string }) => event.event_type === "teacher_final_observation").slice(-1)[0]);
+    const conversationEvents=Array.isArray(a.conversation)?a.conversation as {event_type:string;body?:string|null}[]:[];
+    const finalObservation=conversationEvents.filter(event=>event.event_type==="teacher_final_observation").slice(-1)[0];
     timeline.push({
       id: a.appointment_id, date: a.scheduled_at, kind: "appointment", divisionId, studentId: a.student_id,
       title: a.reason, status: appointmentStatus[a.status] ?? a.status,

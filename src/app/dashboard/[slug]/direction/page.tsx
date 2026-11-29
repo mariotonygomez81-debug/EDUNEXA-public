@@ -7,6 +7,7 @@ import { getMembershipPermissions } from "@/lib/auth/permissions";
 type Division = {id:string;name:string;course_id:string};
 type Course = {id:string;name:string};
 type Session = {id:string;division_id:string;held_on:string;period_label:string|null;status:string};
+const numberLabel=(value:number)=>new Intl.NumberFormat("es-AR",{maximumFractionDigits:1}).format(value);
 
 function Metric({label,value,detail,icon:Icon}:{label:string;value:number|string;detail:string;icon:typeof Users}) {
   return <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Download } from "lucide-react";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
-type Snapshot = {
+export type Snapshot = {
   category?: string; title?: string; description?: string; event_date?: string;
   status?: string; follow_up?: string | null; follow_up_due_on?: string | null;
 };

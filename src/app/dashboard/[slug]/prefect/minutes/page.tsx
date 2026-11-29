@@ -4,14 +4,15 @@ import { ArrowLeft, FileText, Save } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
 import { createPrefectMinute } from "../actions";
-import PrefectMinutePdf from "./minute-pdf";
+import PrefectMinutePdf, { type Snapshot } from "./minute-pdf";
+import type { Json } from "@/types/database.types";
 
 type Assignment = { division_id: string; starts_on: string | null; ends_on: string | null };
 type Division = { id: string; name: string; course_id: string };
 type Course = { id: string; name: string };
 type Student = { id: string; first_name: string; last_name: string; student_number: string | null };
 type Novelty = { id: string; division_id: string; student_id: string | null; category: string; title: string; description: string; event_date: string; status: string; follow_up: string | null; follow_up_due_on: string | null };
-type Minute = { id: string; folio: number; division_id: string; student_id: string | null; meeting_date: string; act_type: string; subject: string; participants: string; development: string; agreements: string; source_novelty_snapshot: Record<string,unknown>; created_at: string };
+type Minute = { id: string; folio: number; division_id: string; student_id: string | null; meeting_date: string; act_type: string; subject: string; participants: string; development: string; agreements: string; source_novelty_snapshot: Json; created_at: string };
 const typeLabels: Record<string,string> = {
   seguimiento:"Seguimiento", convivencia:"Convivencia", reunion_familiar:"Reunión con familia",
   acuerdo:"Acuerdos", intervencion:"Intervención institucional",
@@ -144,7 +145,7 @@ export default async function PrefectMinutesPage({params,searchParams}:{
               <h3 className="mt-1 text-lg font-bold text-slate-900">{m.subject}</h3>
               <p className="mt-1 text-sm text-slate-500">{divisionNames.get(m.division_id)}{m.student_id? ` · ${studentNames.get(m.student_id)??"Alumno"}`:" · División completa"} · {typeLabels[m.act_type]??m.act_type}</p>
             </div>
-            <PrefectMinutePdf institution={institution.display_name} division={divisionNames.get(m.division_id)??"División"} student={m.student_id?studentNames.get(m.student_id)??"Alumno":""} minute={{folio:m.folio,date:m.meeting_date,type:typeLabels[m.act_type]??m.act_type,subject:m.subject,participants:m.participants,development:m.development,agreements:m.agreements,source:m.source_novelty_snapshot}}/>
+            <PrefectMinutePdf institution={institution.display_name} division={divisionNames.get(m.division_id)??"División"} student={m.student_id?studentNames.get(m.student_id)??"Alumno":""} minute={{folio:m.folio,date:m.meeting_date,type:typeLabels[m.act_type]??m.act_type,subject:m.subject,participants:m.participants,development:m.development,agreements:m.agreements,source:m.source_novelty_snapshot as unknown as Snapshot}}/>
           </div>
           <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-700">{m.development}</p>
           {m.agreements&&<p className="mt-3 text-sm text-slate-600"><strong>Acuerdos:</strong> {m.agreements}</p>}
