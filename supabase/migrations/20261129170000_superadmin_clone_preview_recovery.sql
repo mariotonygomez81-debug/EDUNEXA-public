@@ -28,15 +28,18 @@ begin
     raise exception using errcode='P0002',message='active_source_institution_not_found';
   end if;
 
-  select
-    max(c.config_value) filter (where c.config_key='institution_profile'),
-    max(c.config_value) filter (where c.config_key='academic_calendar'),
-    max(c.config_value) filter (where c.config_key='grading_scales'),
-    max(c.config_value) filter (where c.config_key='academic_structure')
-  into v_profile,v_calendar,v_scales,v_structure
+  select c.config_value into v_profile
   from private.platform_institution_clone_config c
-  where c.institution_id=p_source_institution_id
-    and c.config_key in ('institution_profile','academic_calendar','grading_scales','academic_structure');
+  where c.institution_id=p_source_institution_id and c.config_key='institution_profile';
+  select c.config_value into v_calendar
+  from private.platform_institution_clone_config c
+  where c.institution_id=p_source_institution_id and c.config_key='academic_calendar';
+  select c.config_value into v_scales
+  from private.platform_institution_clone_config c
+  where c.institution_id=p_source_institution_id and c.config_key='grading_scales';
+  select c.config_value into v_structure
+  from private.platform_institution_clone_config c
+  where c.institution_id=p_source_institution_id and c.config_key='academic_structure';
 
   if v_profile is null or v_calendar is null or v_scales is null or v_structure is null then
     raise exception using errcode='23514',message='clone_configuration_snapshot_incomplete';
