@@ -15,15 +15,29 @@ type Administrator = {
   updated_at: string;
 };
 
+type InvitationAudit = {
+  id: string;
+  target_id: string | null;
+  action: string;
+  actor_user_id: string | null;
+  occurred_at: string;
+  outcome: string;
+};
+type InvitationTrail = { invited?: InvitationAudit; approved?: InvitationAudit };
 type Props = { institutions: PlatformInstitution[] };
 
 const reasonRequired = (value: string) => value.trim().length >= 12;
+const dateLabel = (value?: string) => {
+  if (!value) return "Sin registro";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "Fecha no disponible" : new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" }).format(date);
+};
 
 export default function PlatformInstitutionAdminsPanel({ institutions }: Props) {
   const router = useRouter();
   const activeInstitutions = useMemo(() => institutions.filter((item) => item.status === "active"), [institutions]);
   const [institutionId, setInstitutionId] = useState(activeInstitutions[0]?.id ?? institutions[0]?.id ?? "");
-  const [administrators, setAdministrators] = useState<Administrator[]>([]);
+  const [administrators, setAdministrators] = useState<Administrator[]>([]);\n  const [invitationTrail, setInvitationTrail] = useState<Record<string, InvitationTrail>>({});
   const [userId, setUserId] = useState("");
   const [reason, setReason] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
@@ -44,10 +58,25 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
     setLoading(true);
     setMessage("");
     try {
-      const response = await fetch(`/api/platform/institutions/${institutionId}/administrators`, { cache: "no-store" });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo cargar el registro de administradores.");
-      setAdministrators(Array.isArray(data.administrators) ? data.administrators : []);
+      const [adminsResponse, invitedResponse, approvedResponse] = await Promise.all([
+        fetch(`/api/platform/institutions/${institutionId}/administrators`, { cache: "no-store" }),
+        fetch(`/api/platform/audit?limit=100&institutionId=${institutionId}&action=platform.institution.admin.invite`, { cache: "no-store" }),
+        fetch(`/api/platform/audit?limit=100&institutionId=${institutionId}&action=platform.institution.admin.approve`, { cache: "no-store" }),
+      ]);
+      const [adminsData, invitedData, approvedData] = await Promise.all([
+        adminsResponse.json().catch(() => ({})), invitedResponse.json().catch(() => ({})), approvedResponse.json().catch(() => ({})),
+      ]);
+      if (!adminsResponse.ok) throw new Error(typeof adminsData.error === "string" ? adminsData.error : "No se pudo cargar el registro de administradores.");
+      setAdministrators(Array.isArray(adminsData.administrators) ? adminsData.administrators : []);
+      const trail: Record<string, InvitationTrail> = {};
+      if (invitedResponse.ok && Array.isArray(invitedData.events)) for (const event of invitedData.events as InvitationAudit[]) {
+        if (event.target_id && event.outcome === "success") trail[event.target_id] = { ...trail[event.target_id], invited: event };
+      }
+      if (approvedResponse.ok && Array.isArray(approvedData.events)) for (const event of approvedData.events as InvitationAudit[]) {
+        if (event.target_id && event.outcome === "success") trail[event.target_id] = { ...trail[event.target_id], approved: event };
+      }
+      setInvitationTrail(trail);
+      if (!invitedResponse.ok || !approvedResponse.ok) setMessage("Administradores cargados. La bitácora de invitaciones no está disponible en este momento.");
     } catch (error) {
       setAdministrators([]);
       setMessage(error instanceof Error ? error.message : "Error al consultar administradores.");
@@ -57,32 +86,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   }
 
   useEffect(() => {
-    if (!institutionId) return;
-
-    let cancelled = false;
-    async function fetchAdministrators() {
-      try {
-        const response = await fetch(`/api/platform/institutions/${institutionId}/administrators`, { cache: "no-store" });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(typeof data.error === "string" ? data.error : "No se pudo cargar el registro de administradores.");
-        }
-        if (!cancelled) {
-          setAdministrators(Array.isArray(data.administrators) ? data.administrators : []);
-          setMessage("");
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setAdministrators([]);
-          setMessage(error instanceof Error ? error.message : "Error al consultar administradores.");
-        }
-      }
-    }
-
-    void fetchAdministrators();
-    return () => {
-      cancelled = true;
-    };
+    if (!institutionId) { setAdministrators([]); setInvitationTrail({}); return; }
+    void loadAdministrators();
   }, [institutionId]);
 
   async function assignAdministrator(event: React.FormEvent<HTMLFormElement>) {
@@ -286,6 +291,15 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                       <p className="truncate text-sm font-semibold text-white">{admin.display_name || admin.email || "Usuario sin nombre"}</p>
                       <p className="mt-1 break-all text-xs text-slate-400">{admin.email || "Correo no disponible"} · {admin.status === "active" ? "Activo" : admin.status === "invited" ? "Pendiente de aprobación" : admin.status === "suspended" ? "Suspendido" : "Inactivo"}</p>
                       <p className="mt-1 font-mono text-[10px] text-slate-600">{admin.user_id} · versión {new Date(admin.updated_at).toLocaleString("es-AR")}</p>
+                      {admin.status === "invited" && <div className="mt-2 rounded-lg border border-amber-200/10 bg-amber-200/[0.04] px-3 py-2 text-[11px] leading-5 text-slate-300">
+                        <p>Registro de invitación: {dateLabel(invitationTrail[admin.membership_id]?.invited?.occurred_at)}</p>
+                        <p>Registró: {invitationTrail[admin.membership_id]?.invited?.actor_user_id ?? "No consta en la bitácora consultada"}</p>
+                        <p>La aprobación corresponde a un administrador activo de esta misma institución.</p>
+                      </div>}
+                      {admin.status === "active" && invitationTrail[admin.membership_id]?.approved && <div className="mt-2 rounded-lg border border-emerald-200/10 bg-emerald-200/[0.04] px-3 py-2 text-[11px] leading-5 text-slate-300">
+                        <p>Aprobación registrada: {dateLabel(invitationTrail[admin.membership_id]?.approved?.occurred_at)}</p>
+                        <p>Aprobó: {invitationTrail[admin.membership_id]?.approved?.actor_user_id ?? "No informado"}</p>
+                      </div>}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {admin.status === "active" ? <span className="inline-flex items-center gap-1 rounded-full border border-emerald-300/20 bg-emerald-300/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-200"><ShieldCheck size={12}/> Activo</span> : admin.status === "invited" ? <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/20 bg-amber-300/10 px-2.5 py-1 text-[10px] font-semibold text-amber-200">Pendiente de aprobación institucional</span> : <span className="text-xs text-slate-500">{admin.status === "suspended" ? "Suspendido" : "Inactivo"}</span>}
