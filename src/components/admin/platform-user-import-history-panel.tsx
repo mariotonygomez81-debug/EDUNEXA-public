@@ -205,6 +205,38 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
     setGroupByRequest(false);
   }
 
+  function exportRequestSummaries() {
+    if (!grouped.length) return;
+    const rows = [
+      ["request_id","evento_individual_sin_request_id","validaciones_cargadas","solicitudes_cargadas","resultados_cargados","eventos_cargados","primera_fecha_disponible","ultima_fecha_disponible","conteo_parcial_por_paginas_pendientes"],
+      ...grouped.map(group => {
+        const chronological = [...group.events].sort((a, b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime());
+        return [
+          group.requestId ?? "",
+          group.requestId ? "" : (group.events[0]?.id ?? ""),
+          group.validationCount,
+          group.requestCount,
+          group.resultCount,
+          group.events.length,
+          chronological[0]?.occurred_at ?? "",
+          chronological[chronological.length - 1]?.occurred_at ?? "",
+          hasMore ? "si" : "no",
+        ];
+      }),
+    ];
+    const csv = "\\uFEFF" + rows.map(row => row.map(csvCell).join(",")).join("\\r\\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "edunexa-resumenes-importaciones-por-solicitud-cargados.csv";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+    setNotice(`Exportados ${grouped.length} resúmenes calculados con ${visibleEvents.length} eventos visibles cargados. ${hasMore ? "Los conteos se marcan como parciales porque existen más páginas disponibles." : "No quedan más páginas indicadas por los feeds consultados; los conteos siguen limitados a los eventos cargados."}`);
+  }
+
   function exportLoadedEvents() {
     if (!visibleEvents.length) return;
     const rows = [
@@ -272,6 +304,7 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
         <button type="button" onClick={() => void loadHistory(true)} disabled={!institutionId || loading || loadingMore} className="rounded-lg border border-cyan-200/20 px-4 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">{loading ? "Consultando…" : "Consultar historial"}</button>
         <button type="button" onClick={() => { setGroupByRequest(true); setExpandedRequestId(null); setSelectedEventId(null); }} disabled={!visibleEvents.length || loading || loadingMore} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">Ver resumen por solicitud</button>
         <button type="button" onClick={exportLoadedEvents} disabled={!visibleEvents.length || loading || loadingMore} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">Exportar eventos cargados CSV</button>
+        {groupByRequest && <button type="button" onClick={exportRequestSummaries} disabled={!grouped.length || loading || loadingMore} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">Exportar resúmenes por solicitud CSV</button>}
         {hasMore && <span className="self-center text-xs text-amber-200">Hay más páginas disponibles</span>}
       </div>
       <p className="text-[11px] text-slate-500">Eventos visibles cargados: {visibleEvents.length}. Los cursores de validación, solicitud y resultado son independientes. Los contadores se calculan solo con eventos cargados y filtrados. La validación de una lista y cada invitación generan request_id independientes en el contrato actual; se muestran separados y no se vinculan por hashes ni número de fila.</p>
