@@ -6,6 +6,9 @@ El Centro usa las RPC ya versionadas:
 
 - `public.platform_list_audit_events(p_limit, p_before, p_institution_id, p_before_id, p_action, p_actor_user_id, p_outcome, p_search)`: exige Superadministrador, valida filtros y tamaño de página, registra `platform.audit.read` y devuelve eventos en orden descendente por `occurred_at, id`.
 - `public.platform_get_audit_event(p_event_id)`: exige Superadministrador, busca un evento existente, registra `platform.audit.detail.read` y devuelve su metadata redactada.
+- `public.platform_list_audit_events_by_membership_v1(p_membership_id, p_limit, p_before, p_before_id, p_request_id)`: exige Superadministrador, valida que la membresía exista y devuelve únicamente eventos con `target_type = 'membership'` y `target_id = p_membership_id::text` (coincidencia exacta). Registra cada consulta como `platform.audit.membership.read`; pagina por `occurred_at, id` y nunca busca coincidencias dentro de metadata.
+- API de identidad: `GET /api/platform/identities/memberships/:membershipId/audit`. La interfaz consulta la actividad bajo demanda para cada membresía vinculada a la cuenta Auth y conserva paginación independiente por membresía.
+- La cobertura por membresía incluye solo eventos cuyo objetivo estructurado sea exactamente esa membresía. Eventos que mencionen el UUID únicamente dentro de `metadata_redacted`, o que usen otro `target_type`, no se atribuyen. La vista de actividad por actor (`actor_user_id`) permanece separada.
 - La fuente es `private.platform_audit_events`; la bitácora permanece append-only. La consulta de un evento no expone metadata sin redactar.
 
 La API existente conserva `GET /api/platform/audit` y `GET /api/platform/audit/:id`. Los filtros combinables soportados son texto libre, institución, acción exacta, actor y resultado (`success`, `rejected`, `started`, `failed`). La paginación usa cursor compuesto con fecha e ID; no se agregaron filtros de fecha ni otros parámetros que la RPC no reconoce.
