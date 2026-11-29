@@ -681,6 +681,42 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
             {relatedPage?.has_more && relatedPage.next_cursor && <div className="flex justify-center"><button type="button" disabled={relatedLoading} onClick={() => void loadUserMemberships(selected.user_id, relatedPage.next_cursor, true)} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{relatedLoading ? "Cargando…" : "Cargar más membresías"}</button></div>}
             {relatedPage?.has_more && <p className="text-xs text-amber-200">Hay más páginas pendientes; la lista de membresías asociadas todavía es parcial.</p>}
           </section>
+          <section className="space-y-3 rounded-lg border border-amber-200/15 bg-black/10 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h5 className="font-semibold text-white">Cobertura de actividad de la identidad</h5><p className="text-xs text-slate-400">Estado de cada consulta según sus datos actuales; esta vista no genera consultas.</p></div>
+              <span className="text-xs text-slate-400">{activity.length + Object.values(membershipAuditSnapshots).reduce((total, snapshot) => total + snapshot.events.length, 0)} eventos de origen cargados</span>
+            </div>
+            {(() => {
+              const actorStatus = activityError ? "Error" : activityLoading ? "Consulta en curso" : !activityLoaded ? "No consultada" : activityHasMore ? "Páginas pendientes" : "Cargada";
+              const membershipStatuses = relatedMemberships.map(membership => {
+                const snapshot = membershipAuditSnapshots[membership.membership_id];
+                const status = snapshot?.error ? "Error" : snapshot?.loading ? "Consulta en curso" : !snapshot?.loaded ? "No consultada" : snapshot.hasMore ? "Páginas pendientes" : "Cargada";
+                return { membership, snapshot, status };
+              });
+              const statusStyle = (status: string) => status === "Error" ? "border-rose-200/25 bg-rose-950/20 text-rose-200" : status === "Páginas pendientes" ? "border-amber-200/25 bg-amber-950/20 text-amber-200" : status === "Cargada" ? "border-emerald-200/25 bg-emerald-950/20 text-emerald-200" : "border-slate-200/15 bg-slate-900/40 text-slate-300";
+              const actorPartial = !activityLoaded || activityHasMore || Boolean(activityError) || activityLoading;
+              const membershipPartial = relatedLoading || Boolean(relatedError) || Boolean(relatedPage?.has_more) || membershipStatuses.some(({ status }) => status !== "Cargada");
+              const partial = actorPartial || membershipPartial;
+              return <div className="space-y-3">
+                <div className="rounded-lg border border-white/10 bg-black/15 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-semibold text-slate-200">Actor Auth · user_id exacto</p><p className="break-all font-mono text-[10px] text-slate-500">{selected.user_id}</p></div><span className={"rounded-full border px-2.5 py-1 text-xs font-semibold " + statusStyle(actorStatus)}>{actorStatus}</span></div>
+                  <p className="mt-2 text-xs text-slate-400">{activity.length} eventos cargados{activityHasMore ? " · hay más páginas" : ""}</p>
+                  {activityError && <p role="alert" className="mt-1 break-words text-xs text-rose-200">{activityError}</p>}
+                </div>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-300">Consultas por membership_id exacto</p><p className="text-xs text-slate-500">{membershipStatuses.length} membresías en la lista cargada</p></div>
+                  {membershipStatuses.length === 0 && <p className="text-xs text-slate-500">No hay membresías cargadas para detallar consultas de actividad.</p>}
+                  {membershipStatuses.map(({ membership, snapshot, status }) => <div key={membership.membership_id} className="rounded-lg border border-white/10 bg-black/15 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><div className="min-w-0"><p className="text-xs font-semibold text-slate-200">{membership.institution_name}</p><p className="break-all font-mono text-[10px] text-slate-500">membership_id: {membership.membership_id}</p></div><span className={"rounded-full border px-2.5 py-1 text-xs font-semibold " + statusStyle(status)}>{status}</span></div>
+                    <p className="mt-2 text-xs text-slate-400">{snapshot?.events.length ?? 0} eventos cargados{snapshot?.hasMore ? " · hay más páginas" : ""}</p>
+                    {snapshot?.error && <p role="alert" className="mt-1 break-words text-xs text-rose-200">{snapshot.error}</p>}
+                  </div>)}
+                </div>
+                {(relatedLoading || relatedError || relatedPage?.has_more) && <div className="rounded-lg border border-amber-200/20 bg-amber-950/15 p-2 text-xs text-amber-100">{relatedLoading && <p>La consulta de la lista de membresías está en curso.</p>}{relatedError && <p role="alert">Error en la consulta de la lista de membresías: {relatedError}</p>}{relatedPage?.has_more && <p>La lista de membresías tiene páginas pendientes; esta vista puede no incluir todas las membresías relacionadas.</p>}</div>}
+                {partial ? <p className="rounded-lg border border-amber-200/20 bg-amber-950/15 p-2 text-xs text-amber-100">Cobertura parcial: hay consultas no realizadas, en curso, con error o con páginas pendientes, o la lista de membresías no está completa. Los conteos corresponden únicamente a eventos cargados; una consulta sin resultados no se interpreta como historial inexistente.</p> : <p className="text-xs text-slate-500">Las consultas cargadas no muestran errores ni páginas pendientes. El alcance sigue limitado a las membresías y páginas obtenidas en esta sesión.</p>}
+              </div>;
+            })()}
+          </section>
           <section className="space-y-3 rounded-lg border border-emerald-200/20 bg-emerald-950/10 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
