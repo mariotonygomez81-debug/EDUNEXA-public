@@ -261,8 +261,8 @@ function parsePlatformCsv(source: string): string[][] {
     if (char === '"' && quoted && source[index + 1] === '"') { cell += '"'; index += 1; }
     else if (char === '"') quoted = !quoted;
     else if (char === "," && !quoted) { row.push(cell.trim()); cell = ""; }
-    else if ((char === "\\n" || char === "\\r") && !quoted) {
-      if (char === "\\r" && source[index + 1] === "\\n") index += 1;
+    else if ((char === "\n" || char === "\r") && !quoted) {
+      if (char === "\r" && source[index + 1] === "\n") index += 1;
       row.push(cell.trim()); cell = "";
       if (row.some(value => value.length)) rows.push(row);
       row = [];
@@ -354,15 +354,19 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
     for (let index = 0; index < next.length; index += 1) {
       if (next[index].status !== "ready") continue;
       const row = next[index];
-      const { data, error } = await supabase.functions.invoke("manage-institution-users", {
-        body: {
-          action: "invite", slug: selectedInstitution.slug, email: row.email,
-          first_name: row.firstName, last_name: row.lastName,
-          role_keys: [roleKey], director_subprofile: roleKey === "director" ? directorSubprofile : "",
-        },
-      });
-      if (error || data?.error) next[index] = { ...row, status: "error", detail: data?.error || error?.message || "No se pudo enviar la invitación." };
-      else next[index] = { ...row, status: "sent", detail: "Invitación enviada; membresía pendiente de aprobación institucional." };
+      try {
+        const { data, error } = await supabase.functions.invoke("manage-institution-users", {
+          body: {
+            action: "invite", slug: selectedInstitution.slug, email: row.email,
+            first_name: row.firstName, last_name: row.lastName,
+            role_keys: [roleKey], director_subprofile: roleKey === "director" ? directorSubprofile : "",
+          },
+        });
+        if (error || data?.error) next[index] = { ...row, status: "error", detail: data?.error || error?.message || "No se pudo enviar la invitación." };
+        else next[index] = { ...row, status: "sent", detail: "Invitación enviada; membresía pendiente de aprobación institucional." };
+      } catch (error) {
+        next[index] = { ...row, status: "error", detail: error instanceof Error ? error.message : "Error de conexión al enviar la invitación." };
+      }
       setRows([...next]);
     }
     const sent = next.filter(row => row.status === "sent").length;
