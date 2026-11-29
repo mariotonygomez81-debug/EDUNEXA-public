@@ -718,3 +718,89 @@ revoke all on function public.platform_user_import_claim(uuid,uuid,text,text,tex
 revoke all on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.platform_user_import_claim(uuid,uuid,text,text,text,text,text,text,text,text) to service_role;
 grant execute on function public.platform_user_import_complete(uuid,uuid,text,text,text,text,text,text,uuid,uuid) to service_role;
+
+create or replace function public.platform_user_import_validation_audit(
+  p_actor_id uuid,
+  p_institution_id uuid,
+  p_role_key text,
+  p_request_id text,
+  p_idempotency_key text,
+  p_rows jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path=''
+as $$
+declare
+  v_claim jsonb;
+  v_row jsonb;
+  v_row_number_text text;
+  v_row_number integer;
+  v_status text;
+  v_ready integer:=0;
+  v_errors integer:=0;
+  v_result jsonb;
+begin
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception using errcode='42501',message='platform_user_import_service_only';
+  end if;
+  if not exists (
+    select 1 from auth.users u
+    where u.id=p_actor_id and u.raw_app_meta_data->>'platform_role'='superadmin'
+  ) then
+    raise exception using errcode='42501',message='platform_superadmin_required';
+  end if;
+  if p_institution_id is null or p_role_key not in (
+    'institution_admin','director','administrative','teacher','prefect','student','guardian'
+  ) or not exists(select 1 from public.roles r where r.key=p_role_key)
+    or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}$'
+    or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
+    or p_rows is null or pg_catalog.jsonb_typeof(p_rows)<>'array'
+    or pg_catalog.jsonb_array_length(p_rows)<1 or pg_catalog.jsonb_array_length(p_rows)>20 then
+    raise exception using errcode='22023',message='invalid_platform_user_import_validation';
+  end if;
+  if not exists(select 1 from public.institutions i where i.id=p_institution_id and i.status='active') then
+    raise exception using errcode='P0002',message='active_institution_not_found';
+  end if;
+
+  v_claim:=private.platform_idempotency_claim(
+    p_actor_id,p_idempotency_key,'platform.user_import.validation',
+    pg_catalog.jsonb_build_object('institution_id',p_institution_id,'role_key',p_role_key,
+      'rows_hash',md5(p_rows::text))
+  );
+  if coalesce((v_claim->>'claimed')::boolean,false)=false then
+    return v_claim->'result';
+  end if;
+
+  for v_row in select value from pg_catalog.jsonb_array_elements(p_rows)
+  loop
+    v_row_number_text:=v_row->>'row_number';
+    if coalesce(v_row_number_text,'') !~ '^[0-9]{2,6}$' then
+      raise exception using errcode='22023',message='invalid_platform_user_import_row_number';
+    end if;
+    v_row_number:=v_row_number_text::integer;
+    v_status:=v_row->>'status';
+    if v_status not in ('ready','error') then
+      raise exception using errcode='22023',message='invalid_platform_user_import_row_status';
+    end if;
+    if v_status='ready' then v_ready:=v_ready+1; else v_errors:=v_errors+1; end if;
+    perform private.platform_audit_append(
+      'platform.user_import.row.validation','user_import_row',p_request_id||':'||v_row_number,
+      p_institution_id,'CSV validation preview',p_request_id,
+      case when v_status='ready' then 'success' else 'rejected' end,
+      pg_catalog.jsonb_build_object(
+        'row_number',v_row_number,'email_hash',md5(lower(coalesce(v_row->>'email',''))),
+        'role_key',p_role_key,'status',v_status,'detail',left(coalesce(v_row->>'detail',''),1000)
+      )
+    );
+  end loop;
+  v_result:=pg_catalog.jsonb_build_object('recorded_rows',pg_catalog.jsonb_array_length(p_rows),
+    'ready_rows',v_ready,'error_rows',v_errors,'request_id',p_request_id);
+  perform private.platform_idempotency_complete(p_actor_id,p_idempotency_key,v_result);
+  return v_result;
+end;
+$$;
+
+revoke all on function public.platform_user_import_validation_audit(uuid,uuid,text,text,text,jsonb) from public,anon,authenticated;
+grant execute on function public.platform_user_import_validation_audit(uuid,uuid,text,text,text,jsonb) to service_role;
