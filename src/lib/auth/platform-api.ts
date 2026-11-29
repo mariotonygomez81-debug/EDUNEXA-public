@@ -58,7 +58,7 @@ export function rpcErrorResponse(error: PlatformRpcResult["error"]) {
   if (!error) return NextResponse.json({ error: "Error desconocido." }, { status: 500 });
   const status = error.code === "42501" ? 403
     : error.code === "P0002" ? 404
-      : ["40001", "23505", "55P03", "23514"].includes(error.code ?? "") ? 409
+      : ["40001", "23505", "55P03", "23514", "55000"].includes(error.code ?? "") ? 409
         : error.code === "22023" ? 400 : 500;
   const safeMessages: Record<string, string> = {
     platform_superadmin_required: "Se requiere el perfil Superadministrador global.",
@@ -85,6 +85,13 @@ export function rpcErrorResponse(error: PlatformRpcResult["error"]) {
     independent_approval_required: "La aprobación debe realizarla otro Superadministrador.",
     idempotency_key_reused_with_different_request: "La clave de idempotencia ya fue usada con otros datos.",
     idempotent_request_in_progress: "La operación ya está en curso.",
+    institution_backup_not_enabled_until_isolation_is_proven: "El backup parcial por institución permanece bloqueado hasta demostrar el aislamiento de todas las relaciones.",
+    backup_job_not_pending: "El trabajo ya no está pendiente de aprobación.",
+    restore_preflight_not_ready: "La restauración no puede solicitarse: el preflight no está aprobado o no está listo.",
+    restore_storage_adapter_unconfigured: "La restauración está bloqueada: falta configurar el almacenamiento y el adaptador de recuperación.",
+    verified_backup_artifact_not_found: "No se encontró un artefacto de backup verificado.",
+    isolated_restore_prerequisites_not_met: "La restauración aislada no cumple los requisitos de integridad, almacenamiento y aprobación.",
+    restore_request_not_pending: "La solicitud de restauración ya no está pendiente de aprobación.",
   };
   return NextResponse.json({ error: safeMessages[error.message] ?? "La operación fue rechazada por los controles de seguridad.", code: error.code ?? "PLATFORM_OPERATION_FAILED" }, { status });
 }
