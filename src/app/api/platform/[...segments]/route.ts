@@ -239,12 +239,11 @@ export async function POST(request: Request, route: RouteContext) {
     return json({ preflight: result.data });
   }
   if (segments.length === 1 && segments[0] === "restores") {
-    if (!validUuid(body.artifactId) || !body.preflightReport || typeof body.preflightReport !== "object"
-      || !requiredReason(body.reason) || !key) {
-      return json({ error: "Artefacto, preflight, motivo e Idempotency-Key son obligatorios." }, 400);
+    if (!validUuid(body.artifactId) || !validUuid(body.preflightId) || !requiredReason(body.reason) || !key) {
+      return json({ error: "Artefacto, preflight persistido, motivo e Idempotency-Key son obligatorios." }, 400);
     }
     result = await platformRpc(auth.supabase, "platform_request_restore", {
-      p_artifact_id: body.artifactId, p_preflight_report: body.preflightReport,
+      p_artifact_id: body.artifactId, p_preflight_id: body.preflightId,
       p_reason: text(body.reason), p_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (result.error) return rpcErrorResponse(result.error);
