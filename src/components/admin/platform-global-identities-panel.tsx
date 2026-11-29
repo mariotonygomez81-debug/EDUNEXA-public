@@ -107,6 +107,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   const [roleKey, setRoleKey] = useState("");
   const [membershipStatus, setMembershipStatus] = useState("");
   const [search, setSearch] = useState("");
+  const [appliedFilters, setAppliedFilters] = useState({ institutionId: "", roleKey: "", membershipStatus: "", search: "" });
   const [items, setItems] = useState<GlobalMembership[]>([]);
   const [page, setPage] = useState<Page | null>(null);
   const [selected, setSelected] = useState<GlobalMembership | null>(null);
@@ -119,7 +120,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
     setError("");
     try {
       const params = new URLSearchParams({ limit: "50" });
-      const filters = filterOverride ?? { institutionId, roleKey, membershipStatus, search };
+      const filters = filterOverride ?? (append ? appliedFilters : { institutionId, roleKey, membershipStatus, search });
       if (filters.institutionId) params.set("institutionId", filters.institutionId);
       if (filters.roleKey.trim()) params.set("roleKey", filters.roleKey.trim());
       if (filters.membershipStatus.trim()) params.set("status", filters.membershipStatus.trim());
@@ -135,6 +136,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
       const nextPage = data.page && typeof data.page === "object" ? data.page as Page : null;
       setItems(current => append ? [...current, ...nextItems] : nextItems);
       setPage(nextPage);
+      if (!append) setAppliedFilters(filters);
       setLoaded(true);
       if (!append) setSelected(null);
     } catch (cause) {
@@ -186,7 +188,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
           <button type="submit" disabled={loading} className="rounded-lg border border-cyan-200/30 bg-cyan-200/10 px-4 py-2.5 text-sm font-semibold text-cyan-100 disabled:opacity-50">{loading ? "Consultando…" : "Aplicar filtros"}</button>
           <button type="button" disabled={loading} onClick={() => { setInstitutionId(""); setRoleKey(""); setMembershipStatus(""); setSearch(""); void loadPage(null, false, { institutionId: "", roleKey: "", membershipStatus: "", search: "" }); }} className="rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-300 disabled:opacity-50">Limpiar filtros</button>
           {loaded && <span className="text-xs text-slate-500">Mostrando {items.length} registros cargados; no representa necesariamente el total global.</span>}
-          <button type="button" disabled={!loaded || items.length === 0 || loading} onClick={() => exportLoadedMembershipsCsv(items, { institutionId, roleKey, membershipStatus, search }, institutions, Boolean(page?.has_more))} className="rounded-lg border border-emerald-200/25 px-4 py-2.5 text-sm font-semibold text-emerald-100 disabled:opacity-40">Exportar CSV ({items.length})</button>
+          <button type="button" disabled={!loaded || items.length === 0 || loading} onClick={() => exportLoadedMembershipsCsv(items, appliedFilters, institutions, Boolean(page?.has_more))} className="rounded-lg border border-emerald-200/25 px-4 py-2.5 text-sm font-semibold text-emerald-100 disabled:opacity-40">Exportar CSV ({items.length})</button>
         </div>
       </form>
 
