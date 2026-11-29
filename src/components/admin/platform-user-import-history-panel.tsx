@@ -274,7 +274,7 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
         <button type="button" onClick={exportLoadedEvents} disabled={!visibleEvents.length || loading || loadingMore} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">Exportar eventos cargados CSV</button>
         {hasMore && <span className="self-center text-xs text-amber-200">Hay más páginas disponibles</span>}
       </div>
-      <p className="text-[11px] text-slate-500">Eventos visibles cargados: {visibleEvents.length}. Los cursores de validación, solicitud y resultado son independientes. Los contadores de cada solicitud se calculan solo con estos eventos cargados y filtrados; no representan etapas ausentes ni el total histórico.</p>
+      <p className="text-[11px] text-slate-500">Eventos visibles cargados: {visibleEvents.length}. Los cursores de validación, solicitud y resultado son independientes. Los contadores se calculan solo con eventos cargados y filtrados. La validación de una lista y cada invitación generan request_id independientes en el contrato actual; se muestran separados y no se vinculan por hashes ni número de fila.</p>
       {error && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-sm text-rose-200">{error}</p>}
       {notice && <p className="text-xs text-slate-300">{notice}</p>}
 
