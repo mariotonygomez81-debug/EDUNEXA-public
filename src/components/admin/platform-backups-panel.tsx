@@ -28,6 +28,7 @@ type Preflight = { preflight_id: string; ready: boolean; artifact_id: string; ar
 type BackupCenter = {
   jobs: BackupJob[]; artifacts: BackupArtifact[]; restores: RestoreJob[];
   storage: { configured: boolean; provider: string | null; reason: string };
+  worker: { configured: boolean; reason: string };
   retention: { policy_configured: boolean; policy_days: number | null; reason: string };
   storageAdapter: { configured: boolean; provider: string | null; reason: string };
 };
@@ -174,6 +175,8 @@ export default function PlatformBackupsPanel() {
         <div className="flex items-center gap-2 text-amber-200"><ShieldAlert size={18}/><h3 className="text-sm font-semibold text-amber-100">Almacenamiento no configurado</h3></div>
         <p className="mt-2 text-xs leading-5 text-slate-300">{center?.storageAdapter?.reason ?? center?.storage?.reason ?? "La disponibilidad del almacenamiento todavía no está informada por el backend."}</p>
         <p className="mt-2 text-[11px] text-amber-200">Proveedor: {center?.storageAdapter?.provider ?? center?.storage?.provider ?? "Ninguno configurado"}</p>
+        <p className="mt-1 text-[11px] text-amber-200">Worker: {center?.worker?.configured ? "Configurado" : "No implementado/configurado"}</p>
+        {center?.worker?.reason && <p className="mt-1 text-[11px] text-slate-400">{center.worker.reason}</p>}
       </article>
       <article className="rounded-xl border border-white/10 bg-slate-950/45 p-4">
         <div className="flex items-center gap-2 text-cyan-200"><Archive size={18}/><h3 className="text-sm font-semibold text-white">Política de retención</h3></div>
