@@ -714,6 +714,37 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
                   </div>)}
                 </div>
                 {(relatedLoading || relatedError || relatedPage?.has_more) && <div className="rounded-lg border border-amber-200/20 bg-amber-950/15 p-2 text-xs text-amber-100">{relatedLoading && <p>La consulta de la lista de membresías está en curso.</p>}{relatedError && <p role="alert">Error en la consulta de la lista de membresías: {relatedError}</p>}{relatedPage?.has_more && <p>La lista de membresías tiene páginas pendientes; esta vista puede no incluir todas las membresías relacionadas.</p>}</div>}
+                <div className="space-y-3 rounded-lg border border-white/10 bg-black/15 p-3">
+                  <div>
+                    <h6 className="text-xs font-semibold text-slate-200">Resumen cuantitativo por origen</h6>
+                    <p className="text-[11px] text-slate-500">Los conteos de actor y membresías son independientes y pueden contener el mismo event_id. No se suman para calcular eventos únicos.</p>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="rounded-lg border border-cyan-200/15 p-3">
+                      <p className="text-xs font-semibold text-cyan-100">Actor Auth</p>
+                      <p className="mt-1 text-xl font-semibold tabular-nums text-white">{activity.length}</p>
+                      <p className="text-[11px] text-slate-400">eventos cargados en origen actor</p>
+                      <p className="mt-2 text-[11px] text-slate-300">Consultas: 1 · Cargada: {activityLoaded && !activityLoading && !activityError ? 1 : 0} · En curso: {activityLoading ? 1 : 0} · No consultada: {!activityLoaded && !activityLoading && !activityError ? 1 : 0} · Error: {activityError ? 1 : 0} · Páginas pendientes: {activityHasMore ? 1 : 0}</p>
+                    </div>
+                    <div className="rounded-lg border border-emerald-200/15 p-3">
+                      <p className="text-xs font-semibold text-emerald-100">Membresías exactas</p>
+                      <p className="mt-1 text-xl font-semibold tabular-nums text-white">{membershipStatuses.reduce((total, item) => total + (item.snapshot?.events.length ?? 0), 0)}</p>
+                      <p className="text-[11px] text-slate-400">eventos cargados sumados por consulta de membresía</p>
+                      <p className="mt-2 text-[11px] text-slate-300">Consultas: {membershipStatuses.length} · Cargadas: {membershipStatuses.filter(item => item.status === "Cargada").length} · En curso: {membershipStatuses.filter(item => item.status === "Consulta en curso").length} · No consultadas: {membershipStatuses.filter(item => item.status === "No consultada").length} · Errores: {membershipStatuses.filter(item => item.status === "Error").length} · Con páginas pendientes: {membershipStatuses.filter(item => item.status === "Páginas pendientes").length}</p>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-white/10 p-3">
+                    <p className="text-xs font-semibold text-slate-200">Lista de membresías relacionadas</p>
+                    <p className="mt-1 text-sm tabular-nums text-white">{relatedMemberships.length} membresías cargadas en la lista</p>
+                    <p className="text-[11px] text-slate-400">Consulta en curso: {relatedLoading ? "Sí" : "No"} · Error: {relatedError ? "Sí" : "No"} · Páginas pendientes: {relatedPage?.has_more ? "Sí" : "No"} · Cobertura de lista completa según paginación disponible: {relatedPage && !relatedPage.has_more && !relatedLoading && !relatedError ? "Sí" : "No / no determinada"}</p>
+                    {relatedError && <p className="mt-1 break-words text-[11px] text-rose-200">{relatedError}</p>}
+                  </div>
+                  <div className="rounded-lg border border-violet-200/15 p-3">
+                    <p className="text-xs font-semibold text-violet-100">Línea de tiempo consolidada</p>
+                    <p className="mt-1 text-xl font-semibold tabular-nums text-white">{consolidatedTimeline.length}</p>
+                    <p className="text-[11px] text-slate-400">eventos únicos deduplicados por event_id en los orígenes efectivamente cargados</p>
+                  </div>
+                </div>
                 {partial ? <p className="rounded-lg border border-amber-200/20 bg-amber-950/15 p-2 text-xs text-amber-100">Cobertura parcial: hay consultas no realizadas, en curso, con error o con páginas pendientes, o la lista de membresías no está completa. Los conteos corresponden únicamente a eventos cargados; una consulta sin resultados no se interpreta como historial inexistente.</p> : <p className="text-xs text-slate-500">Las consultas cargadas no muestran errores ni páginas pendientes. El alcance sigue limitado a las membresías y páginas obtenidas en esta sesión.</p>}
               </div>;
             })()}
