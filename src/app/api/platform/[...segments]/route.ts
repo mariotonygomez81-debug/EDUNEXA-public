@@ -175,6 +175,15 @@ export async function GET(request: Request, route: RouteContext) {
     if (result.error) return rpcErrorResponse(result.error);
     return json({ institutions: result.data ?? [] });
   }
+  if (segments.length === 2 && segments[0] === "clones" && segments[1] === "preview") {
+    const sourceInstitutionId = text(url.searchParams.get("sourceInstitutionId"));
+    if (!validUuid(sourceInstitutionId)) return json({ error: "Seleccioná una institución de origen válida." }, 400);
+    const preview = await platformRpc(auth.supabase, "platform_preview_clone_configuration", {
+      p_source_institution_id: sourceInstitutionId,
+    });
+    if (preview.error) return rpcErrorResponse(preview.error);
+    return json({ preview: preview.data });
+  }
   if (segments.length === 1 && segments[0] === "clones") {
     const result = await platformRpc(auth.supabase, "platform_list_clone_jobs");
     if (result.error) return rpcErrorResponse(result.error);
@@ -481,9 +490,11 @@ export async function POST(request: Request, route: RouteContext) {
   }
 
   if (segments.length === 3 && segments[0] === "clones" && segments[2] === "approve") {
-    if (!validUuid(segments[1])) return json({ error: "Identificador de clonación inválido." }, 400);
-    result = await platformRpc(auth.supabase, "platform_approve_clone_job", {
-      p_job_id: segments[1], p_request_id: requestIdValue,
+    if (!validUuid(segments[1]) || !key || key.length > 128) {
+      return json({ error: "Identificador e Idempotency-Key válida son obligatorios." }, 400);
+    }
+    result = await platformRpc(auth.supabase, "platform_approve_clone_job_idempotent", {
+      p_job_id: segments[1], p_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (result.error) return rpcErrorResponse(result.error);
     return json({ approval: result.data, workerEnabled: true });
