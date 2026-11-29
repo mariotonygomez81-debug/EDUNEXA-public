@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Archive, CheckCircle2, Database, FileCheck2, HardDrive, LockKeyhole, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Archive, Database, HardDrive, LockKeyhole, RefreshCw, ShieldAlert, ShieldCheck } from "lucide-react";
 
 type BackupJob = {
   id: string; scope: "platform" | "institution"; institution_id: string | null;
