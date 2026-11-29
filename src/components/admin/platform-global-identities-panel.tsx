@@ -822,7 +822,8 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
                       membershipsLoading: relatedLoading,
                       membershipsError: relatedError,
                       uniqueTimelineCount: consolidatedTimeline.length,
-                    })} className="mt-2 rounded-lg border border-emerald-200/25 px-3 py-1.5 text-xs font-semibold text-emerald-100">Exportar resumen CSV</button>
+                    })} className="mt-2 rounded-lg border border-emerald-200/25 px-3 py-1.5 text-xs font-semibold text-emerald-100">Exportar resumen CSV local</button>
+                    <p className="mt-1 text-[11px] text-amber-200/80">La descarga se genera en este navegador y no produce un evento de auditoría del servidor.</p>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="rounded-lg border border-cyan-200/15 p-3">
@@ -853,6 +854,14 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
                 {partial ? <p className="rounded-lg border border-amber-200/20 bg-amber-950/15 p-2 text-xs text-amber-100">Cobertura parcial: hay consultas no realizadas, en curso, con error o con páginas pendientes, o la lista de membresías no está completa. Los conteos corresponden únicamente a eventos cargados; una consulta sin resultados no se interpreta como historial inexistente.</p> : <p className="text-xs text-slate-500">Las consultas cargadas no muestran errores ni páginas pendientes. El alcance sigue limitado a las membresías y páginas obtenidas en esta sesión.</p>}
               </div>;
             })()}
+          </section>
+          <section className="space-y-2 rounded-lg border border-amber-200/20 bg-amber-950/10 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h5 className="font-semibold text-amber-100">Historial de exportaciones auditadas</h5>
+              <span className="rounded-full border border-amber-200/20 px-2.5 py-1 text-xs text-amber-100">No disponible</span>
+            </div>
+            <p className="text-xs leading-5 text-slate-300">Los contratos actuales del Centro Global de Identidades no exponen un endpoint, RPC ni evento de auditoría específico para registrar o consultar descargas CSV. Por ese motivo no se muestra una lista de exportaciones ni se inventan registros.</p>
+            <p className="text-xs leading-5 text-slate-400">La exportación disponible es local al navegador y no queda registrada en la bitácora append-only del servidor. Para mantener esa distinción, las descargas locales no se presentan como operaciones auditadas.</p>
           </section>
           <section className="space-y-3 rounded-lg border border-emerald-200/20 bg-emerald-950/10 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
