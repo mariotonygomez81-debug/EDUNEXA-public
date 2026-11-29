@@ -185,18 +185,6 @@ export default async function AppointmentsPage({
                 (item.responsible === "guardian" || item.responsible === "family") &&
                 scopedAppointments.some((appointment) => appointment.appointment_id === item.appointment_id)
               );
-              const studentCommitmentGroups = Array.from(myCommitments.reduce((groups, commitment) => {
-                const appointment = scopedAppointments.find((item) => item.appointment_id === commitment.appointment_id);
-                const key = appointment?.student_id ?? "unknown";
-                const group = groups.get(key) ?? {
-                  studentId: key,
-                  studentName: appointment?.student_name ?? "Alumno",
-                  items: [],
-                };
-                group.items.push(commitment);
-                groups.set(key, group);
-                return groups;
-              }, new Map<string, { studentId: string; studentName: string; items: Commitment[] }>()).values());
               const groupCommitments = (items: Commitment[]) => Array.from(items.reduce((groups, commitment) => {
                 const appointment = scopedAppointments.find((item) => item.appointment_id === commitment.appointment_id);
                 const key = appointment?.student_id ?? "unknown";
@@ -539,7 +527,7 @@ export default async function AppointmentsPage({
                     <ol className="mt-3 space-y-4">
                       {[...appointment.conversation]
                         .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
-                        .map((event, index) => (
+                        .map((event) => (
                           <li key={event.id} className="relative border-l-2 border-violet-200 pb-1 pl-4 last:border-l-transparent">
                             <span className="absolute -left-[5px] top-1 h-2 w-2 rounded-full bg-violet-500" aria-hidden="true" />
                             <p className="text-sm font-semibold text-slate-800">{appointmentEventLabel(event.event_type)}</p>
