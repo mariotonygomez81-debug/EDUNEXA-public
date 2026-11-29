@@ -36,7 +36,43 @@ type AdminTraceState = {
 type Props = { institutions: PlatformInstitution[] };
 
 const reasonRequired = (value: string) => value.trim().length >= 12;
-const dateLabel = (value?: string) => {
+const csvCell = (value: string | null | undefined) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+const exportAdministratorTraceCsv = (
+  admin: Administrator,
+  events: InvitationAudit[],
+  actionFilter: "all" | "invite" | "approve",
+  outcomeFilter: "all" | "success" | "rejected" | "started" | "failed",
+  hasMore: boolean,
+) => {
+  if (events.length === 0) return;
+  const partialLabel = hasMore ? "Parcial: existen más páginas disponibles" : "Solo eventos cargados; no equivale a un total histórico global";
+  const rows = [
+    ["id_evento", "fecha_hora", "accion", "resultado", "membresia_id", "actor_user_id", "filtro_accion", "filtro_resultado", "alcance_exportacion"],
+    ...events.map((event) => [
+      event.id,
+      event.occurred_at,
+      event.action,
+      event.outcome,
+      event.target_id,
+      event.actor_user_id,
+      actionFilter,
+      outcomeFilter,
+      partialLabel,
+    ]),
+  ];
+  const csv = "\\uFEFF" + rows.map((row) => row.map((value) => csvCell(value)).join(",")).join("\\r\\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  const safeName = (admin.display_name || admin.email || admin.membership_id).normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "administrador";
+  anchor.href = url;
+  anchor.download = `trazabilidad-${safeName}-eventos-cargados.csv`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+};
+\nconst dateLabel = (value?: string) => {
   if (!value) return "Sin registro";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Fecha no disponible" : new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" }).format(date);
@@ -665,6 +701,12 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <p className="text-xs font-semibold text-slate-200">Resumen de eventos cargados</p>
                                 <span className="text-[10px] text-slate-500">{summary.total} eventos · filtros aplicados</span>
+                              </div>
+                              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[10px] text-slate-500">La exportación incluye solo estos eventos cargados y los filtros activos.</span>
+                                <button type="button" onClick={() => exportAdministratorTraceCsv(admin, events, traceActionFilter, traceOutcomeFilter, hasMore)} className="inline-flex items-center gap-2 rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-200/5">
+                                  Exportar CSV
+                                </button>
                               </div>
                               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                                 <div><p className="text-[10px] text-slate-500">Invitaciones</p><p className="text-sm font-semibold text-slate-200">{summary.invitations}</p></div>
