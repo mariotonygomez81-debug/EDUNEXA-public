@@ -486,3 +486,17 @@ La interfaz muestra el plan íntegro antes de aprobar: resumen, riesgo, recursos
 La migración y los cambios de API/interfaz están versionados en feature/EDUNEXA-MODELES. La migración no fue aplicada a Supabase. No se ejecutaron builds, pruebas, workflows ni despliegues; no hubo cambios en Supabase ni Render.
 
 La consulta del Copiloto conserva el límite contractual previo de 30 planes más recientes; el reemplazo versionado agrega el resumen de ejecución sin ampliar el volumen ni cambiar el orden del historial. La clave idempotente de creación se vincula a la instrucción original, de modo que una nueva respuesta no determinista de Groq durante un reintento devuelve el plan ya persistido.
+
+### Clonación aislada de instituciones — vista previa, aprobación y recuperación
+
+El flujo usa los contratos existentes `platform_clone_jobs`, `platform_institution_clone_config`, `platform_request_clone_idempotent`, `platform_approve_clone_job`, `platform_claim_clone_job` y `platform_finish_clone_job`. La solicitud crea una institución destino en estado `pending` y un trabajo `pending_approval`; una identidad Superadministradora diferente debe aprobarlo antes de pasar a `queued`. La creación y la nueva aprobación usan claves idempotentes vinculadas al actor y a los datos de la operación.
+
+La nueva consulta `platform_preview_clone_configuration` valida que el origen esté activo y que existan los snapshots institucionales seguros. Devuelve solo disponibilidad de categorías y cantidades de ciclos lectivos, períodos, escalas y niveles, niveles educativos, cursos, sedes, divisiones, materias y relaciones curso-materia. No devuelve valores personales ni crea una institución destino. La vista previa es de solo lectura y queda auditada.
+
+El worker reclama trabajos `queued` o `running` cuyo lease venció, con `FOR UPDATE SKIP LOCKED`, lease configurable entre 30 y 600 segundos y máximo de tres intentos. Al vencer el lease, otro worker puede recuperar el trabajo. Si se agotan los intentos, queda `failed` con código de error; no se inventa un mecanismo de reinicio manual que el contrato no ofrece. La finalización exitosa materializa la configuración en la misma transacción mediante el trigger existente. La UI expone intentos, lease, aprobador, fechas, error y resumen persistido; permite disparar el worker cuando hay trabajos en cola o en ejecución para recuperar leases vencidos.
+
+La copia queda limitada a snapshots/categorías allowlisted y estructura institucional: escalas y niveles, ciclos lectivos y períodos, niveles educativos, cursos, sedes, divisiones, materias y relaciones curso-materia. No se copian membresías ni usuarios Auth, alumnos, tutores, matrículas, asistencias, calificaciones, boletines, mensajes, tickets ni archivos personales. El destino permanece pendiente y sin miembros; su activación y asignación de responsables siguen siendo operaciones administrativas separadas.
+
+La migración `20261129170000_superadmin_clone_preview_recovery.sql` agrega vista previa, aprobación idempotente y proyección de historial con intentos, lease, error, aprobación, finalización y estado de origen/destino. La API expone la vista previa sobre el registro de clonación existente y exige `Idempotency-Key` para aprobar. No se agregó un mecanismo de reintento que exceda el máximo de tres intentos ni se cambió la política de estados.
+
+La migración está versionada en `feature/EDUNEXA-MODELES`, no aplicada a Supabase. No se ejecutaron builds, pruebas, workers ni despliegues; no hubo cambios en Supabase ni Render.
