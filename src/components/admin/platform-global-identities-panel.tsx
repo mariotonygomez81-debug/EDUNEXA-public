@@ -39,6 +39,69 @@ const field = (label: string, value: string | null | undefined) => (
   </div>
 );
 
+const csvCell = (value: unknown) => {
+  const raw = String(value ?? "");
+  const safe = /^[=+@\-\\t\\r]/.test(raw) ? "'" + raw : raw;
+  return '"' + safe.replace(/"/g, '""') + '"';
+};
+
+const exportLoadedMembershipsCsv = (
+  items: GlobalMembership[],
+  filters: { institutionId: string; roleKey: string; membershipStatus: string; search: string },
+  institutions: PlatformInstitution[],
+  hasMore: boolean,
+) => {
+  if (!items.length) return;
+  const institutionLabel = filters.institutionId
+    ? institutions.find(item => item.id === filters.institutionId)?.display_name || filters.institutionId
+    : "Todas";
+  const metadata: unknown[][] = [
+    ["seccion", "METADATOS_EXPORTACION"],
+    ["alcance", "Solo membresías efectivamente cargadas en esta sesión"],
+    ["registros_exportados", String(items.length)],
+    ["institucion_filtro", institutionLabel],
+    ["institucion_id_filtro", filters.institutionId || "Sin filtro"],
+    ["perfil_clave_filtro", filters.roleKey.trim() || "Sin filtro"],
+    ["estado_membresia_filtro", filters.membershipStatus.trim() || "Sin filtro"],
+    ["busqueda_filtro", filters.search.trim() || "Sin filtro"],
+    ["paginacion_parcial", hasMore ? "SI" : "NO"],
+    ["advertencia_cobertura", hasMore
+      ? "Exportación parcial: existen páginas pendientes; no representa el conjunto completo de coincidencias."
+      : "Incluye únicamente los registros cargados; no constituye un total global independiente."],
+    [],
+    ["seccion", "DETALLE_MEMBRESIAS_CARGADAS"],
+  ];
+  const headers = [
+    "auth_user_id", "auth_email",
+    "perfil_personal_first_name", "perfil_personal_last_name", "perfil_personal_display_name",
+    "membresia_id", "institucion_id", "institucion_nombre", "institucion_slug",
+    "perfiles_claves", "perfiles_nombres", "subperfil_directivos", "estado_membresia",
+    "membresia_created_at", "membresia_updated_at",
+  ];
+  const rows = items.map(item => [
+    item.user_id, item.email,
+    item.first_name, item.last_name, item.display_name,
+    item.membership_id, item.institution_id, item.institution_name, item.institution_slug,
+    (item.roles || []).map(role => role.key).join("|"),
+    (item.roles || []).map(role => role.name).join("|"),
+    item.director_subprofile, item.membership_status, item.created_at, item.updated_at,
+  ]);
+  const csv = "\uFEFF" + [
+    ...metadata.map(row => row.map(csvCell).join(",")),
+    headers.map(csvCell).join(","),
+    ...rows.map(row => row.map(csvCell).join(",")),
+  ].join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "edunexa-identidades-globales-cargadas-" + new Date().toISOString().slice(0, 10) + ".csv";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+};
+
 export default function PlatformGlobalIdentitiesPanel({ institutions }: { institutions: PlatformInstitution[] }) {
   const [institutionId, setInstitutionId] = useState("");
   const [roleKey, setRoleKey] = useState("");
@@ -123,6 +186,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
           <button type="submit" disabled={loading} className="rounded-lg border border-cyan-200/30 bg-cyan-200/10 px-4 py-2.5 text-sm font-semibold text-cyan-100 disabled:opacity-50">{loading ? "Consultando…" : "Aplicar filtros"}</button>
           <button type="button" disabled={loading} onClick={() => { setInstitutionId(""); setRoleKey(""); setMembershipStatus(""); setSearch(""); void loadPage(null, false, { institutionId: "", roleKey: "", membershipStatus: "", search: "" }); }} className="rounded-lg border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-300 disabled:opacity-50">Limpiar filtros</button>
           {loaded && <span className="text-xs text-slate-500">Mostrando {items.length} registros cargados; no representa necesariamente el total global.</span>}
+          <button type="button" disabled={!loaded || items.length === 0 || loading} onClick={() => exportLoadedMembershipsCsv(items, { institutionId, roleKey, membershipStatus, search }, institutions, Boolean(page?.has_more))} className="rounded-lg border border-emerald-200/25 px-4 py-2.5 text-sm font-semibold text-emerald-100 disabled:opacity-40">Exportar CSV ({items.length})</button>
         </div>
       </form>
 
@@ -148,6 +212,8 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
           </tbody>
         </table>
       </div>
+
+      {loaded && page?.has_more && <p className="rounded-lg border border-amber-200/20 bg-amber-200/[0.06] p-3 text-xs text-amber-100">La exportación incluirá solamente {items.length} membresías cargadas. Hay más páginas disponibles; el CSV indicará que la cobertura es parcial.</p>}
 
       {page?.has_more && page.next_cursor && (
         <div className="flex justify-center">
