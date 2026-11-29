@@ -234,6 +234,23 @@ export async function GET(request: Request, route: RouteContext) {
     if (result.error) return rpcErrorResponse(result.error);
     return json({ administrators: result.data ?? [] });
   }
+  if (segments.length === 4 && segments[0] === "identities" && segments[1] === "memberships"
+    && validUuid(segments[2]) && segments[3] === "audit") {
+    const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? "50") || 50));
+    const before = url.searchParams.get("before");
+    const beforeId = url.searchParams.get("beforeId");
+    if (before && Number.isNaN(new Date(before).getTime())) return json({ error: "Cursor temporal inválido." }, 400);
+    if (beforeId && (!validUuid(beforeId) || !before)) return json({ error: "Cursor compuesto inválido." }, 400);
+    const result = await platformRpc(auth.supabase, "platform_list_audit_events_by_membership_v1", {
+      p_membership_id: segments[2],
+      p_limit: limit,
+      p_before: before || null,
+      p_before_id: beforeId || null,
+      p_request_id: requestId(),
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    return json({ membershipId: segments[2], events: result.data ?? [], page: { limit, has_more: (result.data ?? []).length === limit } });
+  }
   if (segments.length === 2 && segments[0] === "audit" && validUuid(segments[1])) {
     const result = await platformRpc(auth.supabase, "platform_get_audit_event", { p_event_id: segments[1] });
     if (result.error) return rpcErrorResponse(result.error);
