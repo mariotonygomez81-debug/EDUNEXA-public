@@ -381,3 +381,19 @@ La exportación de resúmenes incorpora además, en cada fila, el contexto de la
 La misma exportación CSV incorpora una sección inicial `RESUMEN_GENERAL` antes del detalle por solicitud. Resume los grupos visibles, cuántos corresponden a un `request_id` no vacío, cuántos son eventos individuales sin identificador, el total de eventos visibles cargados y el desglose exacto por las tres acciones de auditoría del contrato. Incluye la identificación institucional y los filtros activos. La advertencia indica si alguno de los feeds mantiene páginas pendientes; todos los totales se calculan únicamente sobre `visibleEvents` y los grupos ya construidos en memoria. La sección `DETALLE_POR_SOLICITUD` conserva una fila por grupo y no duplica los eventos individuales de la exportación de eventos.
 
 La exportación también agrega la sección `COBERTURA_DE_EVENTOS` entre el resumen general y el detalle. Para cada acción real del contrato (`platform.user_import.row.validation`, `platform.user_import.row.request` y `platform.user_import.row.result`) muestra su cantidad exacta en `visibleEvents` y marca su presencia como presente o ausente dentro de esa muestra. La sección aclara que la ausencia no es un error ni permite inferir etapas o estados, e informa si hay páginas pendientes. No consulta datos adicionales ni modifica las filas de detalle.
+
+
+### Metodología y alcance de la exportación CSV
+
+La exportación de resúmenes incluye la sección `METODOLOGIA_EXPORTACION`, que describe el alcance y los límites de interpretación del archivo:
+
+- **Alcance:** se consideran únicamente los eventos ya cargados y visibles con los filtros actuales; exportar no carga páginas ni solicita detalles adicionales.
+- **Agrupación:** los eventos cuyo `request_id` no es vacío se agrupan solo por igualdad exacta de ese identificador. No se correlacionan identificadores distintos.
+- **Eventos sin identificador:** cada evento sin `request_id` conserva su propio grupo, identificado por el ID real del evento; nunca se agrupan entre sí.
+- **Límite de la relación:** compartir un `request_id` es el criterio técnico de agrupación disponible, pero no demuestra causalidad, completitud ni que exista una secuencia de etapas.
+- **Filtros:** la institución y el perfil reflejan la selección aplicada a la consulta. El rango de fechas se aplica sobre los eventos cargados antes de construir los resúmenes.
+- **Paginación:** validaciones, solicitudes y resultados se consultan mediante feeds con cursores independientes. Si cualquiera conserva páginas pendientes, los conteos y la cobertura deben interpretarse como parciales.
+- **Ausencias:** que una acción no aparezca en la muestra solo significa que no está presente entre los eventos visibles cargados; no indica error ni permite inferir estados o etapas faltantes.
+- **Exportación de eventos:** el CSV de eventos individuales sigue siendo independiente; la sección metodológica no agrega filas de eventos ni altera los resúmenes.
+
+Esta sección es explicativa y no modifica la selección, la agrupación, los conteos ni el detalle exportado.
