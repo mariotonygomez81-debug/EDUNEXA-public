@@ -5,9 +5,18 @@ import { Copy, Loader2, Play, RefreshCw, ShieldCheck } from "lucide-react";
 
 type Institution = { id: string; display_name: string; legal_name: string; slug: string };
 type CloneJob = {
-  id: string; source_name: string; target_name: string; status: string;
-  approved_by: string | null; copy_mode: string; reason: string; created_at: string;
-  result_summary?: Record<string, unknown>;
+  id: string; source_institution_id: string; target_institution_id: string;
+  source_name: string; target_name: string; source_status?: string; target_status?: string;
+  requested_by: string; approved_by: string | null; approved_at?: string | null;
+  status: string; copy_mode: string; reason: string; created_at: string;
+  attempt_count: number; lease_expires_at?: string | null; last_error_code?: string | null;
+  completed_at?: string | null; result_summary?: Record<string, unknown>;
+};
+type ClonePreview = {
+  source_institution_id: string; copy_mode: "configuration_only";
+  categories: { key: string; available: boolean; top_level_items: number }[];
+  counts: Record<string, number>; excluded_data: string[];
+  personal_data_copied: false; preview_only: true;
 };
 type Delegation = {
   id: string; institution_name: string; institution_slug: string; status: string;
@@ -50,6 +59,9 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
   const [message, setMessage] = useState("");
   const [retryKeys, setRetryKeys] = useState<Record<string, string>>({});
   const [cloneSource, setCloneSource] = useState(institutions[0]?.id ?? "");
+  const [clonePreview, setClonePreview] = useState<ClonePreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState("");
   const [cloneName, setCloneName] = useState("");
   const [cloneLegal, setCloneLegal] = useState("");
   const [cloneSlug, setCloneSlug] = useState("");
@@ -109,9 +121,27 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
     } finally { setBusy(""); }
   }
 
+  async function loadClonePreview() {
+    if (!cloneSource) return;
+    setPreviewLoading(true);
+    setPreviewError("");
+    setClonePreview(null);
+    try {
+      const response = await fetch(`/api/platform/clones/preview?sourceInstitutionId=${encodeURIComponent(cloneSource)}`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.preview) throw new Error(typeof data.error === "string" ? data.error : "No se pudo preparar la vista previa.");
+      setClonePreview(data.preview as ClonePreview);
+    } catch (error) {
+      setPreviewError(error instanceof Error ? error.message : "No se pudo preparar la vista previa.");
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
   async function requestClone(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!cloneSource || cloneName.trim().length < 2 || cloneLegal.trim().length < 2 || cloneSlug.trim().length < 2 || cloneReason.trim().length < 12) return;
+    if (!cloneSource || clonePreview?.source_institution_id !== cloneSource || !clonePreview.preview_only
+      || cloneName.trim().length < 2 || cloneLegal.trim().length < 2 || cloneSlug.trim().length < 2 || cloneReason.trim().length < 12) return;
     const ok = await send("/api/platform/clones", {
       sourceInstitutionId: cloneSource, displayName: cloneName, legalName: cloneLegal,
       slug: cloneSlug.toLowerCase().replace(/[^a-z0-9-]/g, "-"), reason: cloneReason,
@@ -240,17 +270,45 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
           <div className="flex items-center gap-2 text-white"><Copy size={18} className="text-violet-200"/><h3 className="font-semibold">Clonar configuración institucional</h3></div>
           <p className="text-xs leading-5 text-slate-400">Copia únicamente calendarios, escalas y estructura académica permitida. No copia matrículas, usuarios, alumnos, tutores ni expedientes.</p>
           <label className="block text-xs font-medium text-slate-300">Institución de origen
-            <select value={cloneSource} onChange={(e) => setCloneSource(e.target.value)} required className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white">
-              {institutions.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}
+            <select value={cloneSource} onChange={(e) => { setCloneSource(e.target.value); setClonePreview(null); setPreviewError(""); }} required className="mt-1 w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white">
+              {institutions.filter((item) => item.id !== "").map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}
             </select>
           </label>
+          <button type="button" onClick={() => void loadClonePreview()} disabled={!cloneSource || previewLoading || !!busy} className="inline-flex items-center gap-2 rounded-lg border border-cyan-300/20 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">
+            {previewLoading ? <Loader2 size={14} className="animate-spin"/> : <RefreshCw size={14}/>} Preparar vista previa de configuración
+          </button>
+          {previewError && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/[0.05] p-3 text-xs text-rose-200">{previewError}</p>}
+          {clonePreview?.source_institution_id === cloneSource && <div className="space-y-3 rounded-xl border border-cyan-200/15 bg-cyan-950/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold text-cyan-100">Vista previa · configuration-only</p>
+              <span className="text-[10px] text-emerald-200">Solo lectura · sin datos personales</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {Object.entries(clonePreview.counts).map(([key, value]) => <div key={key} className="rounded-lg bg-slate-950/60 p-2">
+                <p className="text-[10px] text-slate-500">{({
+                  academic_years: "Ciclos lectivos", grading_periods: "Períodos", grading_scales: "Escalas",
+                  grading_scale_levels: "Niveles de escala", education_levels: "Niveles educativos",
+                  courses: "Cursos", campuses: "Sedes", divisions: "Divisiones", subjects: "Materias",
+                  course_subjects: "Relaciones curso-materia",
+                } as Record<string, string>)[key] ?? key}</p>
+                <p className="mt-1 text-lg font-bold tabular-nums text-white">{value}</p>
+              </div>)}
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Categorías de configuración disponibles</p>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                {clonePreview.categories.map((category) => <span key={category.key} className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-slate-300">{category.key} · {category.top_level_items}</span>)}
+              </div>
+            </div>
+            <p className="text-[10px] leading-4 text-slate-400">Se excluyen siempre: usuarios y membresías, alumnos, tutores, matrículas, asistencias, calificaciones, boletines, mensajes, tickets y archivos personales. El destino se crea pendiente y no recibe miembros ni accesos.</p>
+          </div>}
           <div className="grid gap-2 sm:grid-cols-2">
             <input aria-label="Nombre de la nueva institución" value={cloneName} onChange={(e) => setCloneName(e.target.value)} required minLength={2} maxLength={160} placeholder="Nombre institucional" className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white"/>
             <input aria-label="Razón social de la nueva institución" value={cloneLegal} onChange={(e) => setCloneLegal(e.target.value)} required minLength={2} maxLength={200} placeholder="Razón social" className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white"/>
           </div>
           <input aria-label="Slug de la nueva institución" value={cloneSlug} onChange={(e) => setCloneSlug(e.target.value)} required minLength={2} maxLength={80} placeholder="identificador-nuevo-colegio" className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white"/>
           <textarea aria-label="Motivo de clonación" value={cloneReason} onChange={(e) => setCloneReason(e.target.value)} required minLength={12} maxLength={1000} rows={2} placeholder="Motivo (mínimo 12 caracteres)" className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white"/>
-          <button disabled={!!busy || !institutions.length} className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-400 disabled:opacity-50">
+          <button disabled={!!busy || !institutions.length || clonePreview?.source_institution_id !== cloneSource} className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-bold text-white hover:bg-violet-400 disabled:opacity-50">
             {busy === "/api/platform/clones" ? <Loader2 size={15} className="animate-spin"/> : <Copy size={15}/>} Solicitar clonación
           </button>
         </form>
@@ -285,13 +343,35 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
           <h3 className="font-semibold text-white">Cola de clonación</h3>
           <div className="mt-3 space-y-2">
             {clones.length ? clones.map((job) => <div key={job.id} className="rounded-xl border border-white/10 p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-semibold text-white">{job.source_name} → {job.target_name}</p><p className="mt-1 text-xs text-slate-400">{label(job.status)} · configuration-only</p></div>
-                <span className="font-mono text-[10px] text-slate-500">{job.id.slice(0, 8)}</span></div>
-              {job.status === "pending_approval" && <button type="button" disabled={!!busy} onClick={() => void send(`/api/platform/clones/${job.id}/approve`)} className="mt-3 rounded-lg border border-emerald-300/20 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50">Aprobar (segundo Superadministrador)</button>}
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div><p className="text-sm font-semibold text-white">{job.source_name} → {job.target_name}</p><p className="mt-1 text-xs text-slate-400">{label(job.status)} · {job.copy_mode}</p></div>
+                <span className="font-mono text-[10px] text-slate-500">{job.id.slice(0, 8)}</span>
+              </div>
+              <div className="mt-2 grid gap-1 rounded-lg bg-slate-950/50 p-3 text-[10px] text-slate-500 sm:grid-cols-2">
+                <p>Solicitó: <span className="break-all text-slate-300">{job.requested_by}</span></p>
+                <p>Aprobó: <span className="break-all text-slate-300">{job.approved_by ?? "Pendiente"}</span></p>
+                <p>Solicitud: {new Date(job.created_at).toLocaleString("es-AR")}</p>
+                <p>Aprobación: {job.approved_at ? new Date(job.approved_at).toLocaleString("es-AR") : "—"}</p>
+                <p>Intentos del trabajador: <span className="text-slate-300">{job.attempt_count}/3</span></p>
+                <p>Lease: {job.lease_expires_at ? new Date(job.lease_expires_at).toLocaleString("es-AR") : "Sin lease activo"}</p>
+                <p>Destino: {job.target_status ?? "—"} · origen: {job.source_status ?? "—"}</p>
+                <p>Finalización: {job.completed_at ? new Date(job.completed_at).toLocaleString("es-AR") : "—"}</p>
+                <p className="sm:col-span-2">Motivo: <span className="text-slate-300">{job.reason}</span></p>
+                {job.last_error_code && <p className="sm:col-span-2 text-rose-200">Último error registrado: {job.last_error_code}</p>}
+                <p className="sm:col-span-2 break-all">Origen: {job.source_institution_id} · destino: {job.target_institution_id}</p>
+              </div>
+              {job.result_summary && <details className="mt-2 rounded-lg border border-white/10 p-2">
+                <summary className="cursor-pointer text-[10px] font-semibold text-cyan-100">Resultado persistido</summary>
+                <pre className="mt-2 overflow-x-auto text-[10px] text-slate-400">{JSON.stringify(job.result_summary, null, 2)}</pre>
+              </details>}
+              {job.status === "pending_approval" && <button type="button" disabled={!!busy} onClick={() => void send(`/api/platform/clones/${job.id}/approve`, {}, true)} className="mt-3 rounded-lg border border-emerald-300/20 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50">Aprobar (segundo Superadministrador)</button>}
             </div>) : <p className="text-sm text-slate-500">No hay trabajos de clonación registrados.</p>}
           </div>
-          {clones.some((job) => job.status === "queued") && <button type="button" disabled={!!busy} onClick={() => void send("/api/platform/clones/execute-next")} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">
-            {busy === "/api/platform/clones/execute-next" ? <Loader2 size={15} className="animate-spin"/> : <Play size={15}/>} Ejecutar siguiente trabajo aprobado
+          {clones.some((job) => job.status === "queued" || job.status === "running") && <button type="button" disabled={!!busy} onClick={() => {
+            const accepted = window.confirm("Se procesará el siguiente trabajo aprobado o se recuperará uno cuyo lease haya vencido. Solo se copiará configuración permitida, nunca datos personales. ¿Continuar?");
+            if (accepted) void send("/api/platform/clones/execute-next");
+          }} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-50">
+            {busy === "/api/platform/clones/execute-next" ? <Loader2 size={15} className="animate-spin"/> : <Play size={15}/>} Procesar cola / recuperar lease vencido
           </button>}
         </article>
         <article className="rounded-2xl border border-white/10 bg-white/[0.035] p-5">
