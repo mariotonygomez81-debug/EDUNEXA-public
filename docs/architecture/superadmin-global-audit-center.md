@@ -71,3 +71,17 @@ La línea de tiempo consolidada permite filtrar en el cliente por:
 - Resultado: valores distintos presentes en los eventos actualmente cargados.
 
 Los selectores se alimentan exclusivamente de la línea de tiempo ya consolidada y deduplicada. Aplicar o limpiar filtros no genera llamadas a la API, no modifica cursores y no altera las consultas auditadas de actor o membresía. La cantidad de coincidencias se calcula sobre los eventos cargados y la advertencia de cobertura parcial permanece visible independientemente de los filtros. Si no hay coincidencias, se informa sin interpretar el resultado como ausencia histórica.
+
+### Exportación CSV de la línea de tiempo consolidada
+
+La línea de tiempo dispone de una exportación CSV local que serializa exactamente la colección visible después de aplicar los filtros activos:
+
+- `filtro_origen`: `all`, `actor` o `membership`, según el selector.
+- `filtro_accion` y `filtro_resultado`: valores exactos seleccionados; cuando no hay selección se informa “Sin filtro”.
+- `eventos_unicos_cargados` y `eventos_exportados_filtrados`: cantidades distintas para el universo consolidado cargado y el subconjunto exportado.
+- Cada evento aparece una sola vez por `event_id`, en el orden cronológico descendente ya establecido por la línea de tiempo.
+- Las columnas de clasificación conservan por separado la relación de actor exacta y las relaciones de membresía exactas observadas para ese mismo evento. Los identificadores de membresía se exportan únicamente desde las relaciones ya verificadas por la interfaz.
+- `COBERTURA_POR_MEMBRESIA` detalla por membresía si la consulta fue realizada, la cantidad cargada, páginas pendientes y errores.
+- `RESUMEN_EXPORTACION` informa la cobertura parcial de actor y membresías, el estado de paginación de la lista de membresías y la advertencia general.
+
+La exportación no realiza consultas, no solicita páginas automáticamente y no interpreta errores o consultas pendientes como ausencia de eventos. Los filtros afectan solo el detalle exportado; los metadatos de cobertura describen las consultas y páginas realmente cargadas, independientemente del filtro. Si no hay coincidencias, el botón queda deshabilitado y no se genera un archivo vacío.
