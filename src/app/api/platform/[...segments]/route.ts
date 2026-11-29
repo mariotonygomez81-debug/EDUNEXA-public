@@ -79,6 +79,15 @@ export async function GET(request: Request, route: RouteContext) {
       commits,
     });
   }
+  if (segments.length === 2 && segments[0] === "settings" && segments[1] === "global") {
+    const [settings, requests] = await Promise.all([
+      platformRpc(auth.supabase, "platform_list_global_settings"),
+      platformRpc(auth.supabase, "platform_list_global_setting_requests"),
+    ]);
+    if (settings.error) return rpcErrorResponse(settings.error);
+    if (requests.error) return rpcErrorResponse(requests.error);
+    return json({ settings: settings.data ?? [], requests: requests.data ?? [] });
+  }
   if (segments.length === 1 && segments[0] === "institutions") {
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? "50") || 50));
     const result = await platformRpc(auth.supabase, "platform_list_institutions", {
@@ -174,6 +183,33 @@ export async function POST(request: Request, route: RouteContext) {
   const requestIdValue = requestId();
   const key = idempotencyKey(request);
   let result: Awaited<ReturnType<typeof platformRpc>>;
+
+  if (segments.length === 2 && segments[0] === "settings" && segments[1] === "global") {
+    const settingKey = text(body.settingKey);
+    const reason = text(body.reason);
+    const expectedVersion = Number(body.expectedVersion);
+    if (!settingKey || !requiredReason(reason) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 0 || !key
+      || body.value === undefined) {
+      return json({ error: "Clave, valor, versión esperada, motivo e Idempotency-Key son obligatorios." }, 400);
+    }
+    result = await platformRpc(auth.supabase, "platform_request_global_setting_change", {
+      p_setting_key: settingKey, p_setting_value: body.value, p_expected_version: expectedVersion,
+      p_reason: reason, p_request_id: requestIdValue, p_idempotency_key: key,
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    const outcome = result.data as { conflict?: boolean; status?: string; request_id?: string } | null;
+    if (outcome?.conflict) return json({ result: outcome, error: "La configuración cambió desde la última lectura. Actualizá los datos." }, 409);
+    return json({ result: outcome }, outcome?.status === "pending" ? 202 : 200);
+  }
+
+  if (segments.length === 4 && segments[0] === "settings" && segments[1] === "global"
+    && segments[3] === "approve" && validUuid(segments[2])) {
+    result = await platformRpc(auth.supabase, "platform_approve_global_setting_change", {
+      p_change_id: segments[2], p_request_id: requestIdValue,
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    return json({ approval: result.data });
+  }
 
   if (segments.length === 1 && segments[0] === "institutions") {
     if (!requiredReason(body.reason) || !text(body.displayName) || !text(body.legalName) || !text(body.slug)) {
