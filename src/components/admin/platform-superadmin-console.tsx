@@ -553,11 +553,18 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
     </section>
 
 
-    <PlatformUserImportPanel institutions={institutions} />
-
-    <PlatformUserImportHistoryPanel institutions={institutions} />
-
-    <div id="platform-institution-admins" className="scroll-mt-6"><PlatformInstitutionAdminsPanel institutions={institutions} /></div>
+    <section id="platform-global-identities" className="scroll-mt-6 space-y-5 rounded-2xl border border-cyan-200/15 bg-cyan-950/10 p-4 md:p-5">
+      <header className="space-y-1">
+        <p className="text-[11px] font-bold tracking-[0.16em] text-cyan-200">CENTRO DE GESTIÓN DE IDENTIDADES GLOBALES</p>
+        <h2 className="text-xl font-bold text-white">Cuentas, membresías y privilegios</h2>
+        <p className="max-w-4xl text-sm leading-6 text-slate-400">Unificá el acceso a los flujos existentes de invitación masiva, seguimiento auditado, administración de responsables institucionales y gobierno de Superadministradores. Cada operación conserva su alcance y autorización de origen.</p>
+        <p className="text-[11px] text-slate-500">La cobertura de cuentas ordinarias depende de los contratos institucionales disponibles; este centro no presume una consulta global de todas las membresías.</p>
+      </header>
+      <PlatformUserImportPanel institutions={institutions} />
+      <PlatformUserImportHistoryPanel institutions={institutions} />
+      <div id="platform-institution-admins" className="scroll-mt-6"><PlatformInstitutionAdminsPanel institutions={institutions} /></div>
+      <PlatformSecurityPanel />
+    </section>
 
     <PlatformGovernancePanel />
 
@@ -567,8 +574,6 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
 
     <PlatformInfrastructurePanel />
 
-    <PlatformSecurityPanel />
-
     <PlatformBackupsPanel />
 
     <PlatformGlobalSettingsPanel />
@@ -577,9 +582,9 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
       <div><p className="text-[11px] font-bold tracking-[0.18em] text-violet-200">CENTRO DE HERRAMIENTAS</p><h2 className="mt-1 text-xl font-bold text-white">Administración avanzada</h2><p className="mt-1 text-sm text-slate-400">Áreas previstas para el control integral de EDUNEXA.</p></div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <ToolCard title="ABM de plataformas" description="Crear, editar, activar y suspender instituciones, con historial de cambios." icon={Building2} tone="cyan" href="/dashboard/platform/institutions"/>
-        <ToolCard title="Administradores de colegios" description="Asignar administradores existentes, revocar accesos y revisar responsables por institución." icon={Users} tone="violet" href="/dashboard/platform/administrators"/>
-        <ToolCard title="Importación masiva de usuarios" description="Cargar CSV por institución y perfil, validar filas y enviar invitaciones con auditoría." icon={FileSpreadsheet} tone="cyan" href="#platform-user-import"/>
-        <ToolCard title="Superadministradores" description="Solicitar y aprobar altas o revocaciones con dos responsables, ejecución controlada y registro de resultado." icon={KeyRound} tone="amber" href="#superadmin-governance"/>
+        <ToolCard title="Administradores de colegios" description="Asignar administradores existentes, revocar accesos y revisar responsables por institución." icon={Users} tone="violet" href="#platform-global-identities"/>
+        <ToolCard title="Importación masiva de usuarios" description="Cargar CSV por institución y perfil, validar filas y enviar invitaciones con auditoría." icon={FileSpreadsheet} tone="cyan" href="#platform-global-identities"/>
+        <ToolCard title="Superadministradores" description="Solicitar y aprobar altas o revocaciones con dos responsables, ejecución controlada y registro de resultado." icon={KeyRound} tone="amber" href="#platform-global-identities"/>
         <ToolCard title="Acceso delegado a colegios" description="Solicitar, aprobar y revocar acceso temporal de solo lectura con alcance por módulo." icon={Network} tone="cyan" href="#operations-panel"/>
         <ToolCard title="Clonación de plataformas" description="Clonar únicamente configuración institucional permitida; nunca copia alumnos ni expedientes." icon={Layers3} tone="violet" href="#operations-panel"/>
         <ToolCard title="Auditoría global" description="Consultar eventos append-only con actor, institución, motivo y resultado." icon={ClipboardCheck} tone="amber" href="#global-audit"/>
