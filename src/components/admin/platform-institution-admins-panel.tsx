@@ -108,7 +108,16 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [auditDetailErrors, setAuditDetailErrors] = useState<Record<string, string>>({});
   const [adminTraceId, setAdminTraceId] = useState<string | null>(null);
   const [csvPreviewAdminId, setCsvPreviewAdminId] = useState<string | null>(null);
-  const [selectedTraceCsvColumns, setSelectedTraceCsvColumns] = useState<TraceCsvColumnKey[]>(traceCsvColumnsDefault);
+  const [traceCsvColumnsByAdmin, setTraceCsvColumnsByAdmin] = useState<Record<string, TraceCsvColumnKey[]>>({});
+  const selectedTraceCsvColumns = adminTraceId ? (traceCsvColumnsByAdmin[adminTraceId] ?? traceCsvColumnsDefault) : traceCsvColumnsDefault;
+  const setSelectedTraceCsvColumns = (update: TraceCsvColumnKey[] | ((current: TraceCsvColumnKey[]) => TraceCsvColumnKey[])) => {
+    if (!adminTraceId) return;
+    setTraceCsvColumnsByAdmin((current) => {
+      const previous = current[adminTraceId] ?? traceCsvColumnsDefault;
+      const selected = typeof update === "function" ? update(previous) : update;
+      return { ...current, [adminTraceId]: selected };
+    });
+  };
   const [traceActionFilter, setTraceActionFilter] = useState<"all" | "invite" | "approve">("all");
   const [traceOutcomeFilter, setTraceOutcomeFilter] = useState<"all" | "success" | "rejected" | "started" | "failed">("all");
   const [traceFiltersDirty, setTraceFiltersDirty] = useState(false);
