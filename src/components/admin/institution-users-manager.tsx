@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { ArrowLeft, CheckCircle2, LoaderCircle, MailPlus, RefreshCw, ShieldCheck, UserRound, UserRoundX } from "lucide-react";
+import { ArrowLeft, CheckCircle2, FileSpreadsheet, LoaderCircle, MailPlus, RefreshCw, ShieldCheck, UploadCloud, UserRound, UserRoundX } from "lucide-react";
 import Link from "next/link";
 
 type Role = { key: string; name: string };
@@ -19,6 +19,30 @@ const directorSubprofiles = [
   ["director_proyectos", "Director de Proyectos"], ["director_deportes", "Director de Deportes"],
   ["representante_legal", "Representante Legal"], ["pedagoga", "Pedagoga"],
 ] as const;
+
+type ImportRow = { email: string; firstName: string; lastName: string; status: "ready" | "sent" | "error"; error?: string };
+
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === '"' && quoted && text[index + 1] === '"') { cell += '"'; index += 1; }
+    else if (char === '"') quoted = !quoted;
+    else if (char === "," && !quoted) { row.push(cell.trim()); cell = ""; }
+    else if ((char === "\n" || char === "\r") && !quoted) {
+      if (char === "\r" && text[index + 1] === "\n") index += 1;
+      row.push(cell.trim()); cell = "";
+      if (row.some(value => value.length)) rows.push(row);
+      row = [];
+    } else cell += char;
+  }
+  row.push(cell.trim());
+  if (row.some(value => value.length)) rows.push(row);
+  return rows;
+}
 
 const statusLabels: Record<Member["status"], string> = {
   invited: "Pendiente de aprobación", active: "Activo", suspended: "Suspendido", ended: "Finalizado",
@@ -38,6 +62,13 @@ export default function InstitutionUsersManager({ slug }: { slug: string }) {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [roleKeys, setRoleKeys] = useState<string[]>(["teacher"]);
+  const [importRows, setImportRows] = useState<ImportRow[]>([]);
+  const [importRoleKey, setImportRoleKey] = useState("teacher");
+  const [importDirectorSubprofile, setImportDirectorSubprofile] = useState("");
+  const [importFileName, setImportFileName] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [importMessage, setImportMessage] = useState("");
+
 
   const invoke = useCallback(async (body: Record<string, string | string[]>) => {
     const supabase = createClient();
@@ -81,6 +112,64 @@ export default function InstitutionUsersManager({ slug }: { slug: string }) {
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : "No se pudo enviar la invitación."); }
     finally { setBusy(""); }
+  }
+
+  async function readImportFile(file?: File) {
+    setImportMessage("");
+    if (!file) return;
+    setImportFileName(file.name);
+    try {
+      const records = parseCsv(await file.text());
+      if (records.length < 2) throw new Error("El CSV debe incluir encabezados y al menos una fila.");
+      const headers = records[0].map(value => value.toLocaleLowerCase("es").replace(/^\\uFEFF/, "").trim());
+      const emailIndex = headers.indexOf("email");
+      const firstIndex = headers.indexOf("first_name") >= 0 ? headers.indexOf("first_name") : headers.indexOf("nombre");
+      const lastIndex = headers.indexOf("last_name") >= 0 ? headers.indexOf("last_name") : headers.indexOf("apellido");
+      if (emailIndex < 0 || firstIndex < 0 || lastIndex < 0) {
+        throw new Error("Faltan columnas requeridas: email, first_name y last_name (también se aceptan nombre y apellido).");
+      }
+      const rows = records.slice(1).map(record => ({
+        email: (record[emailIndex] ?? "").toLowerCase().trim(),
+        firstName: (record[firstIndex] ?? "").trim(),
+        lastName: (record[lastIndex] ?? "").trim(),
+        status: "ready" as const,
+      }));
+      if (rows.length > 20) throw new Error("El importador admite hasta 20 invitaciones por archivo para respetar el límite horario del servicio.");
+      setImportRows(rows.map(row => {
+        const valid = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(row.email) && row.firstName.length >= 2 && row.lastName.length >= 2;
+        return valid ? row : { ...row, status: "error" as const, error: "Revisá correo, nombre y apellido." };
+      }));
+    } catch (cause) {
+      setImportRows([]);
+      setImportMessage(cause instanceof Error ? cause.message : "No se pudo leer el CSV.");
+    }
+  }
+
+  async function importUsers() {
+    if (!importRows.some(row => row.status === "ready")) return;
+    if (!roles.some(role => role.key === importRoleKey)) { setImportMessage("Seleccioná un perfil válido."); return; }
+    if (importRoleKey === "director" && !importDirectorSubprofile) { setImportMessage("Seleccioná el subperfil de Directivos."); return; }
+    setImportBusy(true); setImportMessage("");
+    const nextRows = [...importRows];
+    for (let index = 0; index < nextRows.length; index += 1) {
+      const row = nextRows[index];
+      if (row.status !== "ready") continue;
+      try {
+        await invoke({
+          action: "invite", email: row.email, first_name: row.firstName, last_name: row.lastName,
+          role_keys: [importRoleKey], director_subprofile: importRoleKey === "director" ? importDirectorSubprofile : "",
+        });
+        nextRows[index] = { ...row, status: "sent", error: undefined };
+      } catch (cause) {
+        nextRows[index] = { ...row, status: "error", error: cause instanceof Error ? cause.message : "No se pudo enviar la invitación." };
+      }
+      setImportRows([...nextRows]);
+    }
+    const sent = nextRows.filter(row => row.status === "sent").length;
+    const failed = nextRows.filter(row => row.status === "error").length;
+    setImportMessage(`Proceso finalizado: ${sent} invitaciones enviadas y ${failed} filas para revisar. Las cuentas quedan pendientes de confirmación y aprobación institucional.`);
+    setImportBusy(false);
+    await load();
   }
 
   async function changeRoles(member: Member) {
@@ -157,6 +246,33 @@ export default function InstitutionUsersManager({ slug }: { slug: string }) {
         </form>
         <p className="users-security-note"><ShieldCheck size={15}/> Las invitaciones se procesan en el servidor. No se muestran ni se envían contraseñas desde esta pantalla.</p>
       </div>
+
+      <section className="users-invite-card">
+        <div className="users-card-title"><div className="users-card-icon"><FileSpreadsheet size={20}/></div><div><h2>Importar lista de usuarios</h2><p>Importá un CSV, elegí el perfil que corresponde a toda la lista y revisá las filas antes de enviar invitaciones.</p></div></div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <label>Archivo CSV
+            <input type="file" accept=".csv,text/csv" disabled={importBusy} onChange={event => void readImportFile(event.target.files?.[0])}/>
+          </label>
+          <label>Perfil para esta lista
+            <select value={importRoleKey} onChange={event => setImportRoleKey(event.target.value)} disabled={importBusy}>
+              {roles.map(role => <option key={role.key} value={role.key}>{role.name}</option>)}
+            </select>
+          </label>
+          {importRoleKey === "director" && <label>Subperfil de Directivos
+            <select value={importDirectorSubprofile} onChange={event => setImportDirectorSubprofile(event.target.value)} disabled={importBusy} required>
+              <option value="">Seleccionar cargo</option>
+              {directorSubprofiles.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>}
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Columnas requeridas: <code>email,first_name,last_name</code>. También se aceptan <code>nombre,apellido</code>. Máximo 20 filas por archivo; se utiliza el mismo flujo de invitación existente.</p>
+        {importFileName && <p className="mt-2 text-xs text-cyan-200">Archivo: {importFileName}</p>}
+        {importMessage && <p role="status" className="mt-3 rounded-lg border border-cyan-200/20 bg-cyan-200/[0.06] p-3 text-xs text-cyan-100">{importMessage}</p>}
+        {importRows.length > 0 && <>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-white">Vista previa · {importRows.length} filas</p><button type="button" onClick={() => void importUsers()} disabled={importBusy || !importRows.some(row => row.status === "ready")} className="inline-flex items-center gap-2 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{importBusy ? <LoaderCircle size={14} className="animate-spin"/> : <UploadCloud size={14}/>} {importBusy ? "Enviando invitaciones…" : "Importar usuarios"}</button></div>
+          <div className="mt-2 max-h-72 overflow-auto rounded-xl border border-white/10"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-900 text-slate-400"><tr><th className="p-2">Correo</th><th className="p-2">Nombre</th><th className="p-2">Estado</th></tr></thead><tbody>{importRows.map((row,index)=><tr key={row.email + index} className="border-t border-white/5"><td className="p-2 text-slate-200">{row.email || "—"}</td><td className="p-2 text-slate-300">{[row.firstName,row.lastName].filter(Boolean).join(" ") || "—"}</td><td className="p-2"><span className={row.status === "sent" ? "text-emerald-200" : row.status === "error" ? "text-rose-200" : "text-amber-200"}>{row.status === "sent" ? "Invitación enviada" : row.status === "error" ? row.error ?? "Revisar fila" : "Lista para importar"}</span></td></tr>)}</tbody></table></div>
+        </>}
+      </section>
 
       <div className="users-list-card">
         <div className="users-list-heading"><div><h2>Integrantes de la institución</h2><p>{users.length} cuenta{users.length===1?"":"s"} registrada{users.length===1?"":"s"}</p></div></div>
