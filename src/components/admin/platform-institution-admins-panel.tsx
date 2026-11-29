@@ -60,11 +60,11 @@ const exportAdministratorTraceCsv = (
       partialLabel,
     ]),
   ];
-  const csv = "\\uFEFF" + rows.map((row) => row.map((value) => csvCell(value)).join(",")).join("\\r\\n");
+  const csv = "\uFEFF" + rows.map((row) => row.map((value) => csvCell(value)).join(",")).join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
-  const safeName = (admin.display_name || admin.email || admin.membership_id).normalize("NFKD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "administrador";
+  const safeName = (admin.display_name || admin.email || admin.membership_id).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "administrador";
   anchor.href = url;
   anchor.download = `trazabilidad-${safeName}-eventos-cargados.csv`;
   document.body.appendChild(anchor);
