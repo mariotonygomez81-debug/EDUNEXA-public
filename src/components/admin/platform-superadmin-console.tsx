@@ -7,7 +7,7 @@ import PlatformOperationsOverview from "@/components/admin/platform-operations-o
 import PlatformGovernancePanel from "@/components/admin/platform-governance-panel";
 import PlatformInstitutionAdminsPanel from "@/components/admin/platform-institution-admins-panel";
 import {
-  Activity, AlertTriangle, ArrowUpRight, Bot, Building2, CheckCircle2, CircleHelp,
+  Activity, AlertTriangle, ArrowUpRight, Bot, Building2, CheckCircle2, ChevronDown, CircleHelp,
   ClipboardCheck, Cloud, Copy, Database, GitBranch, Globe2, KeyRound, Layers3,
   LockKeyhole, Network, Search, Settings2, ShieldAlert, ShieldCheck, Users, type LucideIcon,
 } from "lucide-react";
@@ -488,6 +488,9 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
       </div>
     </section>
 
+    <details open className="group rounded-3xl border border-white/10 bg-white/[0.025] p-2 sm:p-3">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/80 px-5 py-4 transition hover:border-cyan-200/25 hover:bg-slate-800/80 [&::-webkit-details-marker]:hidden"><span className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-200/15 bg-cyan-200/[0.07] text-cyan-100"><Building2 size={19}/></span><span className="min-w-0"><span className="block text-sm font-bold text-white">Instituciones y estado</span><span className="mt-0.5 block text-xs text-slate-400">Indicadores generales, búsqueda y ficha de cada institución</span></span></span><span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-cyan-100"><span className="hidden sm:inline">Ver sección</span><ChevronDown size={17} className="transition-transform duration-200 group-open:rotate-180"/></span></summary>
+      <div className="space-y-6 px-2 pb-3 pt-5 sm:px-3">
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Metric label="Plataformas registradas" value={loadError ? "—" : institutions.length} detail="Instituciones visibles según RLS" icon={Building2}/>
       <Metric label="Plataformas activas" value={loadError ? "—" : active} detail="Estado activo en el registro" icon={CheckCircle2}/>
@@ -510,7 +513,24 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         {loadError ? <div className="p-10 text-center"><Database size={26} className="mx-auto text-slate-600"/><p className="mt-3 font-semibold text-slate-300">No se pudo cargar el inventario</p><p className="mt-1 text-sm text-slate-500">No se muestran datos parciales ni se intenta sortear los permisos del backend.</p></div> : filtered.length === 0 ? <div className="p-10 text-center text-sm text-slate-500">No hay instituciones que coincidan con la búsqueda.</div> : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-white/[0.04] text-[10px] uppercase tracking-[0.15em] text-slate-500"><tr><th className="px-5 py-4">Institución</th><th className="px-5 py-4">Identificador</th><th className="px-5 py-4">Estado</th><th className="px-5 py-4">Alta</th><th className="px-5 py-4 text-right">Ficha</th></tr></thead><tbody className="divide-y divide-white/[0.07]">{filtered.map((item) => <tr key={item.id} className="transition hover:bg-white/[0.035]"><td className="px-5 py-4"><strong className="block text-white">{item.display_name}</strong><span className="mt-1 block text-xs text-slate-500">{item.legal_name}</span></td><td className="px-5 py-4"><span className="font-mono text-xs text-slate-300">{item.slug}</span></td><td className="px-5 py-4"><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${item.status === "active" ? "border-emerald-300/20 bg-emerald-300/10 text-emerald-200" : item.status === "suspended" ? "border-rose-300/20 bg-rose-300/10 text-rose-200" : "border-amber-300/20 bg-amber-300/10 text-amber-200"}`}>{statusLabel[item.status] ?? item.status}</span></td><td className="px-5 py-4 text-xs text-slate-400">{formatDate(item.created_at)}</td><td className="px-5 py-4 text-right"><button type="button" onClick={() => setSelected(item)} className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-cyan-100 hover:border-cyan-200/30 hover:bg-cyan-200/10">Ver ficha <ArrowUpRight size={13} className="ml-1 inline"/></button></td></tr>)}</tbody></table></div>}
       </div>
     </section>
+      </div>
+    </details>
 
+    <details className="group rounded-3xl border border-white/10 bg-white/[0.025] p-2 sm:p-3">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/80 px-5 py-4 transition hover:border-cyan-200/25 hover:bg-slate-800/80 [&::-webkit-details-marker]:hidden"><span className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-200/15 bg-cyan-200/[0.07] text-cyan-100"><Users size={19}/></span><span className="min-w-0"><span className="block text-sm font-bold text-white">Administración y gobierno</span><span className="mt-0.5 block text-xs text-slate-400">Responsables institucionales, superadministradores y accesos delegados</span></span></span><span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-cyan-100"><span className="hidden sm:inline">Ver sección</span><ChevronDown size={17} className="transition-transform duration-200 group-open:rotate-180"/></span></summary>
+      <div className="space-y-7 px-2 pb-3 pt-5 sm:px-3">
+        <PlatformInstitutionAdminsPanel institutions={institutions} />
+        <PlatformGovernancePanel />
+      </div>
+    </details>
+
+    <details className="group rounded-3xl border border-white/10 bg-white/[0.025] p-2 sm:p-3">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/80 px-5 py-4 transition hover:border-cyan-200/25 hover:bg-slate-800/80 [&::-webkit-details-marker]:hidden"><span className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-200/15 bg-cyan-200/[0.07] text-cyan-100"><Activity size={19}/></span><span className="min-w-0"><span className="block text-sm font-bold text-white">Operaciones y auditoría</span><span className="mt-0.5 block text-xs text-slate-400">Estado operativo, seguimiento, acciones controladas y trazabilidad</span></span></span><span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-cyan-100"><span className="hidden sm:inline">Ver sección</span><ChevronDown size={17} className="transition-transform duration-200 group-open:rotate-180"/></span></summary>
+      <div className="space-y-7 px-2 pb-3 pt-5 sm:px-3">
+        <PlatformOperationsOverview />
+        <PlatformOperationsPanel institutions={institutions} />
+      </div>
+    </details>
 
     <PlatformOperationsOverview />
 
@@ -520,6 +540,9 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
 
     <PlatformOperationsPanel institutions={institutions} />
 
+    <details className="group rounded-3xl border border-white/10 bg-white/[0.025] p-2 sm:p-3">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl border border-white/10 bg-slate-900/80 px-5 py-4 transition hover:border-cyan-200/25 hover:bg-slate-800/80 [&::-webkit-details-marker]:hidden"><span className="flex min-w-0 items-center gap-3"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-200/15 bg-cyan-200/[0.07] text-cyan-100"><Settings2 size={19}/></span><span className="min-w-0"><span className="block text-sm font-bold text-white">Herramientas avanzadas y seguridad</span><span className="mt-0.5 block text-xs text-slate-400">Accesos rápidos, capacidades de plataforma, Copiloto y protecciones críticas</span></span></span><span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-cyan-100"><span className="hidden sm:inline">Ver sección</span><ChevronDown size={17} className="transition-transform duration-200 group-open:rotate-180"/></span></summary>
+      <div className="space-y-7 px-2 pb-3 pt-5 sm:px-3">
     <section className="space-y-4">
       <div><p className="text-[11px] font-bold tracking-[0.18em] text-violet-200">CENTRO DE HERRAMIENTAS</p><h2 className="mt-1 text-xl font-bold text-white">Administración avanzada</h2><p className="mt-1 text-sm text-slate-400">Áreas previstas para el control integral de EDUNEXA.</p></div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -549,6 +572,8 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         <ul className="mt-4 space-y-2 text-sm leading-6 text-slate-300"><li>• Autorización global solo desde <code className="text-amber-100">app_metadata.platform_role</code>.</li><li>• Motivo obligatorio y doble aprobación para acciones críticas.</li><li>• Auditoría transaccional antes de habilitar mutaciones globales.</li><li>• Sin claves secretas en navegador ni elevación por <code className="text-amber-100">user_metadata</code>.</li><li>• Clonación sin copiar datos personales reales.</li></ul>
       </article>
     </section>
+      </div>
+    </details>
 
     <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-slate-500"><span>EDUNEXA GLOBAL · Gobierno central de plataformas</span><span className="inline-flex items-center gap-2"><CircleHelp size={14}/> Las operaciones privilegiadas exigen motivo, doble aprobación, permisos acotados y auditoría.</span></footer>
 
