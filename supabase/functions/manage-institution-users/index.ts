@@ -211,6 +211,9 @@ Deno.serve(async (req: Request) => {
       if (roleKey === "director" && !directorSubprofiles.has(directorSubprofile)) {
         return response({ error: "Select a valid Directivos subprofile." }, 400, origin);
       }
+      if (roleKey !== "director" && directorSubprofile) {
+        return response({ error: "The subprofile only applies to Directivos." }, 400, origin);
+      }
       const { count: recentInvites, error: rateError } = await admin.from("audit_logs")
         .select("id", { count: "exact", head: true })
         .eq("institution_id", institution.id).eq("actor_user_id", actor.id)
