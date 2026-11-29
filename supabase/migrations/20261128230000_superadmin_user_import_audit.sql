@@ -498,7 +498,7 @@ begin
   ) then
     raise exception using errcode='42501',message='platform_superadmin_required';
   end if;
-  if p_outcome not in ('success','failed') or p_request_id !~ '^[0-9a-f-]{36}$'
+  if coalesce(p_outcome,'') not in ('success','failed') or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}$'
     or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
     or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
     or p_detail is null or length(p_detail)>1000 then
@@ -688,7 +688,7 @@ begin
   ) then
     raise exception using errcode='42501',message='platform_superadmin_required';
   end if;
-  if p_outcome not in ('success','failed') or p_request_id !~ '^[0-9a-f-]{36}$'
+  if coalesce(p_outcome,'') not in ('success','failed') or coalesce(p_request_id,'') !~ '^[0-9a-f-]{36}$'
     or p_idempotency_key is null or length(p_idempotency_key)<16 or length(p_idempotency_key)>200
     or p_role_key not in ('institution_admin','director','administrative','teacher','prefect','student','guardian')
     or p_detail is null or length(p_detail)>1000 then
