@@ -681,9 +681,11 @@ export async function POST(request: Request, route: RouteContext) {
   }
 
   if (segments.length === 4 && segments[0] === "copilot" && segments[1] === "plans" && segments[3] === "approve") {
-    if (!validUuid(segments[2])) return json({ error: "Identificador inválido." }, 400);
-    result = await platformRpc(auth.supabase, "platform_approve_ai_change_plan", {
-      p_plan_id: segments[2], p_request_id: requestIdValue,
+    if (!validUuid(segments[2]) || !key || key.length > 128) {
+      return json({ error: "Identificador e Idempotency-Key válida son obligatorios." }, 400);
+    }
+    result = await platformRpc(auth.supabase, "platform_approve_ai_change_plan_idempotent", {
+      p_plan_id: segments[2], p_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (result.error) return rpcErrorResponse(result.error);
     return json({ approval: result.data, executionEnabled: true, executionScope: "GitHub only: repository inspection and CI dispatch on feature/EDUNEXA-MODELES; no branches, PRs, Supabase, Render or deployments" });
@@ -692,6 +694,7 @@ export async function POST(request: Request, route: RouteContext) {
   if (segments.length === 2 && segments[0] === "copilot" && segments[1] === "plans") {
     const instruction = text(body.instruction);
     if (instruction.length < 12 || instruction.length > 4000) return json({ error: "La instrucción debe tener entre 12 y 4000 caracteres." }, 400);
+    if (!key || key.length > 128) return json({ error: "Se requiere una Idempotency-Key válida para crear el plan." }, 400);
     const secretPattern = /(ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|sb_secret_[A-Za-z0-9_-]{20,}|Bearer\s+[A-Za-z0-9._-]{20,}|-----BEGIN (?:RSA |EC )?PRIVATE KEY-----)/i;
     const personalPattern = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}|\b\d{7,12}\b/i;
     if (secretPattern.test(instruction) || personalPattern.test(instruction)) {
@@ -759,11 +762,17 @@ export async function POST(request: Request, route: RouteContext) {
       rollback: text(parsed.rollback).slice(0, 1000),
       requiresSecondApproval: true, executionMode: "review_only",
     };
-    const stored = await platformRpc(auth.supabase, "platform_create_ai_change_plan", {
+    const stored = await platformRpc(auth.supabase, "platform_create_ai_change_plan_idempotent", {
       p_instruction_redacted: instruction, p_plan: plan,
+      p_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (stored.error) return rpcErrorResponse(stored.error);
-    return json({ planId: stored.data, plan, status: "pending_second_approval", executionEnabled: false }, 201);
+    const saved = stored.data as { id?: string; plan?: JsonObject; status?: string } | null;
+    if (!saved?.id || !saved.plan) return json({ error: "El plan se guardó sin una respuesta completa. Actualizá el historial antes de reintentar." }, 500);
+    return json({
+      planId: saved.id, plan: saved.plan, status: saved.status ?? "pending",
+      executionEnabled: false, replayed: false,
+    }, 201);
   }
 
   return json({ error: "Recurso o acción no encontrado." }, 404);
