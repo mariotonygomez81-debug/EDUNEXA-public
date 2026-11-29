@@ -294,7 +294,7 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
 
   useEffect(() => {
     let cancelled = false;
-    setRoles([]); setRoleKey(""); setRows([]); setMessage("");
+    setRoles([]); setRoleKey(""); setRows([]); setMessage(""); setFileName(""); setLoadingRoles(false);
     if (!selectedInstitution) return;
     setLoadingRoles(true);
     const supabase = createClient();
