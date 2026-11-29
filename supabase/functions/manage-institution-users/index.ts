@@ -248,6 +248,60 @@ Deno.serve(async (req: Request) => {
       return response({ rows: validatedRows, role_key: roleKey }, 200, origin);
     }
 
+    if (action === "validate_import_rows") {
+      const roleKey = clean(body.role_key, 40);
+      const directorSubprofile = clean(body.director_subprofile, 40);
+      const inputRows = Array.isArray(body.rows) ? body.rows.slice(0, 20) : [];
+      if (!inputRows.length || inputRows.length > 20 || !roles.has(roleKey) || !allowedRoles.has(roleKey)) {
+        return response({ error: "Seleccioná un perfil configurado y una lista de 1 a 20 filas." }, 400, origin);
+      }
+      if (roleKey === "director" && !directorSubprofiles.has(directorSubprofile)) {
+        return response({ error: "Seleccioná un subperfil válido de Directivos." }, 400, origin);
+      }
+      if (roleKey !== "director" && directorSubprofile) {
+        return response({ error: "El subperfil solo corresponde al perfil Directivos." }, 400, origin);
+      }
+      const { count: recentInvites, error: rateError } = await admin.from("audit_logs")
+        .select("id", { count: "exact", head: true })
+        .eq("institution_id", institution.id).eq("actor_user_id", actor.id)
+        .eq("action", "membership.invited")
+        .gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString());
+      if (rateError) throw rateError;
+      const existingEmails = new Set<string>();
+      for (let page = 1; page <= 10; page++) {
+        const { data, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (usersError) throw usersError;
+        for (const user of data.users) if (user.email) existingEmails.add(user.email.toLowerCase());
+        if (data.users.length < 1000) break;
+      }
+      const seen = new Set<string>();
+      let accepted = 0;
+      const validatedRows = inputRows.map((value, index) => {
+        const row = value && typeof value === "object" ? value as Record<string, unknown> : {};
+        const email = clean(row.email, 254).toLowerCase();
+        const firstName = clean(row.firstName ?? row.first_name, 80);
+        const lastName = clean(row.lastName ?? row.last_name, 80);
+        const rawNumber = row.rowNumber ?? row.row_number;
+        const rowNumber = Number.isSafeInteger(Number(rawNumber)) && Number(rawNumber) >= 2
+          ? Number(rawNumber) : index + 2;
+        let detail = "";
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || firstName.length < 2 || lastName.length < 2) {
+          detail = "Correo, nombre o apellido inválido.";
+        } else if (seen.has(email)) {
+          detail = "Correo duplicado dentro del archivo.";
+        } else if (existingEmails.has(email)) {
+          detail = "Ya existe una cuenta Auth con este correo; el flujo actual no permite invitar cuentas existentes.";
+        } else if ((recentInvites ?? 0) + accepted >= 20) {
+          detail = "Se alcanzó el límite de 20 invitaciones por hora para este actor e institución.";
+        }
+        seen.add(email);
+        if (!detail) accepted += 1;
+        return { row_number: rowNumber, email, first_name: firstName, last_name: lastName,
+          status: detail ? "error" : "ready", detail };
+      });
+      return response({ rows: validatedRows, role_key: roleKey }, 200, origin);
+    }
+
     if (!superadminImportAction) {
       const { data: actorMembership, error: actorMembershipError } = await admin
         .from("memberships").select("id").eq("institution_id", institution.id)
