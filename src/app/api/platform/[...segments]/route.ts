@@ -101,12 +101,13 @@ export async function GET(request: Request, route: RouteContext) {
     const roleKey = text(body.roleKey);
     const directorSubprofile = text(body.directorSubprofile);
     const rows = Array.isArray(body.rows) ? body.rows : [];
-    if (!slug || slug.length > 80 || !roleKey || rows.length < 1 || rows.length > 20) {
-      return json({ error: "Institución, perfil y entre 1 y 20 filas son obligatorios." }, 400);
+    if (!slug || slug.length > 80 || !roleKey || rows.length < 1 || rows.length > 20 || !key || key.length > 200) {
+      return json({ error: "Institución, perfil, entre 1 y 20 filas e Idempotency-Key son obligatorios." }, 400);
     }
+    const validationRequestId = requestId();
     const { data, error } = await auth.supabase.functions.invoke("manage-institution-users", {
       body: { action: "validate_import_rows", slug, role_key: roleKey,
-        director_subprofile: directorSubprofile, rows },
+        director_subprofile: directorSubprofile, rows, request_id: validationRequestId, idempotency_key: key },
     });
     if (error) {
       const responseContext = (error as unknown as { context?: Response }).context;
