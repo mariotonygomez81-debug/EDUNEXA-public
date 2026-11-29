@@ -220,8 +220,33 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
       fromDate || "sin límite",
       toDate || "sin límite",
     ];
-    const rows = [
+    const summaryRows = [
+      ["RESUMEN_GENERAL"],
+      ["institucion_id", institutionContext[0]],
+      ["institucion_nombre", institutionContext[1]],
+      ["institucion_razon_social", institutionContext[2]],
+      ["institucion_slug", institutionContext[3]],
+      ["filtro_perfil_clave", filterContext[0]],
+      ["filtro_perfil_nombre", filterContext[1]],
+      ["filtro_desde", filterContext[2]],
+      ["filtro_hasta", filterContext[3]],
+      ["grupos_visibles_total", grouped.length],
+      ["solicitudes_con_request_id_visibles", grouped.filter(group => Boolean(group.requestId)).length],
+      ["eventos_individuales_sin_request_id", grouped.filter(group => !group.requestId).length],
+      ["eventos_visibles_cargados_total", visibleEvents.length],
+      ["validaciones_cargadas", visibleEvents.filter(event => event.action === actions.validation).length],
+      ["solicitudes_cargadas", visibleEvents.filter(event => event.action === actions.request).length],
+      ["resultados_cargados", visibleEvents.filter(event => event.action === actions.result).length],
+      ["paginas_pendientes_en_algun_feed", hasMore ? "si" : "no"],
+      ["advertencia_paginacion", hasMore
+        ? "Conteos parciales: existen mas paginas pendientes; el archivo incluye solo eventos cargados y visibles."
+        : "Conteos limitados a eventos cargados y visibles; no representan necesariamente el total historico."],
+      [],
+      ["DETALLE_POR_SOLICITUD"],
       ["institucion_id","institucion_nombre","institucion_razon_social","institucion_slug","filtro_perfil_clave","filtro_perfil_nombre","filtro_desde","filtro_hasta","request_id","evento_individual_sin_request_id","validaciones_cargadas","solicitudes_cargadas","resultados_cargados","eventos_cargados","primera_fecha_disponible","ultima_fecha_disponible","conteo_parcial_por_paginas_pendientes"],
+    ];
+    const rows = [
+      ...summaryRows,
       ...grouped.map(group => {
         const chronological = [...group.events].sort((a, b) => new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime());
         return [
@@ -244,12 +269,12 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "edunexa-resumenes-importaciones-por-solicitud-cargados.csv";
+    anchor.download = "edunexa-resumen-general-y-solicitudes-importaciones-cargadas.csv";
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
-    setNotice(`Exportados ${grouped.length} resúmenes calculados con ${visibleEvents.length} eventos visibles cargados. ${hasMore ? "Los conteos se marcan como parciales porque existen más páginas disponibles." : "No quedan más páginas indicadas por los feeds consultados; los conteos siguen limitados a los eventos cargados."}`);
+    setNotice(`Exportado resumen general de ${grouped.length} grupos y ${visibleEvents.length} eventos visibles cargados. ${hasMore ? "Los conteos son parciales porque existen más páginas disponibles." : "Los conteos se limitan a los eventos cargados y visibles."}`);
   }
 
   function exportLoadedEvents() {
