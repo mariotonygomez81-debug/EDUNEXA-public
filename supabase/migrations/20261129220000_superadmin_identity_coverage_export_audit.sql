@@ -57,6 +57,10 @@ begin
     raise exception using errcode = '22023', message = 'invalid_identity_coverage_export';
   end if;
 
+  if not exists (select 1 from auth.users u where u.id = p_identity_user_id) then
+    raise exception using errcode = 'P0002', message = 'identity_user_not_found';
+  end if;
+
   for v_key in select pg_catalog.jsonb_object_keys(v_counts)
   loop
     if not (v_key = any(v_allowed_keys))
@@ -99,6 +103,7 @@ begin
     'success',
     pg_catalog.jsonb_build_object(
       'scope', p_scope,
+      'format', 'csv',
       'counts', v_counts,
       'registration_status', 'recorded'
     )
@@ -121,6 +126,7 @@ begin
     'outcome', 'success',
     'metadata_redacted', pg_catalog.jsonb_build_object(
       'scope', p_scope,
+      'format', 'csv',
       'counts', v_counts,
       'registration_status', 'recorded'
     ),
