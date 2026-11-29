@@ -543,12 +543,13 @@ export async function POST(request: Request, route: RouteContext) {
   }
 
   if (segments.length === 2 && segments[0] === "superadmins" && segments[1] === "requests") {
-    if (!validUuid(body.targetUserId) || !["grant", "revoke"].includes(text(body.action)) || !requiredReason(body.reason)) {
-      return json({ error: "Usuario, acción grant/revoke y motivo son obligatorios." }, 400);
+    if (!validUuid(body.targetUserId) || !["grant", "revoke"].includes(text(body.action))
+      || !requiredReason(body.reason) || !key || key.length > 128) {
+      return json({ error: "Usuario, acción grant/revoke, motivo e Idempotency-Key válida son obligatorios." }, 400);
     }
     result = await platformRpc(auth.supabase, "platform_create_superadmin_change", {
       p_target_user_id: body.targetUserId, p_action: text(body.action),
-      p_reason: text(body.reason), p_request_id: requestIdValue,
+      p_reason: text(body.reason), p_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (result.error) return rpcErrorResponse(result.error);
     return json({ requestId: result.data, status: "pending_second_approval" }, 201);
