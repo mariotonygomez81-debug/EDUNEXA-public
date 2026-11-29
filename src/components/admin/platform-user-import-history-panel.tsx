@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { PlatformInstitution } from "@/components/admin/platform-superadmin-console";
 
 type ImportRole = { key: string; label: string };
@@ -14,11 +14,11 @@ type AuditRow = {
   target_type: string | null;
   target_id: string | null;
   institution_id: string | null;
-  reason?: string | null;
-  request_id?: string | null;
+  reason: string | null;
+  request_id: string | null;
   outcome: string;
+  metadata_redacted: Record<string, unknown> | unknown[] | null;
 };
-type AuditDetail = AuditRow & { metadata_redacted: Record<string, unknown> | unknown[] | null };
 type Cursor = { occurred_at: string; id: string } | null;
 type FeedState = { events: AuditRow[]; cursor: Cursor; hasMore: boolean };
 type Feeds = Record<FeedKey, FeedState>;
@@ -49,8 +49,6 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [feeds, setFeeds] = useState<Feeds>(emptyFeeds);
-  const [details, setDetails] = useState<Record<string, AuditDetail>>({});
-  const detailRequests = useRef<Record<string, Promise<AuditDetail | null>>>({});
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
@@ -85,6 +83,10 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
         const cursor = reset ? null : feeds[key].cursor;
         const params = new URLSearchParams({ limit: "50", institutionId, action: actions[key] });
         if (roleKey !== "all") params.set("search", roleKey);
+        if (reset && toDate) {
+          const upperBound = new Date(new Date(`${toDate}T00:00:00`).getTime() + 86400000);
+          params.set("before", upperBound.toISOString());
+        }
         if (cursor) {
           params.set("before", cursor.occurred_at);
           params.set("beforeId", cursor.id);
@@ -110,7 +112,6 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
         }
         return next;
       });
-      if (reset) setDetails({});
       if (!results.some(result => result.events.length)) setNotice("No se encontraron eventos en esta página para los filtros seleccionados.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Error al consultar el historial.");
@@ -118,30 +119,6 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
       setLoading(false);
       setLoadingMore(false);
     }
-  }
-
-  async function ensureDetail(eventId: string): Promise<AuditDetail | null> {
-    if (details[eventId]) return details[eventId];
-    if (detailRequests.current[eventId]) return detailRequests.current[eventId];
-    const request = (async () => {
-      try {
-        const response = await fetch(`/api/platform/audit/${encodeURIComponent(eventId)}`, { cache: "no-store" });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || !data.event || typeof data.event !== "object") {
-          throw new Error(typeof data.error === "string" ? data.error : "No se pudo recuperar el detalle del evento.");
-        }
-        const detail = data.event as AuditDetail;
-        setDetails(current => ({ ...current, [eventId]: detail }));
-        return detail;
-      } catch (reason) {
-        setError(reason instanceof Error ? reason.message : "No se pudo recuperar el detalle del evento.");
-        return null;
-      } finally {
-        delete detailRequests.current[eventId];
-      }
-    })();
-    detailRequests.current[eventId] = request;
-    return request;
   }
 
   const allEvents = useMemo(() => {
@@ -159,31 +136,27 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
   const grouped = useMemo(() => {
     const groups = new Map<string, AuditRow[]>();
     for (const event of visibleEvents) {
-      const requestId = details[event.id]?.request_id ?? event.request_id ?? null;
+      const requestId = event.request_id;
       const key = requestId || `evento:${event.id}`;
       groups.set(key, [...(groups.get(key) ?? []), event]);
     }
     return Array.from(groups.entries()).map(([requestId, events]) => ({ requestId, events }));
-  }, [visibleEvents, details]);
+  }, [visibleEvents]);
 
-  async function prepareGrouping() {
+  function prepareGrouping() {
     setGroupByRequest(true);
-    await Promise.all(visibleEvents.filter(event => !details[event.id]).map(event => ensureDetail(event.id)));
   }
 
-  async function exportLoadedEvents() {
+  function exportLoadedEvents() {
     if (!visibleEvents.length) return;
-    const fetchedDetails = await Promise.all(visibleEvents.map(event => ensureDetail(event.id)));
-    const detailById = { ...details };
-    visibleEvents.forEach((event, index) => { if (fetchedDetails[index]) detailById[event.id] = fetchedDetails[index]!; });
     const rows = [
       ["evento_id","fecha_hora","accion","resultado","institucion_id","solicitud_id","actor_id","destino_id","motivo","metadata"],
       ...visibleEvents.map(event => {
         const detail = detailById[event.id];
         return [
           event.id,event.occurred_at,event.action,event.outcome,event.institution_id,
-          detail?.request_id ?? event.request_id ?? "",event.actor_user_id,event.target_id,
-          detail?.reason ?? "",JSON.stringify(detail?.metadata_redacted ?? {}),
+          event.request_id ?? "",event.actor_user_id,event.target_id,
+          event.reason ?? "",JSON.stringify(event.metadata_redacted ?? {}),
         ];
       }),
     ];
@@ -239,7 +212,7 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
         {groupByRequest ? grouped.map(group => (
           <div key={group.requestId} className="rounded-xl border border-white/10 p-3">
             <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-white">Solicitud</strong><code className="break-all text-xs text-cyan-100">{group.requestId.startsWith("evento:") ? "Sin ID de solicitud disponible" : group.requestId}</code></div>
-            <EventRows events={group.events} details={details} onDetail={ensureDetail}/>
+            <EventRows events={group.events} />
           </div>
         )) : <EventRows events={visibleEvents} details={details} onDetail={ensureDetail}/>}
         {!visibleEvents.length && !loading && <p className="rounded-lg border border-white/10 p-4 text-sm text-slate-400">No hay eventos cargados que coincidan con los filtros.</p>}
@@ -250,15 +223,10 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
   );
 }
 
-function EventRows({ events, details, onDetail }: {
-  events: AuditRow[];
-  details: Record<string, AuditDetail>;
-  onDetail: (id: string) => Promise<AuditDetail | null>;
-}) {
+function EventRows({ events }: { events: AuditRow[] }) {
   return <div className="space-y-2">
     {events.map(event => {
-      const detail = details[event.id];
-      const metadata = metadataObject(detail?.metadata_redacted);
+      const metadata = metadataObject(event.metadata_redacted);
       const roleKey = typeof metadata.role_key === "string" ? metadata.role_key : null;
       const rowNumber = typeof metadata.row_number === "number" ? metadata.row_number : null;
       const rowStatus = typeof metadata.status === "string" ? metadata.status : null;
@@ -269,13 +237,13 @@ function EventRows({ events, details, onDetail }: {
             <p className="mt-1 text-xs text-slate-400">{dateLabel(event.occurred_at)} · {event.outcome}</p>
             <p className="mt-1 text-[11px] text-slate-500">{roleKey ? `Perfil: ${roleKey}` : "Perfil disponible en detalle"}{rowNumber !== null ? ` · Fila CSV: ${rowNumber}` : ""}{rowStatus ? ` · Validación: ${rowStatus}` : ""}</p>
           </div>
-          <button type="button" onClick={() => void onDetail(event.id)} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-cyan-100">{detail ? "Detalle cargado" : "Ver detalle"}</button>
+          
         </div>
         {detail && <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-          <div><dt className="text-slate-500">ID de solicitud</dt><dd className="break-all text-slate-200">{detail.request_id || "No informado en el evento"}</dd></div>
-          <div><dt className="text-slate-500">Destino</dt><dd className="break-all text-slate-200">{detail.target_id || "No informado"}</dd></div>
-          {detail.reason && <div className="sm:col-span-2"><dt className="text-slate-500">Motivo / detalle</dt><dd className="whitespace-pre-wrap text-slate-200">{detail.reason}</dd></div>}
-          <div className="sm:col-span-2"><dt className="text-slate-500">Metadatos auditados</dt><dd className="mt-1 overflow-x-auto rounded bg-slate-950 p-2 text-slate-300"><pre className="whitespace-pre-wrap break-all">{JSON.stringify(detail.metadata_redacted ?? {}, null, 2)}</pre></dd></div>
+          <div><dt className="text-slate-500">ID de solicitud</dt><dd className="break-all text-slate-200">{event.request_id || "No informado en el evento"}</dd></div>
+          <div><dt className="text-slate-500">Destino</dt><dd className="break-all text-slate-200">{event.target_id || "No informado"}</dd></div>
+          {event.reason && <div className="sm:col-span-2"><dt className="text-slate-500">Motivo / detalle</dt><dd className="whitespace-pre-wrap text-slate-200">{event.reason}</dd></div>}
+          <div className="sm:col-span-2"><dt className="text-slate-500">Metadatos auditados</dt><dd className="mt-1 overflow-x-auto rounded bg-slate-950 p-2 text-slate-300"><pre className="whitespace-pre-wrap break-all">{JSON.stringify(event.metadata_redacted ?? {}, null, 2)}</pre></dd></div>
         </dl>}
       </article>;
     })}
