@@ -337,3 +337,17 @@ El panel de Superadministración reutiliza los contratos institucionales existen
 - El panel consume exclusivamente las rutas servidor `/api/platform/user-import/*`; ya no invoca la función Edge directamente desde el navegador.
 
 **Límites:** no se admiten cuentas Auth existentes, reasignaciones de perfiles ni activaciones automáticas. Si la invitación falla al crear membresía, roles o el registro de tutor, el servicio intenta compensar eliminando los recursos recién creados y registra el resultado fallido. La migración y los cambios de Edge Function están versionados, pero no fueron aplicados ni desplegados en Supabase.
+
+
+## 13. Historial consultable de importaciones CSV
+
+La trazabilidad consume directamente `public.platform_list_audit_events` y `public.platform_get_audit_event`, definidos en `20261126200000_superadmin_audit_and_admin_lifecycle.sql`. No agrega una tabla, RPC ni endpoint de auditoría paralelo.
+
+- Consulta por separado las acciones existentes `platform.user_import.row.validation`, `platform.user_import.row.request` y `platform.user_import.row.result`.
+- Cada acción conserva su propio cursor compuesto `occurred_at + id`; la paginación solo consulta los feeds que todavía tienen más resultados.
+- La institución se envía como filtro del RPC. El perfil se envía como `p_search`, que ya busca dentro de `metadata_redacted` y encuentra el `role_key` registrado. Las fechas se aplican sobre los eventos cargados; el límite superior también se traduce al cursor temporal inicial. Si el intervalo requiere más páginas, el usuario las carga de forma explícita.
+- El listado del RPC ya devuelve `request_id`, `reason` y `metadata_redacted`; por eso el panel agrupa y muestra resultados sin solicitar detalles redundantes. La agrupación usa únicamente el `request_id` realmente almacenado.
+- El CSV exporta exclusivamente los eventos cargados y visibles bajo los filtros actuales. La interfaz informa si quedan páginas disponibles y no presenta ese subconjunto como el total histórico.
+- Las lecturas siguen generando la auditoría de consulta que el RPC existente ya registra.
+
+No se aplicó ninguna migración ni se modificó Supabase o Render para esta etapa.
