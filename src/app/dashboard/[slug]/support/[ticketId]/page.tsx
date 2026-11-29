@@ -63,6 +63,14 @@ export default async function TicketDetailPage({
     .maybeSingle();
   if (!ticket) notFound();
 
+  const canReadInstitutionTickets = permissions.has("support.read") || canManageSupport;
+  const isRequester = ticket.created_by_membership_id === membership.id;
+  const isAssignedResponder = ticket.assigned_to_membership_id === membership.id &&
+    permissions.has("support.respond_assigned");
+
+  // Autorizar el acceso al ticket antes de consultar mensajes, adjuntos o historial.
+  if (!canReadInstitutionTickets && !isRequester && !isAssignedResponder) notFound();
+
   const { data: messages, error } = await supabase
     .from("support_ticket_messages")
     .select("id,body,author_kind,created_at")
@@ -70,10 +78,8 @@ export default async function TicketDetailPage({
     .eq("institution_id", institution.id)
     .order("created_at", { ascending: true });
 
-  const isRequester = ticket.created_by_membership_id === membership.id;
-  const isAssignedResponder = ticket.assigned_to_membership_id === membership.id &&
-    permissions.has("support.respond_assigned");
   const canReply = isRequester || canManageSupport || isAssignedResponder;
+  // Se conserva el alcance actual de adjuntos: solicitante o gestión institucional.
   const canManageAttachments = isRequester || canManageSupport;
 
   const { data: attachmentRows, error: attachmentsError } = canManageAttachments
@@ -85,9 +91,9 @@ export default async function TicketDetailPage({
     return { ...attachment, signedUrl: signed?.signedUrl ?? null };
   }));
 
-  const { data: assignmentHistory } = await supabase.rpc("support_list_ticket_assignment_history", {
-    p_ticket_id: ticket.id,
-  });
+  const { data: assignmentHistory } = canManageSupport || isAssignedResponder
+    ? await supabase.rpc("support_list_ticket_assignment_history", { p_ticket_id: ticket.id })
+    : { data: null };
   const { data: assignableMembers } = canManageSupport
     ? await supabase.rpc("support_list_assignable_members", { p_ticket_id: ticket.id })
     : { data: null };

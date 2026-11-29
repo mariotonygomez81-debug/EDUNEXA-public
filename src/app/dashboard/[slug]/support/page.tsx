@@ -66,10 +66,20 @@ export default async function SupportPage({
   if (!canReadInstitutionTickets && !canReadAssignedTickets && !canCreateTicket) redirect(`/dashboard/${slug}`);
   const isInstitutionAdmin = canReadInstitutionTickets;
 
-  const { data: tickets, error } = await supabase
+  let ticketQuery = supabase
     .from("support_tickets")
     .select("id,title,module_key,category,priority,status,created_at,updated_at,assigned_to_membership_id")
-    .eq("institution_id", institution.id)
+    .eq("institution_id", institution.id);
+
+  if (!canReadInstitutionTickets) {
+    const visibleScopes = [`created_by_membership_id.eq.${membership.id}`];
+    if (canReadAssignedTickets) {
+      visibleScopes.push(`assigned_to_membership_id.eq.${membership.id}`);
+    }
+    ticketQuery = ticketQuery.or(visibleScopes.join(","));
+  }
+
+  const { data: tickets, error } = await ticketQuery
     .order("created_at", { ascending: false })
     .limit(100);
 
