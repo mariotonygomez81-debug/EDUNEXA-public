@@ -405,6 +405,9 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
     setActivity([]);
     setActivityLoaded(false);
     setMembershipAuditSnapshots({});
+    setTimelineOriginFilter("all");
+    setTimelineActionFilter("");
+    setTimelineOutcomeFilter("");
     setActivityCursor(null);
     setActivityHasMore(false);
     setAuditDetail(null);
