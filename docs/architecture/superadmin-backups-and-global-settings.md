@@ -363,3 +363,15 @@ Los datos del detalle proceden de `id`, `occurred_at`, `actor_user_id`, `action`
 
 
 En el contrato actual, el endpoint de validación genera un `request_id` para la vista previa de la lista y el endpoint de invitación genera otro `request_id` por fila invitada. Por eso esos grupos aparecen separados en el historial. No se intenta relacionarlos mediante `email_hash`, número de fila, `target_id` ni proximidad temporal: los hashes no son una clave de relación y el RPC no expone un identificador común de lote para esos eventos.
+
+
+### Exportación CSV de resúmenes por solicitud
+
+El historial permite exportar los resúmenes visibles en la vista agrupada, sin ejecutar consultas adicionales ni modificar los cursores de los tres feeds. El archivo contiene:
+
+- `request_id` exacto; los eventos sin identificador permanecen como filas individuales y se identifican mediante `evento_individual_sin_request_id`, sin agruparse entre sí.
+- Cantidades cargadas de validaciones, solicitudes, resultados y eventos, calculadas sobre el conjunto de eventos visibles y filtrados.
+- Primera y última fecha disponible dentro de los eventos cargados de cada grupo.
+- Indicador `conteo_parcial_por_paginas_pendientes`, marcado como `si` cuando cualquiera de los feeds todavía informa páginas pendientes.
+
+La exportación incluye exclusivamente los grupos derivados de eventos ya cargados y visibles. No consulta detalles adicionales, no completa páginas automáticamente, no infiere estados ni correlaciona `request_id` distintos. Cuando no quedan páginas pendientes, los conteos siguen describiéndose como limitados a los eventos cargados, no como un total histórico garantizado.
