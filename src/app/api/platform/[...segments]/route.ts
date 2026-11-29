@@ -111,6 +111,42 @@ export async function GET(request: Request, route: RouteContext) {
     const center = result.data && typeof result.data === "object" ? result.data as Record<string, unknown> : {};
     return json({ ...center, storageAdapter: getBackupStorageAvailability() });
   }
+  if (segments.length === 1 && segments[0] === "identities") {
+    const rawLimit = Number(url.searchParams.get("limit") ?? "50");
+    const limit = Number.isInteger(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 50;
+    const institutionId = text(url.searchParams.get("institutionId"));
+    const roleKey = text(url.searchParams.get("roleKey"));
+    const membershipStatus = text(url.searchParams.get("status"));
+    const search = text(url.searchParams.get("search"));
+    const beforeCreatedAt = text(url.searchParams.get("beforeCreatedAt"));
+    const beforeId = text(url.searchParams.get("beforeId"));
+    if (institutionId && !validUuid(institutionId)) return json({ error: "Identificador de institución inválido." }, 400);
+    if (roleKey.length > 80 || membershipStatus.length > 40 || search.length > 120) {
+      return json({ error: "Uno de los filtros supera la longitud permitida." }, 400);
+    }
+    if ((beforeCreatedAt && Number.isNaN(new Date(beforeCreatedAt).getTime()))
+      || (!!beforeCreatedAt !== !!beforeId) || (beforeId && !validUuid(beforeId))) {
+      return json({ error: "Cursor de paginación inválido." }, 400);
+    }
+    const result = await platformRpc(auth.supabase, "platform_list_global_memberships_v1", {
+      p_limit: limit,
+      p_before_created_at: beforeCreatedAt || null,
+      p_before_id: beforeId || null,
+      p_institution_id: institutionId || null,
+      p_role_key: roleKey || null,
+      p_membership_status: membershipStatus || null,
+      p_search: search || null,
+      p_reason: "Consulta global de identidades institucionales",
+      p_request_id: requestId(),
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    const payload = result.data && typeof result.data === "object" && !Array.isArray(result.data)
+      ? result.data as JsonObject : {};
+    return json({
+      items: Array.isArray(payload.items) ? payload.items : [],
+      page: payload.page && typeof payload.page === "object" ? payload.page : { limit, has_more: false, next_cursor: null },
+    });
+  }
   if (segments.length === 1 && segments[0] === "institutions") {
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? "50") || 50));
     const result = await platformRpc(auth.supabase, "platform_list_institutions", {
