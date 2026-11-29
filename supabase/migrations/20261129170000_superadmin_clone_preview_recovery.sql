@@ -41,13 +41,16 @@ begin
   from private.platform_institution_clone_config c
   where c.institution_id=p_source_institution_id and c.config_key='academic_structure';
 
-  if v_profile is null or v_calendar is null or v_scales is null or v_structure is null then
+  if v_profile is null or v_calendar is null or v_scales is null or v_structure is null
+    or coalesce(v_profile->>'locale','')=''
+    or coalesce(v_profile->>'timezone','')='' then
     raise exception using errcode='23514',message='clone_configuration_snapshot_incomplete';
   end if;
-  if not private.platform_clone_json_is_safe(v_profile)
-    or not private.platform_clone_json_is_safe(v_calendar)
-    or not private.platform_clone_json_is_safe(v_scales)
-    or not private.platform_clone_json_is_safe(v_structure) then
+  if exists (
+    select 1 from private.platform_institution_clone_config c
+    where c.institution_id=p_source_institution_id
+      and not private.platform_clone_json_is_safe(c.config_value)
+  ) then
     raise exception using errcode='23514',message='unsafe_clone_configuration_rejected';
   end if;
 
