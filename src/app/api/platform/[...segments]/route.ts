@@ -771,7 +771,7 @@ export async function POST(request: Request, route: RouteContext) {
     if (!saved?.id || !saved.plan) return json({ error: "El plan se guardó sin una respuesta completa. Actualizá el historial antes de reintentar." }, 500);
     return json({
       planId: saved.id, plan: saved.plan, status: saved.status ?? "pending",
-      executionEnabled: false, replayed: false,
+      executionEnabled: false,
     }, 201);
   }
 
