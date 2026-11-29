@@ -376,7 +376,7 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo validar la lista.");
       const results = new Map<number, { status: "ready" | "error"; detail: string }>(
-        (Array.isArray(data.rows) ? data.rows : []).map((row: { row_number: number; status: "ready" | "error"; detail?: string }) =>
+        (Array.isArray(data.rows) ? data.rows : []).map((row: { row_number: number; status: "ready" | "error"; detail?: string }): [number, { status: "ready" | "error"; detail: string }] =>
           [Number(row.row_number), { status: row.status, detail: row.detail ?? "" }]),
       );
       setRows(current => current.map(row => {
