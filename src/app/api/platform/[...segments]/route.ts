@@ -204,8 +204,9 @@ export async function POST(request: Request, route: RouteContext) {
 
   if (segments.length === 4 && segments[0] === "settings" && segments[1] === "global"
     && segments[3] === "approve" && validUuid(segments[2])) {
+    if (!key) return json({ error: "Falta la cabecera Idempotency-Key." }, 400);
     result = await platformRpc(auth.supabase, "platform_approve_global_setting_change", {
-      p_change_id: segments[2], p_request_id: requestIdValue,
+      p_change_id: segments[2], p_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (result.error) return rpcErrorResponse(result.error);
     return json({ approval: result.data });
