@@ -42,6 +42,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [invitationHistory, setInvitationHistory] = useState<InvitationAudit[]>([]);
   const [historyFilter, setHistoryFilter] = useState<"all" | "invite" | "approve">("all");
   const [historyOutcome, setHistoryOutcome] = useState("all");
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyActorUserId, setHistoryActorUserId] = useState("");
   const [historyCursors, setHistoryCursors] = useState<{ invite: InvitationAudit | null; approve: InvitationAudit | null }>({ invite: null, approve: null });
   const [historyHasMore, setHistoryHasMore] = useState({ invite: false, approve: false });
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
@@ -70,13 +72,29 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       setHistoryHasMore({ invite: false, approve: false });
       return;
     }
+    const searchValue = historySearch.trim();
+    const actorValue = historyActorUserId.trim();
+    if (searchValue.length > 120) {
+      setMessage("La búsqueda admite hasta 120 caracteres.");
+      return;
+    }
+    if (actorValue && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(actorValue)) {
+      setMessage("El identificador del actor debe ser un UUID válido.");
+      return;
+    }
     setLoading(true);
     setMessage("");
     try {
+      const auditUrl = (action: string) => {
+        const params = new URLSearchParams({ limit: "50", institutionId, action });
+        if (searchValue) params.set("search", searchValue);
+        if (actorValue) params.set("actorUserId", actorValue);
+        return `/api/platform/audit?${params.toString()}`;
+      };
       const [adminsResponse, invitedResponse, approvedResponse] = await Promise.all([
         fetch(`/api/platform/institutions/${institutionId}/administrators`, { cache: "no-store" }),
-        fetch(`/api/platform/audit?limit=50&institutionId=${institutionId}&action=platform.institution.admin.invite`, { cache: "no-store" }),
-        fetch(`/api/platform/audit?limit=50&institutionId=${institutionId}&action=platform.institution.admin.approve`, { cache: "no-store" }),
+        fetch(auditUrl("platform.institution.admin.invite"), { cache: "no-store" }),
+        fetch(auditUrl("platform.institution.admin.approve"), { cache: "no-store" }),
       ]);
       const [adminsData, invitedData, approvedData] = await Promise.all([
         adminsResponse.json().catch(() => ({})), invitedResponse.json().catch(() => ({})), approvedResponse.json().catch(() => ({})),
@@ -156,6 +174,10 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
           institutionId,
           action: kind === "invite" ? "platform.institution.admin.invite" : "platform.institution.admin.approve",
         });
+        const searchValue = historySearch.trim();
+        const actorValue = historyActorUserId.trim();
+        if (searchValue) params.set("search", searchValue);
+        if (actorValue) params.set("actorUserId", actorValue);
         if (cursor) {
           params.set("before", cursor.occurred_at);
           params.set("beforeId", cursor.id);
@@ -417,7 +439,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                 <p className="text-sm font-semibold text-white">Historial de invitaciones y aprobaciones</p>
                 <p className="mt-1 text-[11px] text-slate-400">Eventos de auditoría de esta institución; se muestran únicamente registros existentes.</p>
               </div>
-              <span className="text-xs text-slate-400">{invitationHistory.length} registros consultados · máximo 100 por tipo</span>
+              <span className="text-xs text-slate-400">{invitationHistory.length} registros cargados</span>
             </div>
             <div className="flex flex-wrap gap-2 border-b border-white/10 p-3">
               <label className="flex items-center gap-2 text-xs text-slate-300">
@@ -428,6 +450,17 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                   <option value="approve">Aprobaciones</option>
                 </select>
               </label>
+              <form onSubmit={(event) => { event.preventDefault(); void loadAdministrators(); }} className="flex w-full flex-wrap items-end gap-2">
+                <label className="min-w-[220px] flex-1 space-y-1 text-xs text-slate-300">
+                  <span>Buscar ID de membresía</span>
+                  <input value={historySearch} onChange={(event) => setHistorySearch(event.target.value)} maxLength={120} placeholder="Coincidencia parcial del identificador" className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white placeholder:text-slate-600"/>
+                </label>
+                <label className="min-w-[220px] flex-1 space-y-1 text-xs text-slate-300">
+                  <span>ID exacto del actor (UUID)</span>
+                  <input value={historyActorUserId} onChange={(event) => setHistoryActorUserId(event.target.value)} maxLength={36} placeholder="UUID del usuario que realizó la acción" className="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-white placeholder:text-slate-600"/>
+                </label>
+                <button type="submit" disabled={loading || historyLoadingMore} className="rounded-lg border border-violet-200/20 px-4 py-2 text-xs font-semibold text-violet-100 disabled:opacity-50">Buscar</button>
+              </form>
               <label className="flex items-center gap-2 text-xs text-slate-300">
                 Resultado registrado
                 <select aria-label="Filtrar resultado" value={historyOutcome} onChange={(event) => setHistoryOutcome(event.target.value)} className="rounded-lg border border-white/10 bg-slate-950 px-2 py-1.5 text-white">
@@ -495,7 +528,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
               </div>
             )}
             {!historyHasMore.invite && !historyHasMore.approve && invitationHistory.length > 0 && (
-              <p className="border-t border-white/10 px-3 py-2 text-center text-[11px] text-slate-500">No hay más registros disponibles en las consultas actuales.</p>
+              <p className="border-t border-white/10 px-3 py-2 text-center text-[11px] text-slate-500">No hay más registros disponibles para los filtros aplicados.</p>
             )}
           </div>
         </>
