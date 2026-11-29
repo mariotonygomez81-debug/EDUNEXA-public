@@ -275,6 +275,7 @@ function parsePlatformCsv(source: string): string[][] {
       row = [];
     } else cell += char;
   }
+  if (quoted) throw new Error("El CSV contiene comillas sin cerrar.");
   row.push(cell.trim());
   if (row.some(value => value.length)) rows.push(row);
   return rows;
@@ -451,7 +452,7 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
         </select>
       </label>}
       <label className="grid gap-1 text-xs font-semibold text-slate-300">Archivo CSV
-        <input type="file" accept=".csv,text/csv" disabled={!selectedInstitution || busy || validating} onChange={event => void readFile(event.target.files?.[0])} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-slate-200"/>
+        <input type="file" accept=".csv,text/csv" disabled={!selectedInstitution || busy || validating} onChange={event => { const file = event.target.files?.[0]; event.currentTarget.value = ""; void readFile(file); }} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-slate-200"/>
       </label>
     </div>
     <label className="grid gap-1 text-xs font-semibold text-slate-300">Motivo de la importación (mínimo 12 caracteres)
