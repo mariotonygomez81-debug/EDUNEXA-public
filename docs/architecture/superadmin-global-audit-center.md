@@ -114,3 +114,17 @@ La vista de cobertura incluye un resumen de cantidades calculadas en memoria a p
 Los conteos de eventos de actor y de membresías son conteos por origen/consulta. Un mismo evento puede aparecer en más de uno y, por ello, esos valores no se suman ni se presentan como cantidad de eventos únicos. Solo el contador de la línea de tiempo consolidada representa registros deduplicados entre los orígenes efectivamente cargados.
 
 El resumen no realiza llamadas de red, no completa páginas ni deduce eventos o relaciones. Todos los valores se limitan al estado disponible en el cliente y la advertencia de cobertura parcial sigue aplicándose ante consultas no realizadas, en curso, fallidas o paginadas, y ante una lista de membresías incompleta.
+
+### Exportación CSV del resumen cuantitativo de cobertura por identidad
+
+El resumen cuantitativo dispone de una exportación CSV local, generada exclusivamente con el estado que ya mantiene la interfaz. El archivo contiene:
+
+- Estado de la consulta de actor Auth, cantidad de consultas, eventos cargados en ese origen, páginas pendientes y error/detalle de error.
+- Cantidad de consultas de membresía por estado, suma de eventos cargados por consulta de membresía, número de consultas con páginas pendientes y errores.
+- Cobertura de la lista de membresías: registros cargados, estado observable de consulta/paginación, páginas pendientes y error.
+- Cantidad de eventos únicos deduplicados por `event_id` en la línea de tiempo consolidada.
+- Una sección de detalle con el `membership_id` exacto, institución, estado, cantidad de eventos cargados en ese origen, indicador de páginas pendientes y error de cada membresía actualmente listada.
+
+Los conteos de actor y membresías son independientes y pueden superponerse si el mismo evento aparece en más de una consulta. El CSV los etiqueta como cantidades por origen y advierte expresamente que no deben sumarse para obtener eventos únicos. El único total único exportado es el de la línea de tiempo consolidada, ya deduplicada por `event_id`.
+
+La exportación no realiza consultas adicionales, no carga páginas, no modifica los filtros ni los estados y no estima registros ausentes. Si el estado de paginación de la lista de membresías todavía no está disponible, el CSV lo identifica como no determinado en lugar de asumir que la lista está completa.
