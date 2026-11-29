@@ -556,9 +556,11 @@ export async function POST(request: Request, route: RouteContext) {
   }
 
   if (segments.length === 4 && segments[0] === "superadmins" && segments[1] === "requests" && segments[3] === "approve") {
-    if (!validUuid(segments[2])) return json({ error: "Identificador inválido." }, 400);
+    if (!validUuid(segments[2]) || !key || key.length > 128) {
+      return json({ error: "Identificador e Idempotency-Key válida son obligatorios." }, 400);
+    }
     result = await platformRpc(auth.supabase, "platform_approve_superadmin_change", {
-      p_request_id: segments[2], p_audit_request_id: requestIdValue,
+      p_request_id: segments[2], p_audit_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (result.error) return rpcErrorResponse(result.error);
     return json({ approval: result.data });
