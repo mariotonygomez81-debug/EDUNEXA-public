@@ -781,7 +781,7 @@ begin
     end if;
     v_row_number:=v_row_number_text::integer;
     v_status:=v_row->>'status';
-    if v_status not in ('ready','error') then
+    if coalesce(v_status,'') not in ('ready','error') then
       raise exception using errcode='22023',message='invalid_platform_user_import_row_status';
     end if;
     if v_status='ready' then v_ready:=v_ready+1; else v_errors:=v_errors+1; end if;
