@@ -115,7 +115,7 @@ export default function PlatformBackupsPanel() {
     setBusy(`preflight:${artifactId}`); setMessage("");
     try {
       const response = await fetch("/api/platform/restores/preflight", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify({ artifactId, reason: preflightReason }),
       });
       const data = await response.json();
