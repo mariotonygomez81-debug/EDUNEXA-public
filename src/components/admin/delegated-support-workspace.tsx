@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Props = {
   institutionName: string;
@@ -44,9 +44,36 @@ export default function DelegatedSupportWorkspace({
     } finally { setLoadingModule(false); }
   }
   const expiration = new Date(expiresAt);
-  const formattedExpiration = Number.isNaN(expiration.getTime())
+  const validExpiration = !Number.isNaN(expiration.getTime());
+  const [expired, setExpired] = useState(!validExpiration || expiration.getTime() <= Date.now());
+  const formattedExpiration = !validExpiration
     ? "Vencimiento no disponible"
     : new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" }).format(expiration);
+
+  useEffect(() => {
+    if (!validExpiration) {
+      setExpired(true);
+      setModuleData(null);
+      setSelectedModule("");
+      setModuleError("No se puede establecer la vigencia de esta autorización.");
+      return;
+    }
+    const remaining = expiration.getTime() - Date.now();
+    if (remaining <= 0) {
+      setExpired(true);
+      setModuleData(null);
+      setSelectedModule("");
+      setModuleError("La autorización delegada venció. Volvé al Centro de Superadministración para solicitar otra.");
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      setExpired(true);
+      setModuleData(null);
+      setSelectedModule("");
+      setModuleError("La autorización delegada venció. Volvé al Centro de Superadministración para solicitar otra.");
+    }, remaining);
+    return () => window.clearTimeout(timeout);
+  }, [expiresAt, validExpiration]);
 
   return (
     <main className="min-h-screen bg-slate-950 px-5 py-10 text-slate-100">
@@ -60,8 +87,8 @@ export default function DelegatedSupportWorkspace({
           </p>
           <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
             <div className="rounded-xl border border-white/10 bg-black/20 p-3">
-              <dt className="text-xs text-slate-400">Vence</dt>
-              <dd className="mt-1 font-semibold">{formattedExpiration}</dd>
+              <dt className="text-xs text-slate-400">Vigencia</dt>
+              <dd className="mt-1 font-semibold">{expired ? "Vencida · acceso bloqueado" : `Activa hasta ${formattedExpiration}`}</dd>
             </div>
             <div className="rounded-xl border border-white/10 bg-black/20 p-3">
               <dt className="text-xs text-slate-400">Referencia de auditoría</dt>
@@ -69,6 +96,8 @@ export default function DelegatedSupportWorkspace({
             </div>
           </dl>
         </header>
+
+        {expired && <p role="alert" className="rounded-xl border border-rose-300/25 bg-rose-300/[0.06] p-4 text-sm text-rose-100">La autorización ya no está vigente. Se limpiaron los datos consultados en esta sesión y el servidor rechazará nuevas lecturas.</p>}
 
         <section>
           <h2 className="text-xl font-bold">Áreas institucionales bajo supervisión</h2>
@@ -83,7 +112,7 @@ export default function DelegatedSupportWorkspace({
                   <h3 className="font-semibold text-white">{name}</h3>
                   <p className="mt-1 text-sm text-slate-400">{detail}</p>
                   <p className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-amber-200">Permiso específico · solo lectura</p>
-                  <button type="button" onClick={() => void inspectModule(key)} className="mt-3 rounded-lg border border-amber-200/20 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-100/10">Consultar configuración segura</button>
+                  <button type="button" disabled={expired} onClick={() => void inspectModule(key)} className="mt-3 rounded-lg border border-amber-200/20 px-3 py-2 text-xs font-semibold text-amber-100 hover:bg-amber-100/10 disabled:cursor-not-allowed disabled:opacity-40">Consultar configuración segura</button>
                 </article>;
               })}
           </div>
