@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PlatformInstitution } from "@/components/admin/platform-superadmin-console";
 
 type ImportRole = { key: string; name: string };
@@ -19,6 +19,7 @@ type AuditRow = {
   outcome: string;
   metadata_redacted: Record<string, unknown> | unknown[] | null;
 };
+type AuditDetail = AuditRow;
 type Cursor = { occurred_at: string; id: string } | null;
 type FeedState = { events: AuditRow[]; cursor: Cursor; hasMore: boolean };
 type Feeds = Record<FeedKey, FeedState>;
@@ -49,11 +50,15 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [feeds, setFeeds] = useState<Feeds>(emptyFeeds);
+  const [details, setDetails] = useState<Record<string, AuditDetail>>({});
+  const detailRequests = useRef<Record<string, Promise<AuditDetail | null>>>({});
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [groupByRequest, setGroupByRequest] = useState(false);
+  const [expandedRequestId, setExpandedRequestId] = useState<string | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,14 +109,21 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
           const merged = new Map(previous.events.map(event => [event.id, event]));
           for (const event of result.events) merged.set(event.id, event);
           const events = Array.from(merged.values()).sort((a,b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime());
+          const lastEvent = result.events[result.events.length - 1];
           next[result.key] = {
             events,
-            cursor: result.events.at(-1) ? { occurred_at: result.events.at(-1)!.occurred_at, id: result.events.at(-1)!.id } : previous.cursor,
+            cursor: lastEvent ? { occurred_at: lastEvent.occurred_at, id: lastEvent.id } : previous.cursor,
             hasMore: result.events.length === 50,
           };
         }
         return next;
       });
+      if (reset) {
+        setDetails({});
+        detailRequests.current = {};
+        setExpandedRequestId(null);
+        setSelectedEventId(null);
+      }
       if (!results.some(result => result.events.length)) setNotice("No se encontraron eventos en esta página para los filtros seleccionados.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Error al consultar el historial.");
@@ -121,9 +133,41 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
     }
   }
 
+  async function ensureDetail(eventId: string): Promise<AuditDetail | null> {
+    if (details[eventId]) return details[eventId];
+    const existingRequest = detailRequests.current[eventId];
+    if (existingRequest) return existingRequest;
+    const request = (async () => {
+      try {
+        const response = await fetch(`/api/platform/audit/${encodeURIComponent(eventId)}`, { cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.event || typeof data.event !== "object") {
+          throw new Error(typeof data.error === "string" ? data.error : "No se pudo recuperar el detalle del evento.");
+        }
+        const detail = data.event as AuditDetail;
+        setDetails(current => ({ ...current, [eventId]: detail }));
+        return detail;
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : "No se pudo recuperar el detalle del evento.");
+        return null;
+      } finally {
+        delete detailRequests.current[eventId];
+      }
+    })();
+    detailRequests.current[eventId] = request;
+    return request;
+  }
+
+  async function openEventDetail(eventId: string) {
+    setSelectedEventId(eventId);
+    await ensureDetail(eventId);
+  }
+
   const allEvents = useMemo(() => {
     const merged = new Map<string, AuditRow>();
-    for (const key of ["validation", "request", "result"] as const) for (const event of feeds[key].events) merged.set(event.id, event);
+    for (const key of ["validation", "request", "result"] as const) {
+      for (const event of feeds[key].events) merged.set(event.id, event);
+    }
     return Array.from(merged.values()).sort((a,b) => new Date(b.occurred_at).getTime() - new Date(a.occurred_at).getTime());
   }, [feeds]);
   const visibleEvents = useMemo(() => allEvents.filter(event => {
@@ -136,28 +180,40 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
   const grouped = useMemo(() => {
     const groups = new Map<string, AuditRow[]>();
     for (const event of visibleEvents) {
-      const requestId = event.request_id;
-      const key = requestId || `evento:${event.id}`;
+      const key = event.request_id ? `request:${event.request_id}` : `event:${event.id}`;
       groups.set(key, [...(groups.get(key) ?? []), event]);
     }
-    return Array.from(groups.entries()).map(([requestId, events]) => ({ requestId, events }));
+    return Array.from(groups.entries()).map(([key, events]) => {
+      const requestId = events[0]?.request_id ?? null;
+      return {
+        key,
+        requestId,
+        events,
+        validationCount: events.filter(event => event.action === actions.validation).length,
+        requestCount: events.filter(event => event.action === actions.request).length,
+        resultCount: events.filter(event => event.action === actions.result).length,
+      };
+    });
   }, [visibleEvents]);
 
-  function prepareGrouping() {
-    setGroupByRequest(true);
+  function resetForFilterChange() {
+    setFeeds(emptyFeeds());
+    setDetails({});
+    detailRequests.current = {};
+    setExpandedRequestId(null);
+    setSelectedEventId(null);
+    setGroupByRequest(false);
   }
 
   function exportLoadedEvents() {
     if (!visibleEvents.length) return;
     const rows = [
       ["evento_id","fecha_hora","accion","resultado","institucion_id","solicitud_id","actor_id","destino_id","motivo","metadata"],
-      ...visibleEvents.map(event => {
-        return [
-          event.id,event.occurred_at,event.action,event.outcome,event.institution_id,
-          event.request_id ?? "",event.actor_user_id,event.target_id,
-          event.reason ?? "",JSON.stringify(event.metadata_redacted ?? {}),
-        ];
-      }),
+      ...visibleEvents.map(event => [
+        event.id,event.occurred_at,event.action,event.outcome,event.institution_id,
+        event.request_id ?? "",event.actor_user_id,event.target_id,
+        event.reason ?? "",JSON.stringify(event.metadata_redacted ?? {}),
+      ]),
     ];
     const csv = "\uFEFF" + rows.map(row => row.map(csvCell).join(",")).join("\r\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -172,63 +228,119 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
     setNotice(`Exportados ${visibleEvents.length} eventos cargados. ${hasMore ? "Hay más páginas disponibles." : "La exportación no representa un total histórico fuera de lo consultado."}`);
   }
 
+  const selectedGroup = grouped.find(group => group.key === expandedRequestId) ?? null;
+  const selectedGroupEventIndex = selectedGroup && selectedEventId
+    ? selectedGroup.events.findIndex(event => event.id === selectedEventId)
+    : -1;
+  const selectedGroupEvent = selectedGroup && selectedGroupEventIndex >= 0
+    ? selectedGroup.events[selectedGroupEventIndex]
+    : null;
+
+  async function navigateRequestEvent(direction: -1 | 1) {
+    if (!selectedGroup || selectedGroupEventIndex < 0) return;
+    const nextEvent = selectedGroup.events[selectedGroupEventIndex + direction];
+    if (nextEvent) await openEventDetail(nextEvent.id);
+  }
+
   return (
     <section className="space-y-4 rounded-2xl border border-white/10 bg-slate-950/70 p-5">
       <div>
         <p className="text-[11px] font-bold tracking-[0.18em] text-cyan-200">TRAZABILIDAD DE IMPORTACIONES</p>
         <h2 className="mt-1 text-xl font-bold text-white">Historial CSV por institución</h2>
-        <p className="mt-1 text-sm text-slate-400">Consulta los eventos de validación, solicitud y resultado registrados en la auditoría append-only.</p>
+        <p className="mt-1 text-sm text-slate-400">Consulta validaciones, solicitudes y resultados efectivamente registrados en la auditoría append-only.</p>
       </div>
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <label className="text-xs text-slate-300">Institución
-          <select value={institutionId} onChange={event => { setInstitutionId(event.target.value); setFeeds(emptyFeeds()); setDetails({}); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white">
+          <select value={institutionId} onChange={event => { setInstitutionId(event.target.value); resetForFilterChange(); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white">
             {activeInstitutions.map(item => <option key={item.id} value={item.id}>{item.display_name}</option>)}
           </select>
         </label>
         <label className="text-xs text-slate-300">Perfil
-          <select value={roleKey} onChange={event => { setRoleKey(event.target.value); setFeeds(emptyFeeds()); setGroupByRequest(false); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white">
+          <select value={roleKey} onChange={event => { setRoleKey(event.target.value); resetForFilterChange(); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white">
             <option value="all">Todos los perfiles</option>
             {roles.map(role => <option key={role.key} value={role.key}>{role.name}</option>)}
           </select>
         </label>
         <label className="text-xs text-slate-300">Desde
-          <input type="date" value={fromDate} max={toDate || undefined} onChange={event => { setFromDate(event.target.value); setFeeds(emptyFeeds()); setGroupByRequest(false); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white"/>
+          <input type="date" value={fromDate} max={toDate || undefined} onChange={event => { setFromDate(event.target.value); resetForFilterChange(); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white"/>
         </label>
         <label className="text-xs text-slate-300">Hasta
-          <input type="date" value={toDate} min={fromDate || undefined} onChange={event => { setToDate(event.target.value); setFeeds(emptyFeeds()); setGroupByRequest(false); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white"/>
+          <input type="date" value={toDate} min={fromDate || undefined} onChange={event => { setToDate(event.target.value); resetForFilterChange(); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white"/>
         </label>
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => void loadHistory(true)} disabled={!institutionId || loading || loadingMore} className="rounded-lg border border-cyan-200/20 px-4 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">{loading ? "Consultando…" : "Consultar historial"}</button>
-        <button type="button" onClick={() => void prepareGrouping()} disabled={!visibleEvents.length || loading || loadingMore} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">Agrupar por solicitud</button>
-        <button type="button" onClick={() => void exportLoadedEvents()} disabled={!visibleEvents.length || loading || loadingMore} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">Exportar eventos cargados CSV</button>
+        <button type="button" onClick={() => { setGroupByRequest(true); setExpandedRequestId(null); setSelectedEventId(null); }} disabled={!visibleEvents.length || loading || loadingMore} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">Ver resumen por solicitud</button>
+        <button type="button" onClick={exportLoadedEvents} disabled={!visibleEvents.length || loading || loadingMore} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">Exportar eventos cargados CSV</button>
         {hasMore && <span className="self-center text-xs text-amber-200">Hay más páginas disponibles</span>}
       </div>
-      <p className="text-[11px] text-slate-500">Eventos visibles cargados: {visibleEvents.length}. Los cursores de validación, solicitud y resultado son independientes. El filtro de fechas se aplica a los eventos ya cargados; usa «Cargar más» para ampliar el período consultado. El filtro de perfil se envía al buscador de auditoría.</p>
+      <p className="text-[11px] text-slate-500">Eventos visibles cargados: {visibleEvents.length}. Los cursores de validación, solicitud y resultado son independientes. Los contadores de cada solicitud se calculan solo con estos eventos cargados y filtrados; no representan etapas ausentes ni el total histórico.</p>
       {error && <p role="alert" className="rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-sm text-rose-200">{error}</p>}
       {notice && <p className="text-xs text-slate-300">{notice}</p>}
-      <div className="space-y-3">
-        {groupByRequest ? grouped.map(group => (
-          <div key={group.requestId} className="rounded-xl border border-white/10 p-3">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><strong className="text-sm text-white">Solicitud</strong><code className="break-all text-xs text-cyan-100">{group.requestId.startsWith("evento:") ? "Sin ID de solicitud disponible" : group.requestId}</code></div>
-            <EventRows events={group.events} />
-          </div>
-        )) : <EventRows events={visibleEvents} details={details} />}
-        {!visibleEvents.length && !loading && <p className="rounded-lg border border-white/10 p-4 text-sm text-slate-400">No hay eventos cargados que coincidan con los filtros.</p>}
-      </div>
+
+      {groupByRequest ? (
+        <div className="space-y-3">
+          {grouped.map(group => (
+            <article key={group.key} className="rounded-xl border border-white/10 p-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-white">{group.requestId ? "Solicitud de importación" : "Evento sin identificador de solicitud"}</p>
+                  <code className="mt-1 block break-all text-xs text-cyan-100">{group.requestId ?? "request_id no informado"}</code>
+                  <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-slate-300">
+                    <span className="rounded-md bg-white/[0.06] px-2 py-1">Validaciones cargadas: {group.validationCount}</span>
+                    <span className="rounded-md bg-white/[0.06] px-2 py-1">Solicitudes cargadas: {group.requestCount}</span>
+                    <span className="rounded-md bg-white/[0.06] px-2 py-1">Resultados cargados: {group.resultCount}</span>
+                    <span className="rounded-md bg-white/[0.06] px-2 py-1">Eventos cargados: {group.events.length}</span>
+                  </div>
+                </div>
+                <button type="button" onClick={() => { setExpandedRequestId(expandedRequestId === group.key ? null : group.key); setSelectedEventId(null); }} className="rounded-lg border border-cyan-200/20 px-3 py-2 text-xs font-semibold text-cyan-100">
+                  {expandedRequestId === group.key ? "Cerrar solicitud" : "Abrir solicitud"}
+                </button>
+              </div>
+              {expandedRequestId === group.key && (
+                <div className="mt-4 space-y-3 border-t border-white/10 pt-3">
+                  <p className="text-xs text-slate-400">Eventos relacionados encontrados en las páginas cargadas, ordenados por fecha. La relación usa exclusivamente el request_id almacenado.</p>
+                  <EventRows events={group.events} details={details} selectedEventId={selectedEventId} onOpenDetail={openEventDetail}/>
+                  {selectedGroupEvent && (
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-white/10 p-3">
+                      <button type="button" onClick={() => void navigateRequestEvent(-1)} disabled={selectedGroupEventIndex <= 0} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white disabled:opacity-40">Evento anterior</button>
+                      <span className="text-center text-[11px] text-slate-400">Evento {selectedGroupEventIndex + 1} de {selectedGroup!.events.length} de esta solicitud</span>
+                      <button type="button" onClick={() => void navigateRequestEvent(1)} disabled={selectedGroupEventIndex >= selectedGroup!.events.length - 1} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-white disabled:opacity-40">Evento siguiente</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </article>
+          ))}
+          {!grouped.length && !loading && <p className="rounded-lg border border-white/10 p-4 text-sm text-slate-400">No hay solicitudes o eventos cargados para estos filtros.</p>}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <EventRows events={visibleEvents} details={details} selectedEventId={selectedEventId} onOpenDetail={openEventDetail}/>
+          {!visibleEvents.length && !loading && <p className="rounded-lg border border-white/10 p-4 text-sm text-slate-400">No hay eventos cargados que coincidan con los filtros.</p>}
+        </div>
+      )}
       {hasMore && <div className="text-center"><button type="button" onClick={() => void loadHistory(false)} disabled={loadingMore || loading} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">{loadingMore ? "Cargando…" : "Cargar más eventos por tipo"}</button></div>}
       <p className="text-[11px] text-slate-500">Se muestran y exportan únicamente eventos devueltos por la auditoría. No se generan filas sintéticas ni se infiere un estado cuando falta un evento.</p>
     </section>
   );
 }
 
-function EventRows({ events }: { events: AuditRow[] }) {
+function EventRows({ events, details, selectedEventId, onOpenDetail }: {
+  events: AuditRow[];
+  details: Record<string, AuditDetail>;
+  selectedEventId: string | null;
+  onOpenDetail: (id: string) => Promise<void>;
+}) {
   return <div className="space-y-2">
     {events.map(event => {
-      const metadata = metadataObject(event.metadata_redacted);
+      const detail = details[event.id];
+      const displayEvent = detail ?? event;
+      const metadata = metadataObject(displayEvent.metadata_redacted);
       const roleKey = typeof metadata.role_key === "string" ? metadata.role_key : null;
       const rowNumber = typeof metadata.row_number === "number" ? metadata.row_number : null;
       const rowStatus = typeof metadata.status === "string" ? metadata.status : null;
+      const selected = selectedEventId === event.id;
       return <article key={event.id} className="rounded-lg border border-white/[0.08] bg-slate-900/60 p-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
@@ -236,13 +348,18 @@ function EventRows({ events }: { events: AuditRow[] }) {
             <p className="mt-1 text-xs text-slate-400">{dateLabel(event.occurred_at)} · {event.outcome}</p>
             <p className="mt-1 text-[11px] text-slate-500">{roleKey ? `Perfil: ${roleKey}` : "Perfil no informado en el evento"}{rowNumber !== null ? ` · Fila CSV: ${rowNumber}` : ""}{rowStatus ? ` · Validación: ${rowStatus}` : ""}</p>
           </div>
+          <button type="button" onClick={() => void onOpenDetail(event.id)} className="shrink-0 rounded-lg border border-white/10 px-3 py-2 text-xs text-cyan-100">{detail ? "Detalle abierto" : "Ver detalle"}</button>
         </div>
-        <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-          <div><dt className="text-slate-500">ID de solicitud</dt><dd className="break-all text-slate-200">{event.request_id || "No informado en el evento"}</dd></div>
-          <div><dt className="text-slate-500">Destino</dt><dd className="break-all text-slate-200">{event.target_id || "No informado"}</dd></div>
-          {event.reason && <div className="sm:col-span-2"><dt className="text-slate-500">Motivo / detalle</dt><dd className="whitespace-pre-wrap text-slate-200">{event.reason}</dd></div>}
-          <div className="sm:col-span-2"><dt className="text-slate-500">Metadatos auditados</dt><dd className="mt-1 overflow-x-auto rounded bg-slate-950 p-2 text-slate-300"><pre className="whitespace-pre-wrap break-all">{JSON.stringify(event.metadata_redacted ?? {}, null, 2)}</pre></dd></div>
-        </dl>
+        {selected && detail && (
+          <dl className="mt-3 grid gap-2 border-t border-white/10 pt-3 text-xs sm:grid-cols-2">
+            <div><dt className="text-slate-500">ID de solicitud</dt><dd className="break-all text-slate-200">{detail.request_id || "No informado en el evento"}</dd></div>
+            <div><dt className="text-slate-500">Destino</dt><dd className="break-all text-slate-200">{detail.target_id || "No informado"}</dd></div>
+            <div><dt className="text-slate-500">Actor</dt><dd className="break-all text-slate-200">{detail.actor_user_id || "No informado"}</dd></div>
+            <div><dt className="text-slate-500">Institución</dt><dd className="break-all text-slate-200">{detail.institution_id || "No informada"}</dd></div>
+            {detail.reason && <div className="sm:col-span-2"><dt className="text-slate-500">Motivo / detalle</dt><dd className="whitespace-pre-wrap text-slate-200">{detail.reason}</dd></div>}
+            <div className="sm:col-span-2"><dt className="text-slate-500">Metadatos auditados</dt><dd className="mt-1 overflow-x-auto rounded bg-slate-950 p-2 text-slate-300"><pre className="whitespace-pre-wrap break-all">{JSON.stringify(detail.metadata_redacted ?? {}, null, 2)}</pre></dd></div>
+          </dl>
+        )}
       </article>;
     })}
   </div>;
