@@ -47,3 +47,17 @@ El detalle de identidad incorpora una exportación CSV separada por relación ve
 La exportación no dispara consultas adicionales ni intenta completar páginas automáticamente. Solo serializa los eventos que ya están presentes en el estado de la interfaz. Las membresías relacionadas que aún no se consultaron se informan como no consultadas; las páginas pendientes de membresías o eventos se marcan como cobertura parcial. Los errores de consulta quedan identificados y no se interpretan como ausencia de eventos.
 
 Cada fila conserva la clasificación de origen y los campos de evento devueltos por las consultas, incluida únicamente la metadata redactada. No se agregan eventos por coincidencias en correo, nombres o metadata, ni se mezclan los eventos de actor con los eventos dirigidos a membresías. La exportación no modifica la bitácora ni sustituye las consultas auditadas de lectura.
+
+## Línea de tiempo consolidada del Centro Global de Identidades
+
+El detalle de una identidad presenta una línea de tiempo derivada exclusivamente de los resultados que ya están cargados en sus consultas independientes:
+
+- Origen de actor: eventos cuyo `actor_user_id` coincide exactamente con el `user_id` de la cuenta Auth seleccionada.
+- Origen de membresía: para cada membresía cargada, eventos cuyo `target_type` es exactamente `membership` y cuyo `target_id` coincide con el `membership_id` de esa membresía.
+- Orden: descendente por `occurred_at`; cuando dos eventos comparten fecha, se utiliza el ID como desempate determinista.
+- Duplicados: un mismo `event_id` se presenta una sola vez. Si el evento aparece en más de una consulta autorizada, la fila conserva todas las clasificaciones exactas observadas (actor y/o membresía), sin duplicar el registro.
+- Detalle: la acción de apertura reutiliza la consulta de detalle auditada existente y presenta solo metadata redactada.
+
+La línea de tiempo no ejecuta consultas propias, no modifica los cursores y no combina las páginas de los orígenes. Los controles de carga de más eventos siguen siendo independientes para actor y para cada membresía. Cada nueva página cargada actualiza la vista consolidada a partir de los eventos recibidos.
+
+La cobertura se marca como parcial mientras la consulta de actor no esté cargada, tenga error o páginas pendientes; mientras existan membresías relacionadas sin consultar; mientras la lista de membresías tenga páginas pendientes; o cuando alguna consulta de membresía tenga error o páginas pendientes. La advertencia aclara que solo se muestran eventos efectivamente cargados. No se infieren relaciones por correo, nombres, institución ni metadata.
