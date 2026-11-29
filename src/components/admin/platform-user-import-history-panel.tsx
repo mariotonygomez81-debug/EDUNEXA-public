@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PlatformInstitution } from "@/components/admin/platform-superadmin-console";
 
-type ImportRole = { key: string; label: string };
+type ImportRole = { key: string; name: string };
 type ImportAction = "platform.user_import.row.validation" | "platform.user_import.row.request" | "platform.user_import.row.result";
 type FeedKey = "validation" | "request" | "result";
 type AuditRow = {
@@ -188,7 +188,7 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
         <label className="text-xs text-slate-300">Perfil
           <select value={roleKey} onChange={event => { setRoleKey(event.target.value); setFeeds(emptyFeeds()); setGroupByRequest(false); }} className="mt-1 w-full rounded-lg border border-white/10 bg-slate-900 p-2 text-sm text-white">
             <option value="all">Todos los perfiles</option>
-            {roles.map(role => <option key={role.key} value={role.key}>{role.label}</option>)}
+            {roles.map(role => <option key={role.key} value={role.key}>{role.name}</option>)}
           </select>
         </label>
         <label className="text-xs text-slate-300">Desde
