@@ -10,6 +10,7 @@ import PlatformBackupsPanel from "@/components/admin/platform-backups-panel";
 import PlatformGlobalSettingsPanel from "@/components/admin/platform-global-settings-panel";
 import PlatformGovernancePanel from "@/components/admin/platform-governance-panel";
 import PlatformInstitutionAdminsPanel from "@/components/admin/platform-institution-admins-panel";
+import PlatformGlobalIdentitiesPanel from "@/components/admin/platform-global-identities-panel";
 import PlatformUserImportHistoryPanel from "@/components/admin/platform-user-import-history-panel";
 import {
   Activity, AlertTriangle, ArrowUpRight, Bot, Building2, CheckCircle2, CircleHelp,
@@ -558,8 +559,9 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         <p className="text-[11px] font-bold tracking-[0.16em] text-cyan-200">CENTRO DE GESTIÓN DE IDENTIDADES GLOBALES</p>
         <h2 className="text-xl font-bold text-white">Cuentas, membresías y privilegios</h2>
         <p className="max-w-4xl text-sm leading-6 text-slate-400">Unificá el acceso a los flujos existentes de invitación masiva, seguimiento auditado, administración de responsables institucionales y gobierno de Superadministradores. Cada operación conserva su alcance y autorización de origen.</p>
-        <p className="text-[11px] text-slate-500">La cobertura de cuentas ordinarias depende de los contratos institucionales disponibles; este centro no presume una consulta global de todas las membresías.</p>
+        <p className="text-[11px] text-slate-500">La consulta global de membresías está habilitada en modo lectura y registra cada consulta en la auditoría append-only.</p>
       </header>
+      <PlatformGlobalIdentitiesPanel institutions={institutions} />
       <PlatformUserImportPanel institutions={institutions} />
       <PlatformUserImportHistoryPanel institutions={institutions} />
       <div id="platform-institution-admins" className="scroll-mt-6"><PlatformInstitutionAdminsPanel institutions={institutions} /></div>
