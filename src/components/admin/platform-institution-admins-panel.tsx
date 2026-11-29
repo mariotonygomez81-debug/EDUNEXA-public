@@ -37,24 +37,31 @@ type Props = { institutions: PlatformInstitution[] };
 
 const reasonRequired = (value: string) => value.trim().length >= 12;
 const csvCell = (value: string | null | undefined) => `"${String(value ?? "").replace(/"/g, '""')}"`;
+const traceCsvColumns = [
+  { key: "id", label: "ID del evento", header: "id_evento" },
+  { key: "occurred_at", label: "Fecha y hora", header: "fecha_hora" },
+  { key: "action", label: "Acción", header: "accion" },
+  { key: "outcome", label: "Resultado", header: "resultado" },
+  { key: "target_id", label: "ID de membresía", header: "membresia_id" },
+  { key: "actor_user_id", label: "ID del actor", header: "actor_user_id" },
+] as const;
+type TraceCsvColumnKey = typeof traceCsvColumns[number]["key"];
+const traceCsvColumnsDefault: TraceCsvColumnKey[] = traceCsvColumns.map((column) => column.key);
 const exportAdministratorTraceCsv = (
   admin: Administrator,
   events: InvitationAudit[],
+  selectedColumns: TraceCsvColumnKey[],
   actionFilter: "all" | "invite" | "approve",
   outcomeFilter: "all" | "success" | "rejected" | "started" | "failed",
   hasMore: boolean,
 ) => {
-  if (events.length === 0) return;
+  if (events.length === 0 || selectedColumns.length === 0) return;
+  const columns = traceCsvColumns.filter((column) => selectedColumns.includes(column.key));
   const partialLabel = hasMore ? "Parcial: existen más páginas disponibles" : "Solo eventos cargados; no equivale a un total histórico global";
   const rows = [
-    ["id_evento", "fecha_hora", "accion", "resultado", "membresia_id", "actor_user_id", "filtro_accion", "filtro_resultado", "alcance_exportacion"],
+    [...columns.map((column) => column.header), "filtro_accion", "filtro_resultado", "alcance_exportacion"],
     ...events.map((event) => [
-      event.id,
-      event.occurred_at,
-      event.action,
-      event.outcome,
-      event.target_id,
-      event.actor_user_id,
+      ...columns.map((column) => event[column.key]),
       actionFilter,
       outcomeFilter,
       partialLabel,
@@ -101,6 +108,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [auditDetailErrors, setAuditDetailErrors] = useState<Record<string, string>>({});
   const [adminTraceId, setAdminTraceId] = useState<string | null>(null);
   const [csvPreviewAdminId, setCsvPreviewAdminId] = useState<string | null>(null);
+  const [traceCsvColumns, setTraceCsvColumns] = useState<TraceCsvColumnKey[]>(traceCsvColumnsDefault);
   const [traceActionFilter, setTraceActionFilter] = useState<"all" | "invite" | "approve">("all");
   const [traceOutcomeFilter, setTraceOutcomeFilter] = useState<"all" | "success" | "rejected" | "started" | "failed">("all");
   const [traceFiltersDirty, setTraceFiltersDirty] = useState(false);
@@ -716,20 +724,32 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                                     <span className="text-[10px] text-slate-400">{events.length} filas de datos · {events.length + 1} filas CSV con encabezado</span>
                                   </div>
                                   <p className="mt-1 text-[10px] text-slate-400">{hasMore ? "Exportación parcial: existen más páginas disponibles; solo se incluirán los eventos cargados." : "Se incluirán únicamente los eventos cargados; no representa un total histórico global."}</p>
+                                  <div className="mt-3">
+                                    <p className="text-[11px] font-semibold text-slate-300">Columnas del CSV</p>
+                                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+                                      {traceCsvColumns.map((column) => (
+                                        <label key={column.key} className="inline-flex items-center gap-1.5 text-[10px] text-slate-300">
+                                          <input type="checkbox" checked={traceCsvColumns.includes(column.key)} onChange={(event) => setTraceCsvColumns((current) => event.target.checked ? [...current, column.key] : current.filter((key) => key !== column.key))} className="accent-cyan-300"/>
+                                          {column.label}
+                                        </label>
+                                      ))}
+                                    </div>
+                                    {traceCsvColumns.length === 0 && <p className="mt-2 text-[10px] text-amber-200">Seleccioná al menos una columna para habilitar la descarga.</p>}
+                                  </div>
                                   <div className="mt-2 overflow-x-auto">
-                                    <table className="w-full min-w-[680px] border-collapse text-left text-[10px]">
+                                    <table className="w-full min-w-[520px] border-collapse text-left text-[10px]">
                                       <thead><tr className="border-b border-white/10 text-slate-400">
-                                        <th className="px-2 py-1.5">Fecha</th><th className="px-2 py-1.5">Acción</th><th className="px-2 py-1.5">Resultado</th><th className="px-2 py-1.5">Membresía</th><th className="px-2 py-1.5">Actor</th><th className="px-2 py-1.5">ID evento</th>
+                                        {traceCsvColumns.map((key) => <th key={key} className="px-2 py-1.5">{traceCsvColumns.find((column) => column.key === key)?.label}</th>)}
                                       </tr></thead>
                                       <tbody>{events.slice(0, 5).map((event) => (
                                         <tr key={event.id} className="border-b border-white/[0.06] text-slate-300">
-                                          <td className="px-2 py-1.5 whitespace-nowrap">{event.occurred_at}</td><td className="px-2 py-1.5">{event.action}</td><td className="px-2 py-1.5">{event.outcome}</td><td className="px-2 py-1.5 break-all">{event.target_id ?? ""}</td><td className="px-2 py-1.5 break-all">{event.actor_user_id ?? ""}</td><td className="px-2 py-1.5 break-all">{event.id}</td>
+                                          {traceCsvColumns.map((key) => <td key={key} className="px-2 py-1.5 break-all">{event[key] ?? ""}</td>)}
                                         </tr>
                                       ))}</tbody>
                                     </table>
                                   </div>
                                   <p className="mt-2 text-[10px] text-slate-500">Muestra de {Math.min(events.length, 5)} de {events.length} eventos cargados. Los filtros actuales: acción «{traceActionFilter}» y resultado «{traceOutcomeFilter}».</p>
-                                  <button type="button" onClick={() => exportAdministratorTraceCsv(admin, events, traceActionFilter, traceOutcomeFilter, hasMore)} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-200/5">Descargar CSV</button>
+                                  <button type="button" onClick={() => exportAdministratorTraceCsv(admin, events, traceCsvColumns, traceActionFilter, traceOutcomeFilter, hasMore)} disabled={traceCsvColumns.length === 0} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-200/5 disabled:opacity-50">Descargar CSV</button>
                                 </div>
                               )}
                               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
