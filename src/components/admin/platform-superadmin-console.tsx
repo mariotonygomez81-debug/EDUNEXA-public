@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useState, useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import PlatformOperationsPanel from "@/components/admin/platform-operations-panel";
 import PlatformVersionsPanel from "@/components/admin/platform-versions-panel";
@@ -251,7 +250,15 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
 
 
 type PlatformImportRole = { key: string; name: string };
-type PlatformImportRow = { email: string; firstName: string; lastName: string; status: "ready" | "sent" | "error"; detail?: string };
+type PlatformImportRow = {
+  rowNumber: number;
+  email: string;
+  firstName: string;
+  lastName: string;
+  status: "pending" | "ready" | "sent" | "error";
+  detail?: string;
+  idempotencyKey: string;
+};
 
 function parsePlatformCsv(source: string): string[][] {
   const rows: string[][] = [];
@@ -287,34 +294,42 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
   const [directorSubprofile, setDirectorSubprofile] = useState("");
   const [rows, setRows] = useState<PlatformImportRow[]>([]);
   const [fileName, setFileName] = useState("");
+  const [reason, setReason] = useState("");
   const [loadingRoles, setLoadingRoles] = useState(false);
+  const [validating, setValidating] = useState(false);
+  const [validated, setValidated] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const selectedInstitution = activeInstitutions.find(item => item.id === institutionId) ?? null;
 
   useEffect(() => {
     let cancelled = false;
-    setRoles([]); setRoleKey(""); setRows([]); setMessage(""); setFileName(""); setLoadingRoles(false);
+    setRoles([]); setRoleKey(""); setRows([]); setMessage(""); setFileName("");
+    setReason(""); setValidated(false); setDirectorSubprofile("");
     if (!selectedInstitution) return;
     setLoadingRoles(true);
-    const supabase = createClient();
-    supabase.functions.invoke("manage-institution-users", {
-      body: { action: "list_import_roles", slug: selectedInstitution.slug },
-    }).then(({ data, error }) => {
-      if (cancelled) return;
-      if (error) throw error;
-      const available = Array.isArray(data?.roles) ? data.roles as PlatformImportRole[] : [];
-      setRoles(available);
-      setRoleKey(available[0]?.key ?? "");
-      if (!available.length) setMessage("El servicio no devolvió perfiles habilitados para importar.");
-    }).catch(error => {
-      if (!cancelled) setMessage(error instanceof Error ? error.message : "No se pudieron cargar los perfiles disponibles.");
-    }).finally(() => { if (!cancelled) setLoadingRoles(false); });
+    fetch(`/api/platform/user-import/roles?institution=${encodeURIComponent(selectedInstitution.slug)}`, { cache: "no-store" })
+      .then(async response => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudieron cargar los perfiles disponibles.");
+        return data;
+      })
+      .then(data => {
+        if (cancelled) return;
+        const available = Array.isArray(data?.roles) ? data.roles as PlatformImportRole[] : [];
+        setRoles(available);
+        setRoleKey(available[0]?.key ?? "");
+        if (!available.length) setMessage("El servicio no devolvió perfiles configurados para importar.");
+      })
+      .catch(error => {
+        if (!cancelled) setMessage(error instanceof Error ? error.message : "No se pudieron cargar los perfiles disponibles.");
+      })
+      .finally(() => { if (!cancelled) setLoadingRoles(false); });
     return () => { cancelled = true; };
   }, [institutionId, selectedInstitution?.slug]);
 
   async function readFile(file?: File) {
-    setMessage(""); setRows([]);
+    setMessage(""); setRows([]); setValidated(false);
     if (!file) return;
     setFileName(file.name);
     try {
@@ -324,46 +339,82 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
       const emailIndex = headers.indexOf("email");
       const firstIndex = headers.indexOf("first_name") >= 0 ? headers.indexOf("first_name") : headers.indexOf("nombre");
       const lastIndex = headers.indexOf("last_name") >= 0 ? headers.indexOf("last_name") : headers.indexOf("apellido");
-      if (emailIndex < 0 || firstIndex < 0 || lastIndex < 0) throw new Error("Se requieren las columnas email, first_name y last_name (o nombre y apellido).");
-      const parsed = records.slice(1).map(record => ({
+      if (emailIndex < 0 || firstIndex < 0 || lastIndex < 0) {
+        throw new Error("Se requieren las columnas email, first_name y last_name (o nombre y apellido).");
+      }
+      const parsed = records.slice(1).map((record, index) => ({
+        rowNumber: index + 2,
         email: (record[emailIndex] ?? "").toLowerCase().trim(),
         firstName: (record[firstIndex] ?? "").trim(),
         lastName: (record[lastIndex] ?? "").trim(),
-        status: "ready" as const,
+        status: "pending" as const,
+        idempotencyKey: crypto.randomUUID(),
       }));
       if (parsed.length > 20) throw new Error("El servicio admite hasta 20 invitaciones por hora y por actor e institución; dividí el archivo en lotes de hasta 20.");
-      const seen = new Set<string>();
-      setRows(parsed.map(item => {
-        const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item.email);
-        if (!emailValid || item.firstName.length < 2 || item.lastName.length < 2) return { ...item, status: "error" as const, detail: "Correo, nombre o apellido inválido." };
-        if (seen.has(item.email)) return { ...item, status: "error" as const, detail: "Correo duplicado dentro del archivo." };
-        seen.add(item.email);
-        return item;
-      }));
+      setRows(parsed);
+      setMessage("Archivo leído. Validá las filas contra la institución y las cuentas existentes antes de importar.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "No se pudo leer el CSV.");
     }
   }
 
+  async function validateRows() {
+    if (!selectedInstitution || !roleKey || !rows.length || validating || busy) return;
+    if (roleKey === "director" && !directorSubprofile) {
+      setMessage("Seleccioná el subperfil de Directivos.");
+      return;
+    }
+    setValidating(true); setMessage(""); setValidated(false);
+    try {
+      const response = await fetch("/api/platform/user-import/validate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          institution: selectedInstitution.slug, roleKey, directorSubprofile,
+          rows: rows.map(row => ({ rowNumber: row.rowNumber, email: row.email, firstName: row.firstName, lastName: row.lastName })),
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo validar la lista.");
+      const results = new Map<number, { status: "ready" | "error"; detail: string }>(
+        (Array.isArray(data.rows) ? data.rows : []).map((row: { row_number: number; status: "ready" | "error"; detail?: string }) =>
+          [Number(row.row_number), { status: row.status, detail: row.detail ?? "" }]),
+      );
+      setRows(current => current.map(row => {
+        const result = results.get(row.rowNumber);
+        return result ? { ...row, status: result.status, detail: result.detail } : { ...row, status: "error", detail: "El servidor no devolvió resultado para esta fila." };
+      }));
+      setValidated(true);
+      const ready = [...results.values()].filter(row => row.status === "ready").length;
+      const invalid = [...results.values()].filter(row => row.status === "error").length;
+      setMessage(`Validación del servidor completada: ${ready} filas listas y ${invalid} con observaciones. Todavía no se creó ninguna cuenta.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "No se pudo validar la lista.");
+    } finally {
+      setValidating(false);
+    }
+  }
+
   async function importRowsNow() {
-    if (!selectedInstitution || !roleKey || !rows.some(row => row.status === "ready")) return;
+    if (!selectedInstitution || !validated || !reason.trim() || reason.trim().length < 12
+      || !rows.some(row => row.status === "ready") || busy) return;
     if (roleKey === "director" && !directorSubprofile) { setMessage("Seleccioná el subperfil de Directivos."); return; }
     setBusy(true); setMessage("");
     const next = [...rows];
-    const supabase = createClient();
     for (let index = 0; index < next.length; index += 1) {
       if (next[index].status !== "ready") continue;
       const row = next[index];
       try {
-        const { data, error } = await supabase.functions.invoke("manage-institution-users", {
-          body: {
-            action: "invite", slug: selectedInstitution.slug, email: row.email,
-            first_name: row.firstName, last_name: row.lastName,
-            role_keys: [roleKey], director_subprofile: roleKey === "director" ? directorSubprofile : "",
-          },
+        const response = await fetch("/api/platform/user-import/invite", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": row.idempotencyKey },
+          body: JSON.stringify({
+            institution: selectedInstitution.slug, email: row.email, firstName: row.firstName,
+            lastName: row.lastName, roleKey, directorSubprofile, reason: reason.trim(),
+          }),
         });
-        if (error || data?.error) next[index] = { ...row, status: "error", detail: data?.error || error?.message || "No se pudo enviar la invitación." };
-        else next[index] = { ...row, status: "sent", detail: "Invitación enviada; membresía pendiente de aprobación institucional." };
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) next[index] = { ...row, status: "error", detail: data.error || "No se pudo enviar la invitación." };
+        else next[index] = { ...row, status: "sent", detail: data.invitation?.message || "Invitación registrada; membresía pendiente de aprobación institucional." };
       } catch (error) {
         next[index] = { ...row, status: "error", detail: error instanceof Error ? error.message : "Error de conexión al enviar la invitación." };
       }
@@ -371,48 +422,55 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
     }
     const sent = next.filter(row => row.status === "sent").length;
     const failed = next.filter(row => row.status === "error").length;
-    setMessage(`Proceso finalizado en ${selectedInstitution.display_name}: ${sent} invitaciones enviadas y ${failed} filas para revisar. Cada invitación exitosa se registra en la auditoría institucional.`);
+    setMessage(`Proceso finalizado en ${selectedInstitution.display_name}: ${sent} invitaciones enviadas y ${failed} filas para revisar. Cada resultado se registra en la auditoría global append-only.`);
     setBusy(false);
   }
 
   return <section id="platform-user-import" className="scroll-mt-6 space-y-4 rounded-2xl border border-emerald-200/15 bg-emerald-950/15 p-5">
     <header className="flex items-center gap-3">
       <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-emerald-200/20 bg-emerald-200/10 text-emerald-200"><FileSpreadsheet size={20}/></span>
-      <div><p className="text-[11px] font-bold tracking-[.16em] text-emerald-200">ALTAS MASIVAS INSTITUCIONALES</p><h2 className="text-xl font-bold text-white">Importar usuarios por perfil</h2><p className="mt-1 text-sm text-slate-400">Elegí un colegio activo, un perfil y revisá el CSV antes de enviar invitaciones individuales auditadas.</p></div>
+      <div><p className="text-[11px] font-bold tracking-[.16em] text-emerald-200">ALTAS MASIVAS INSTITUCIONALES</p><h2 className="text-xl font-bold text-white">Importar usuarios por perfil</h2><p className="mt-1 text-sm text-slate-400">Elegí una institución activa y un perfil real; validá cada fila antes de enviar invitaciones individuales.</p></div>
     </header>
     <div className="grid gap-3 md:grid-cols-2">
       <label className="grid gap-1 text-xs font-semibold text-slate-300">Institución de destino
-        <select value={institutionId} onChange={event => setInstitutionId(event.target.value)} disabled={busy} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white">
+        <select value={institutionId} onChange={event => setInstitutionId(event.target.value)} disabled={busy || validating} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white">
           <option value="">Seleccionar institución activa</option>
           {activeInstitutions.map(item => <option key={item.id} value={item.id}>{item.display_name} · {item.slug}</option>)}
         </select>
       </label>
       <label className="grid gap-1 text-xs font-semibold text-slate-300">Perfil para toda la lista
-        <select value={roleKey} onChange={event => setRoleKey(event.target.value)} disabled={!roles.length || loadingRoles || busy} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white">
+        <select value={roleKey} onChange={event => { setRoleKey(event.target.value); setValidated(false); }} disabled={!roles.length || loadingRoles || busy || validating} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white">
           <option value="">{loadingRoles ? "Cargando perfiles…" : "Seleccionar perfil"}</option>
           {roles.map(role => <option key={role.key} value={role.key}>{role.name}</option>)}
         </select>
       </label>
       {roleKey === "director" && <label className="grid gap-1 text-xs font-semibold text-slate-300">Subperfil de Directivos
-        <select value={directorSubprofile} onChange={event => setDirectorSubprofile(event.target.value)} disabled={busy} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white">
+        <select value={directorSubprofile} onChange={event => { setDirectorSubprofile(event.target.value); setValidated(false); }} disabled={busy || validating} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white">
           <option value="">Seleccionar subperfil</option>
           {importDirectorSubprofiles.map(([key,label]) => <option key={key} value={key}>{label}</option>)}
         </select>
       </label>}
       <label className="grid gap-1 text-xs font-semibold text-slate-300">Archivo CSV
-        <input type="file" accept=".csv,text/csv" disabled={!selectedInstitution || busy} onChange={event => void readFile(event.target.files?.[0])} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-slate-200"/>
+        <input type="file" accept=".csv,text/csv" disabled={!selectedInstitution || busy || validating} onChange={event => void readFile(event.target.files?.[0])} className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-slate-200"/>
       </label>
     </div>
-    <p className="text-xs leading-5 text-slate-500">Columnas requeridas: <code>email,first_name,last_name</code>; se aceptan también <code>nombre,apellido</code>. Se permiten hasta 20 filas por archivo. Las cuentas quedan en estado de invitación y requieren aprobación institucional; no se activan automáticamente.</p>
+    <label className="grid gap-1 text-xs font-semibold text-slate-300">Motivo de la importación (mínimo 12 caracteres)
+      <textarea value={reason} onChange={event => setReason(event.target.value)} disabled={busy} rows={2} maxLength={1000} placeholder="Indicá el motivo institucional de estas invitaciones." className="rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white"/>
+    </label>
+    <p className="text-xs leading-5 text-slate-500">Columnas: <code>email,first_name,last_name</code>; también se aceptan <code>nombre,apellido</code>. Máximo 20 filas por lote. La validación consulta perfiles configurados, cuentas Auth existentes, duplicados y el límite horario. Las invitaciones crean membresías en estado <code>invited</code>; el administrador institucional conserva la aprobación para activar el acceso.</p>
     {fileName && <p className="text-xs text-emerald-200">Archivo: {fileName}</p>}
     {message && <p role="status" className="rounded-lg border border-cyan-200/20 bg-cyan-200/[0.06] p-3 text-xs text-cyan-100">{message}</p>}
     {rows.length > 0 && <>
-      <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-white">Vista previa · {rows.length} filas · {rows.filter(row => row.status === "ready").length} listas · {rows.filter(row => row.status === "error").length} con errores</p>
-        <button type="button" onClick={() => void importRowsNow()} disabled={busy || !selectedInstitution || !roleKey || !rows.some(row => row.status === "ready")} className="inline-flex items-center gap-2 rounded-lg bg-emerald-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{busy ? "Enviando…" : <><UploadCloud size={14}/> Importar lista</>}</button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-white">Vista previa · {rows.length} filas · {rows.filter(row => row.status === "ready").length} listas · {rows.filter(row => row.status === "error").length} con errores · {rows.filter(row => row.status === "sent").length} enviadas</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void validateRows()} disabled={busy || validating || !selectedInstitution || !roleKey} className="inline-flex items-center gap-2 rounded-lg border border-emerald-200/20 px-4 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-50">{validating ? "Validando…" : "Validar filas"}</button>
+          <button type="button" onClick={() => void importRowsNow()} disabled={busy || !validated || reason.trim().length < 12 || !rows.some(row => row.status === "ready")} className="inline-flex items-center gap-2 rounded-lg bg-emerald-300 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{busy ? "Enviando…" : <><UploadCloud size={14}/> Importar invitaciones</>}</button>
+        </div>
       </div>
-      <div className="max-h-80 overflow-auto rounded-xl border border-white/10"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-900 text-slate-400"><tr><th className="p-2">Correo</th><th className="p-2">Nombre</th><th className="p-2">Resultado por fila</th></tr></thead><tbody>{rows.map((row,index)=><tr key={row.email + index} className="border-t border-white/5"><td className="p-2 text-slate-200">{row.email || "—"}</td><td className="p-2 text-slate-300">{[row.firstName,row.lastName].filter(Boolean).join(" ") || "—"}</td><td className={`p-2 ${row.status === "sent" ? "text-emerald-200" : row.status === "error" ? "text-rose-200" : "text-amber-200"}`}>{row.detail || (row.status === "ready" ? "Lista para importar" : row.status)}</td></tr>)}</tbody></table></div>
+      <div className="max-h-80 overflow-auto rounded-xl border border-white/10"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-900 text-slate-400"><tr><th className="p-2">Fila</th><th className="p-2">Correo</th><th className="p-2">Nombre</th><th className="p-2">Resultado por fila</th></tr></thead><tbody>{rows.map(row => <tr key={row.rowNumber} className="border-t border-white/5"><td className="p-2 text-slate-500">{row.rowNumber}</td><td className="p-2 text-slate-200">{row.email || "—"}</td><td className="p-2 text-slate-300">{[row.firstName,row.lastName].filter(Boolean).join(" ") || "—"}</td><td className={`p-2 ${row.status === "sent" ? "text-emerald-200" : row.status === "error" ? "text-rose-200" : row.status === "ready" ? "text-emerald-100" : "text-amber-200"}`}>{row.detail || (row.status === "ready" ? "Lista para importar" : row.status === "pending" ? "Pendiente de validación" : row.status)}</td></tr>)}</tbody></table></div>
     </>}
-    <p className="text-[11px] text-slate-500">La autorización global se verifica en el servidor mediante <code>app_metadata.platform_role</code>. No se utiliza una membresía institucional del Superadministrador para elevar permisos.</p>
+    <p className="text-[11px] text-slate-500">La autorización global se valida en servidor mediante <code>app_metadata.platform_role</code>. Cada invitación usa una clave idempotente propia y registra solicitud y resultado en la auditoría append-only. No se activa ninguna membresía automáticamente.</p>
   </section>;
 }
 
