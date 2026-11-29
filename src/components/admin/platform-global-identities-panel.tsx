@@ -314,6 +314,97 @@ const exportIdentityAuditCsv = (
   URL.revokeObjectURL(url);
 };
 
+
+const exportIdentityCoverageSummaryCsv = ({
+  identity,
+  actorEvents,
+  actorLoaded,
+  actorLoading,
+  actorHasMore,
+  actorError,
+  memberships,
+  membershipSnapshots,
+  membershipsPage,
+  membershipsLoading,
+  membershipsError,
+  uniqueTimelineCount,
+}: {
+  identity: GlobalMembership;
+  actorEvents: AuditEvent[];
+  actorLoaded: boolean;
+  actorLoading: boolean;
+  actorHasMore: boolean;
+  actorError: string;
+  memberships: GlobalMembership[];
+  membershipSnapshots: Record<string, MembershipAuditSnapshot>;
+  membershipsPage: Page | null;
+  membershipsLoading: boolean;
+  membershipsError: string;
+  uniqueTimelineCount: number;
+}) => {
+  const actorStatus = actorError ? "Error" : actorLoading ? "Consulta en curso" : !actorLoaded ? "No consultada" : actorHasMore ? "Páginas pendientes" : "Cargada";
+  const membershipRows = memberships.map(membership => {
+    const snapshot = membershipSnapshots[membership.membership_id];
+    const status = snapshot?.error ? "Error" : snapshot?.loading ? "Consulta en curso" : !snapshot?.loaded ? "No consultada" : snapshot.hasMore ? "Páginas pendientes" : "Cargada";
+    return { membership, snapshot, status };
+  });
+  const countStatus = (status: string) => membershipRows.filter(row => row.status === status).length;
+  const membershipSourceEvents = membershipRows.reduce((total, row) => total + (row.snapshot?.events.length ?? 0), 0);
+  const listCoverage = membershipsError ? "Error" : membershipsLoading ? "Consulta en curso" : !membershipsPage ? "Sin estado de página disponible" : membershipsPage.has_more ? "Páginas pendientes" : "Sin páginas pendientes";
+  const metadata: unknown[][] = [
+    ["seccion", "RESUMEN_CUANTITATIVO_COBERTURA_IDENTIDAD"],
+    ["identidad_auth_user_id", identity.user_id],
+    ["identidad_correo", identity.email || ""],
+    ["exportado_en_utc", new Date().toISOString()],
+    ["alcance", "Solo estados, eventos y membresías ya cargados en la interfaz; no se realizan consultas adicionales."],
+    ["advertencia_superposicion", "Los conteos de eventos por origen son independientes y pueden incluir el mismo event_id. No deben sumarse ni interpretarse como eventos únicos."],
+    ["actor_estado_consulta", actorStatus],
+    ["actor_consultas_total", 1],
+    ["actor_eventos_cargados_por_origen", actorEvents.length],
+    ["actor_paginas_pendientes", actorHasMore ? 1 : 0],
+    ["actor_errores", actorError ? 1 : 0],
+    ["actor_error_detalle", actorError || ""],
+    ["membresias_consultas_total", membershipRows.length],
+    ["membresias_consultas_cargadas", countStatus("Cargada")],
+    ["membresias_consultas_no_consultadas", countStatus("No consultada")],
+    ["membresias_consultas_en_curso", countStatus("Consulta en curso")],
+    ["membresias_consultas_con_error", countStatus("Error")],
+    ["membresias_consultas_con_paginas_pendientes", membershipRows.filter(row => Boolean(row.snapshot?.hasMore)).length],
+    ["membresias_eventos_cargados_suma_por_origen", membershipSourceEvents],
+    ["membresias_errores_con_detalle", membershipRows.filter(row => Boolean(row.snapshot?.error)).length],
+    ["lista_membresias_registros_cargados", memberships.length],
+    ["lista_membresias_estado_cobertura", listCoverage],
+    ["lista_membresias_paginas_pendientes", membershipsPage?.has_more ? 1 : 0],
+    ["lista_membresias_consulta_en_curso", membershipsLoading ? 1 : 0],
+    ["lista_membresias_errores", membershipsError ? 1 : 0],
+    ["lista_membresias_error_detalle", membershipsError || ""],
+    ["linea_tiempo_eventos_unicos_deduplicados", uniqueTimelineCount],
+    ["nota_total_unico", "Este total se calcula por event_id en la línea de tiempo consolidada y no se obtiene sumando los conteos por origen."],
+    [],
+    ["seccion", "DETALLE_COBERTURA_POR_MEMBRESIA"],
+    ["membership_id", "institution_id", "institucion", "estado_consulta", "eventos_cargados_en_este_origen", "paginas_pendientes", "error"],
+    ...membershipRows.map(({ membership, snapshot, status }) => [
+      membership.membership_id,
+      membership.institution_id,
+      membership.institution_name,
+      status,
+      snapshot?.events.length ?? 0,
+      snapshot?.hasMore ? 1 : 0,
+      snapshot?.error || "",
+    ]),
+  ];
+  const csv = "\\uFEFF" + metadata.map(row => row.map(csvCell).join(",")).join("\\r\\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "edunexa-cobertura-identidad-" + identity.user_id + "-" + new Date().toISOString().slice(0, 10) + ".csv";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+};
+
 function MembershipAuditActivity({
   membership,
   onOpenEvent,
@@ -718,6 +809,20 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
                   <div>
                     <h6 className="text-xs font-semibold text-slate-200">Resumen cuantitativo por origen</h6>
                     <p className="text-[11px] text-slate-500">Los conteos de actor y membresías son independientes y pueden contener el mismo event_id. No se suman para calcular eventos únicos.</p>
+                    <button type="button" onClick={() => exportIdentityCoverageSummaryCsv({
+                      identity: selected,
+                      actorEvents: activity,
+                      actorLoaded: activityLoaded,
+                      actorLoading: activityLoading,
+                      actorHasMore: activityHasMore,
+                      actorError: activityError,
+                      memberships: relatedMemberships,
+                      membershipSnapshots: membershipAuditSnapshots,
+                      membershipsPage: relatedPage,
+                      membershipsLoading: relatedLoading,
+                      membershipsError: relatedError,
+                      uniqueTimelineCount: consolidatedTimeline.length,
+                    })} className="mt-2 rounded-lg border border-emerald-200/25 px-3 py-1.5 text-xs font-semibold text-emerald-100">Exportar resumen CSV</button>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="rounded-lg border border-cyan-200/15 p-3">
