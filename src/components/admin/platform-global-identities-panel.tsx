@@ -137,7 +137,7 @@ const exportIdentityAuditCsv = (
     ["eventos_membresias_cargados", membershipEvents.length],
     ["membresias_cargadas", memberships.length],
     ["membresias_con_consulta_de_auditoria", loadedSnapshots.filter(({ snapshot }) => snapshot.loaded).length],
-    ["membresias_sin_consulta_de_auditoria", memberships.length - loadedSnapshots.length],
+    ["membresias_sin_consulta_de_auditoria", memberships.filter(membership => !membershipSnapshots[membership.membership_id]).length],
     ["paginas_actor_pendientes", actorPartial ? "SI" : "NO"],
     ["cobertura_membresias_parcial", membershipPartial ? "SI" : "NO"],
     ["membresias_relacionadas_pendientes", membershipsHasMore ? "SI" : "NO"],
@@ -181,10 +181,10 @@ const exportIdentityAuditCsv = (
   ];
   const csvCell = (value: unknown) => {
     const raw = String(value ?? "");
-    const safe = /^[=+@\\-\\t\\r]/.test(raw) ? "'" + raw : raw;
+    const safe = /^[\\u0009\\u000D=+\\-@]/.test(raw) ? "'" + raw : raw;
     return '"' + safe.replace(/"/g, '""') + '"';
   };
-  const csv = "\\uFEFF" + rows.map(row => row.map(csvCell).join(",")).join("\\r\\n");
+  const csv = "\uFEFF" + rows.map(row => row.map(csvCell).join(",")).join("\r\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -239,7 +239,7 @@ function MembershipAuditActivity({
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "Error al consultar la actividad de la membresía.";
       setError(message);
-      onSnapshot(membership.membership_id, { events: append ? events : [], hasMore: append ? hasMore : false, loaded: false, error: message });
+      onSnapshot(membership.membership_id, { events: append ? events : [], hasMore: append ? hasMore : false, loaded: append, error: message });
       if (!append) { setEvents([]); setHasMore(false); setCursor(null); }
     } finally { setLoading(false); }
   }
@@ -504,7 +504,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
           <section className="space-y-3 rounded-lg border border-white/10 bg-black/10 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div><h5 className="font-semibold text-white">Actividad auditada de esta identidad</h5><p className="text-xs text-slate-400">Vinculación exacta por actor_user_id = {selected.user_id}. No incluye operaciones donde la identidad solo sea objetivo o destinataria.</p></div>
-              <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-slate-400">{activity.length} eventos cargados</span><button type="button" disabled={!activity.length && !Object.values(membershipAuditSnapshots).some(snapshot => snapshot.loaded && snapshot.events.length > 0)} onClick={() => void exportIdentityAuditCsv(selected, activity, activityHasMore, relatedMemberships, membershipAuditSnapshots, Boolean(relatedPage?.has_more))} className="rounded-lg border border-emerald-200/25 px-3 py-1.5 text-xs font-semibold text-emerald-100 disabled:opacity-40">Exportar actividad CSV</button></div>
+              <div className="flex flex-wrap items-center gap-2"><span className="text-xs text-slate-400">{activity.length} eventos cargados</span><button type="button" disabled={!activity.length && !Object.values(membershipAuditSnapshots).some(snapshot => snapshot.loaded || snapshot.error)} onClick={() => void exportIdentityAuditCsv(selected, activity, activityHasMore, relatedMemberships, membershipAuditSnapshots, Boolean(relatedPage?.has_more))} className="rounded-lg border border-emerald-200/25 px-3 py-1.5 text-xs font-semibold text-emerald-100 disabled:opacity-40">Exportar actividad CSV</button></div>
             </div>
             {activityError && <p role="alert" className="text-sm text-rose-200">{activityError}</p>}
             {activityLoading && <p className="text-sm text-slate-400">Consultando eventos de auditoría…</p>}
