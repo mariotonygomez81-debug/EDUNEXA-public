@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw, ShieldCheck, UserPlus, UserRoundX, Users } from "lucide-react";
 import type { PlatformInstitution } from "@/components/admin/platform-superadmin-console";
@@ -24,6 +24,7 @@ type InvitationAudit = {
   outcome: string;
 };
 type InvitationTrail = { invited?: InvitationAudit; approved?: InvitationAudit };
+type AuditEventDetail = { id: string; occurred_at: string; actor_user_id: string | null; action: string; target_type: string | null; target_id: string | null; institution_id: string | null; reason: string | null; request_id: string | null; outcome: string; metadata_redacted: Record<string, unknown> | unknown[] | null };
 type AdminTraceFeed = "membershipInvite" | "membershipApprove" | "actorInvite" | "actorApprove";
 type AdminTraceState = {
   events: InvitationAudit[];
@@ -57,8 +58,10 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [historySearching, setHistorySearching] = useState(false);
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
-  const [auditDetails, setAuditDetails] = useState<Record<string, Record<string, unknown>>>({});
-  const [auditDetailLoading, setAuditDetailLoading] = useState<string | null>(null);
+  const [auditDetails, setAuditDetails] = useState<Record<string, AuditEventDetail>>({});
+  const [auditDetailLoading, setAuditDetailLoading] = useState<Record<string, boolean>>({});
+  const auditDetailRequests = useRef<Record<string, Promise<void>>>({});
+  const [expandedTraceAuditId, setExpandedTraceAuditId] = useState<string | null>(null);
   const [auditDetailErrors, setAuditDetailErrors] = useState<Record<string, string>>({});
   const [adminTraceId, setAdminTraceId] = useState<string | null>(null);
   const [adminTraces, setAdminTraces] = useState<Record<string, AdminTraceState>>({});
@@ -135,28 +138,62 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
     void loadAdministrators();
   }, [institutionId]);
 
-  async function toggleAuditDetail(eventId: string) {
-    if (expandedAuditId === eventId) {
-      setExpandedAuditId(null);
-      return;
-    }
-    setExpandedAuditId(eventId);
-    if (auditDetails[eventId] || auditDetailLoading === eventId) return;
-    setAuditDetailLoading(eventId);
+  async function ensureAuditDetail(eventId: string) {
+    if (auditDetails[eventId]) return;
+    if (auditDetailRequests.current[eventId]) return auditDetailRequests.current[eventId];
+    setAuditDetailLoading((current) => ({ ...current, [eventId]: true }));
     setAuditDetailErrors((current) => { const next = { ...current }; delete next[eventId]; return next; });
-    try {
-      const response = await fetch(`/api/platform/audit/${encodeURIComponent(eventId)}`, { cache: "no-store" });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo consultar el detalle del evento.");
-      if (!data.event || typeof data.event !== "object" || Array.isArray(data.event)) {
-        throw new Error("El endpoint no devolvió un detalle de evento con formato reconocible.");
+    const request = (async () => {
+      try {
+        const response = await fetch(`/api/platform/audit/${encodeURIComponent(eventId)}`, { cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo consultar el detalle del evento.");
+        if (!data.event || typeof data.event !== "object" || Array.isArray(data.event)) throw new Error("El endpoint no devolvió un detalle de evento con formato reconocible.");
+        setAuditDetails((current) => ({ ...current, [eventId]: data.event as AuditEventDetail }));
+      } catch (error) {
+        setAuditDetailErrors((current) => ({ ...current, [eventId]: error instanceof Error ? error.message : "Error al consultar el detalle." }));
+      } finally {
+        setAuditDetailLoading((current) => ({ ...current, [eventId]: false }));
+        delete auditDetailRequests.current[eventId];
       }
-      setAuditDetails((current) => ({ ...current, [eventId]: data.event as Record<string, unknown> }));
-    } catch (error) {
-      setAuditDetailErrors((current) => ({ ...current, [eventId]: error instanceof Error ? error.message : "Error al consultar el detalle." }));
-    } finally {
-      setAuditDetailLoading(null);
-    }
+    })();
+    auditDetailRequests.current[eventId] = request;
+    return request;
+  }
+
+  async function toggleAuditDetail(eventId: string) {
+    if (expandedAuditId === eventId) { setExpandedAuditId(null); return; }
+    setExpandedAuditId(eventId);
+    await ensureAuditDetail(eventId);
+  }
+
+  async function toggleTraceAuditDetail(eventId: string) {
+    if (expandedTraceAuditId === eventId) { setExpandedTraceAuditId(null); return; }
+    setExpandedTraceAuditId(eventId);
+    await ensureAuditDetail(eventId);
+  }
+
+  function renderAuditDetail(eventId: string) {
+    const detail = auditDetails[eventId];
+    const fields: Array<[string, string | null]> = detail ? [
+      ["ID del evento", detail.id], ["Fecha y hora", detail.occurred_at],
+      ["Usuario actor", detail.actor_user_id], ["Acción", detail.action],
+      ["Tipo de destino", detail.target_type], ["ID de destino", detail.target_id],
+      ["Institución", detail.institution_id], ["Motivo", detail.reason],
+      ["ID de solicitud", detail.request_id], ["Resultado", detail.outcome],
+    ] : [];
+    return (
+      <div className="mt-3 rounded-lg border border-white/10 bg-slate-950/60 p-3">
+        {auditDetailLoading[eventId] ? <p className="text-slate-400">Consultando detalle…</p>
+          : auditDetailErrors[eventId] ? <p role="alert" className="text-rose-200">{auditDetailErrors[eventId]}</p>
+          : detail ? (
+            <dl className="grid gap-2 sm:grid-cols-2">
+              {fields.map(([label, value]) => <div key={label} className="min-w-0 rounded-md border border-white/[0.06] p-2"><dt className="font-semibold text-slate-300">{label}</dt><dd className="mt-1 break-all whitespace-pre-wrap text-slate-400">{value ?? "No informado"}</dd></div>)}
+              <div className="min-w-0 rounded-md border border-white/[0.06] p-2 sm:col-span-2"><dt className="font-semibold text-slate-300">Metadata redactada</dt><dd className="mt-1 overflow-x-auto whitespace-pre-wrap break-all text-slate-400">{detail.metadata_redacted === null ? "null" : JSON.stringify(detail.metadata_redacted, null, 2)}</dd></div>
+            </dl>
+          ) : null}
+      </div>
+    );
   }
 
   async function searchInvitationHistory() {
@@ -584,6 +621,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                                     <span className="text-slate-400">{dateLabel(event.occurred_at)}</span>
                                   </div>
                                   <p className="mt-1 break-all text-[11px] text-slate-500">Evento {event.id} · Membresía {event.target_id || "No informada"} · Actor {event.actor_user_id || "No informado"}</p>
+                                  <button type="button" onClick={() => void toggleTraceAuditDetail(event.id)} aria-expanded={expandedTraceAuditId === event.id} className="mt-2 rounded-md border border-cyan-200/20 px-2.5 py-1.5 text-[11px] font-semibold text-cyan-100">{expandedTraceAuditId === event.id ? "Cerrar detalle" : "Ver detalle completo"}</button>
+                                  {expandedTraceAuditId === event.id && renderAuditDetail(event.id)}
                                 </div>
                               ))}
                             </div>
@@ -671,22 +710,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                           </button>
                         </div>
                       </div>
-                      {expandedAuditId === event.id && (
-                        <div className="mt-3 rounded-lg border border-white/10 bg-slate-950/60 p-3">
-                          {auditDetailLoading === event.id ? <p className="text-slate-400">Consultando detalle…</p>
-                            : auditDetailErrors[event.id] ? <p role="alert" className="text-rose-200">{auditDetailErrors[event.id]}</p>
-                            : auditDetails[event.id] ? (
-                              <dl className="grid gap-2 sm:grid-cols-2">
-                                {Object.entries(auditDetails[event.id]).map(([key, value]) => (
-                                  <div key={key} className="min-w-0 rounded-md border border-white/[0.06] p-2">
-                                    <dt className="font-semibold text-slate-300">{key}</dt>
-                                    <dd className="mt-1 break-all whitespace-pre-wrap text-slate-400">{value === null ? "null" : typeof value === "object" ? JSON.stringify(value, null, 2) : String(value)}</dd>
-                                  </div>
-                                ))}
-                              </dl>
-                            ) : null}
-                        </div>
-                      )}
+                      {expandedAuditId === event.id && renderAuditDetail(event.id)}
                     </div>
                   ))}
                 </div>
