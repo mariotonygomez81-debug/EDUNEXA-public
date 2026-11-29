@@ -105,6 +105,11 @@ returns boolean language sql stable set search_path=''
 as $$ select false; $$;
 revoke all on function private.platform_backup_storage_ready() from public,anon,authenticated;
 
+create or replace function private.platform_backup_worker_ready()
+returns boolean language sql stable set search_path=''
+as $ select false; $;
+revoke all on function private.platform_backup_worker_ready() from public,anon,authenticated;
+
 create or replace function public.platform_list_backup_center()
 returns jsonb language plpgsql security definer set search_path=''
 as $$
@@ -128,6 +133,8 @@ begin
         from private.platform_restore_jobs order by created_at desc limit 100) r),'[]'::jsonb),
     'storage',jsonb_build_object('configured',private.platform_backup_storage_ready(),
       'provider',null,'reason','No hay proveedor ni adaptador de almacenamiento configurado.'),
+    'worker',jsonb_build_object('configured',private.platform_backup_worker_ready(),
+      'reason','No hay worker confiable de backup/restauración implementado.'),
     'retention',jsonb_build_object('policy_configured',false,'policy_days',null,
       'reason','No existe una política de retención aprobada; se informa únicamente la retención de cada artefacto real.')
   ) into v_result;
@@ -181,7 +188,8 @@ begin
   if v_job.requested_by=v_actor then
     raise exception using errcode='42501',message='independent_approval_required';
   end if;
-  v_status:=case when private.platform_backup_storage_ready() then 'queued' else 'blocked_configuration' end;
+  v_status:=case when private.platform_backup_storage_ready() and private.platform_backup_worker_ready()
+    then 'queued' else 'blocked_configuration' end;
   update private.platform_backup_jobs set approved_by=v_actor,approved_at=pg_catalog.now(),status=v_status
     where id=p_job_id;
   v_result:=jsonb_build_object('id',p_job_id,'status',v_status,
@@ -211,13 +219,15 @@ begin
   if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
   select * into v_artifact from private.platform_backup_artifacts where id=p_artifact_id;
   if not found then raise exception using errcode='P0002',message='backup_artifact_not_found'; end if;
-  v_ready:=v_artifact.status='verified' and private.platform_backup_storage_ready();
+  v_ready:=v_artifact.status='verified' and private.platform_backup_storage_ready()
+    and private.platform_backup_worker_ready();
   v_report:=jsonb_build_object('ready',v_ready,'artifact_id',p_artifact_id,
     'artifact_status',v_artifact.status,'checksum_present',v_artifact.checksum_sha256 is not null,
     'isolated_target_only',true,'production_target_allowed',false,
-    'blockers',case when not private.platform_backup_storage_ready()
-      then jsonb_build_array('storage_adapter_unconfigured','restore_worker_unavailable')
-      else '[]'::jsonb end);
+    'blockers',(case when not private.platform_backup_storage_ready()
+      then jsonb_build_array('storage_adapter_unconfigured') else '[]'::jsonb end)
+      || (case when not private.platform_backup_worker_ready()
+      then jsonb_build_array('backup_restore_worker_unavailable') else '[]'::jsonb end));
   insert into private.platform_restore_preflights(backup_artifact_id,requested_by,ready,preflight_report,reason,request_id)
   values(p_artifact_id,v_actor,v_ready,v_report,btrim(p_reason),p_request_id)
   returning id into v_preflight_id;
@@ -251,7 +261,7 @@ begin
   select * into v_artifact from private.platform_backup_artifacts
     where id=p_artifact_id and status='verified';
   if not found then raise exception using errcode='P0002',message='verified_backup_artifact_not_found'; end if;
-  if not private.platform_backup_storage_ready() then
+  if not private.platform_backup_storage_ready() or not private.platform_backup_worker_ready() then
     raise exception using errcode='55000',message='restore_storage_adapter_unconfigured';
   end if;
   v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.restore.request',
@@ -291,7 +301,7 @@ begin
   end if;
   if v_restore.target_kind<>'isolated_new_environment'
     or coalesce((v_restore.preflight_report->>'ready')::boolean,false) is not true
-    or not private.platform_backup_storage_ready() then
+    or not private.platform_backup_storage_ready() or not private.platform_backup_worker_ready() then
     raise exception using errcode='55000',message='isolated_restore_prerequisites_not_met';
   end if;
   update private.platform_restore_jobs set approved_by=v_actor,approved_at=pg_catalog.now(),status='queued'
