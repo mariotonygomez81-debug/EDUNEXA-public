@@ -739,7 +739,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                                   <div className="mt-2 overflow-x-auto">
                                     <table className="w-full min-w-[520px] border-collapse text-left text-[10px]">
                                       <thead><tr className="border-b border-white/10 text-slate-400">
-                                        {selectedTraceCsvColumns.map((key) => <th key={key} className="px-2 py-1.5">{traceCsvColumns.find((column) => column.key === key)?.label}</th>)}
+                                        {selectedTraceCsvColumns.map((key) => <th key={key} className="px-2 py-1.5">{traceCsvColumnOptions.find((column) => column.key === key)?.label}</th>)}
                                       </tr></thead>
                                       <tbody>{events.slice(0, 5).map((event) => (
                                         <tr key={event.id} className="border-b border-white/[0.06] text-slate-300">
