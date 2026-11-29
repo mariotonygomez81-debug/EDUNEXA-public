@@ -439,3 +439,15 @@ La sección de solicitudes muestra todos los estados devueltos por `platform_lis
 La vista distingue solicitudes pendientes, aplicadas, en conflicto y otros estados efectivamente devueltos. No reconstruye valores anteriores ni atribuye aprobaciones cuando el contrato no los informa. Los cambios sensibles siguen requiriendo una segunda identidad Superadministradora y el servidor vuelve a comprobar la versión esperada antes de aplicar.
 
 La lectura y escritura siguen usando las rutas servidor existentes y los RPC versionados en `20261128210000_superadmin_global_settings.sql`. La migración permanece sin aplicar y esta etapa no modifica Supabase ni Render.
+
+### Gestión de administradores institucionales y Superadministradores
+
+La gestión de administradores institucionales utiliza los contratos existentes de listado, asignación de usuario Auth existente, invitación por correo, edición del nombre institucional, suspensión/reactivación y revocación. El alcance de estas operaciones es una membresía concreta dentro de una institución concreta; no modifica el rol global de la cuenta. La invitación por correo deja la membresía pendiente de aprobación institucional. Las mutaciones existentes exigen motivo, versión cuando corresponde, clave de idempotencia y registro append-only. Los RPC de estado y revocación serializan las transiciones por institución y rechazan la suspensión o revocación del último administrador activo.
+
+El gobierno de Superadministradores conserva una separación independiente: las solicitudes grant/revoke solo apuntan a usuarios que ya existen en Auth, no crean cuentas ni envían invitaciones. La aprobación requiere un segundo Superadministrador distinto del solicitante y del usuario objetivo. La ejecución se reclama mediante una transición bloqueada de `approved` a `executing`; el backend comprueba nuevamente que no se revoque el último Superadministrador. La ejecución externa de Auth registra su resultado final en la solicitud y en auditoría. No se ofrece un flujo de invitación por correo para Superadministradores porque no existe un contrato versionado para esa operación.
+
+La migración `20261129120000_superadmin_change_request_idempotency.sql` agrega idempotencia persistente a la creación de solicitudes grant/revoke y a su aprobación mediante el helper privado existente `platform_idempotency_claim/complete`. La repetición de la misma clave y el mismo payload devuelve el resultado original; reutilizar la clave con otro payload se rechaza. La ejecución mantiene su protección de transición única bajo bloqueo transaccional y no debe repetirse después de que la solicitud pase a `executing`.
+
+La pantalla de gobierno expone solicitante, aprobador, ejecutor, fechas de aprobación y finalización, estado y código de fallo cuando el contrato los devuelve. La auditoría global sigue consultando los eventos y detalles redactados a través de los RPC existentes.
+
+Esta migración y los cambios de rutas/componentes son código versionado en `feature/EDUNEXA-MODELES`; no se aplicaron migraciones ni se modificaron proyectos alojados de Supabase o Render.
