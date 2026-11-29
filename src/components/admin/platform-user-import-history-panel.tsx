@@ -242,6 +242,19 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
         ? "Conteos parciales: existen mas paginas pendientes; el archivo incluye solo eventos cargados y visibles."
         : "Conteos limitados a eventos cargados y visibles; no representan necesariamente el total historico."],
       [],
+      ["COBERTURA_DE_EVENTOS"],
+      ["tipo_evento","accion_auditada","cantidad_en_eventos_visibles_cargados","presencia_en_muestra_cargada","paginas_pendientes_en_algun_feed"],
+      ["validaciones", actions.validation, visibleEvents.filter(event => event.action === actions.validation).length,
+        visibleEvents.some(event => event.action === actions.validation) ? "presente" : "ausente", hasMore ? "si" : "no"],
+      ["solicitudes", actions.request, visibleEvents.filter(event => event.action === actions.request).length,
+        visibleEvents.some(event => event.action === actions.request) ? "presente" : "ausente", hasMore ? "si" : "no"],
+      ["resultados", actions.result, visibleEvents.filter(event => event.action === actions.result).length,
+        visibleEvents.some(event => event.action === actions.result) ? "presente" : "ausente", hasMore ? "si" : "no"],
+      ["nota_cobertura", "La presencia o ausencia describe unicamente los eventos cargados y visibles; no indica errores ni permite inferir etapas o estados."],
+      ["advertencia_cobertura", hasMore
+        ? "Cobertura parcial: existen mas paginas pendientes en al menos un feed."
+        : "Cobertura calculada sobre los eventos cargados y visibles; no representa necesariamente el historial completo."],
+      [],
       ["DETALLE_POR_SOLICITUD"],
       ["institucion_id","institucion_nombre","institucion_razon_social","institucion_slug","filtro_perfil_clave","filtro_perfil_nombre","filtro_desde","filtro_hasta","request_id","evento_individual_sin_request_id","validaciones_cargadas","solicitudes_cargadas","resultados_cargados","eventos_cargados","primera_fecha_disponible","ultima_fecha_disponible","conteo_parcial_por_paginas_pendientes"],
     ];
