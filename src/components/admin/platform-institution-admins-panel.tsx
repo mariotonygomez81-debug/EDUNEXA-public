@@ -645,6 +645,39 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                           </label>
                           <button type="button" onClick={() => { setTraceFiltersDirty(false); void loadAdministratorTrace(admin, false, true); }} disabled={!!adminTraces[admin.membership_id]?.loading} className="rounded-lg border border-cyan-200/20 px-3 py-1.5 text-[11px] font-semibold text-cyan-100 disabled:opacity-50">Aplicar filtros</button>
                         </div>
+                        {(() => {
+                          const trace = adminTraces[admin.membership_id];
+                          const events = trace?.events ?? [];
+                          if (traceFiltersDirty || trace?.loading || trace?.error || events.length === 0) return null;
+                          const summary = events.reduce((counts, event) => {
+                            counts.total += 1;
+                            if (event.action === "platform.institution.admin.invite") counts.invitations += 1;
+                            if (event.action === "platform.institution.admin.approve") counts.approvals += 1;
+                            if (event.outcome === "success") counts.success += 1;
+                            if (event.outcome === "rejected") counts.rejected += 1;
+                            if (event.outcome === "started") counts.started += 1;
+                            if (event.outcome === "failed") counts.failed += 1;
+                            return counts;
+                          }, { total: 0, invitations: 0, approvals: 0, success: 0, rejected: 0, started: 0, failed: 0 });
+                          const hasMore = Object.values(trace?.hasMore ?? {}).some(Boolean);
+                          return (
+                            <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] p-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="text-xs font-semibold text-slate-200">Resumen de eventos cargados</p>
+                                <span className="text-[10px] text-slate-500">{summary.total} eventos · filtros aplicados</span>
+                              </div>
+                              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                <div><p className="text-[10px] text-slate-500">Invitaciones</p><p className="text-sm font-semibold text-slate-200">{summary.invitations}</p></div>
+                                <div><p className="text-[10px] text-slate-500">Aprobaciones</p><p className="text-sm font-semibold text-slate-200">{summary.approvals}</p></div>
+                                <div><p className="text-[10px] text-slate-500">Correctos</p><p className="text-sm font-semibold text-emerald-200">{summary.success}</p></div>
+                                <div><p className="text-[10px] text-slate-500">Rechazados</p><p className="text-sm font-semibold text-rose-200">{summary.rejected}</p></div>
+                                <div><p className="text-[10px] text-slate-500">Iniciados</p><p className="text-sm font-semibold text-slate-200">{summary.started}</p></div>
+                                <div><p className="text-[10px] text-slate-500">Fallidos</p><p className="text-sm font-semibold text-rose-200">{summary.failed}</p></div>
+                              </div>
+                              <p className="mt-2 text-[10px] text-slate-500">{hasMore ? "Resumen parcial: hay más páginas de eventos disponibles. Cargá más para ampliar el recuento." : "Recuento de los eventos cargados; no representa un total histórico global."}</p>
+                            </div>
+                          );
+                        })()}
                         {adminTraces[admin.membership_id]?.loading ? <p className="mt-3 text-xs text-slate-400">Consultando bitácora…</p>
                           : adminTraces[admin.membership_id]?.error ? <p role="alert" className="mt-3 text-xs text-rose-200">{adminTraces[admin.membership_id].error}</p>
                           : (adminTraces[admin.membership_id]?.events.length ?? 0) === 0 ? <p className="mt-3 text-xs text-slate-400">No se encontraron eventos vinculados a esta membresía o actor en la bitácora consultada.</p>
