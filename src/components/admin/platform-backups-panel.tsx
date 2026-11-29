@@ -24,7 +24,7 @@ type RestoreJob = {
   request_id: string; created_at: string; started_at: string | null; finished_at: string | null;
   failure_code: string | null;
 };
-type Preflight = { ready: boolean; artifact_id: string; artifact_status: string; checksum_present: boolean; isolated_target_only: boolean; production_target_allowed: boolean; blockers: string[] };
+type Preflight = { preflight_id: string; ready: boolean; artifact_id: string; artifact_status: string; checksum_present: boolean; isolated_target_only: boolean; production_target_allowed: boolean; blockers: string[] };
 type BackupCenter = {
   jobs: BackupJob[]; artifacts: BackupArtifact[]; restores: RestoreJob[];
   storage: { configured: boolean; provider: string | null; reason: string };
@@ -134,7 +134,7 @@ export default function PlatformBackupsPanel() {
       const response = await fetch("/api/platform/restores", {
         method: "POST",
         headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify({ artifactId, preflightReport: preflight, reason: preflightReason }),
+        body: JSON.stringify({ artifactId, preflightId: preflight.preflight_id, reason: preflightReason }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo solicitar la restauración.");
