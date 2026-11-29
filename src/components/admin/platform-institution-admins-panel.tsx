@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { RefreshCw, ShieldCheck, UserPlus, UserRoundX, Users } from "lucide-react";
+import { Download, RefreshCw, Search, ShieldCheck, UserPlus, UserRoundX, Users } from "lucide-react";
 import type { PlatformInstitution } from "@/components/admin/platform-superadmin-console";
 
 type Administrator = {
@@ -128,11 +128,44 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [inviteFirstName, setInviteFirstName] = useState("");
   const [inviteLastName, setInviteLastName] = useState("");
   const [inviteReason, setInviteReason] = useState("");
+  const [identitySearch, setIdentitySearch] = useState("");
+  const [identityStatus, setIdentityStatus] = useState<"all" | "invited" | "active" | "suspended" | "ended">("all");
   const [busy, setBusy] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
 
   const selectedInstitution = institutions.find((item) => item.id === institutionId) ?? null;
+  const normalizedIdentitySearch = identitySearch.trim().toLocaleLowerCase("es-AR");
+  const visibleAdministrators = administrators.filter((admin) => {
+    const matchesStatus = identityStatus === "all" || admin.status === identityStatus;
+    const searchable = [admin.display_name, admin.email, admin.user_id, admin.membership_id]
+      .filter(Boolean).join(" ").toLocaleLowerCase("es-AR");
+    return matchesStatus && (!normalizedIdentitySearch || searchable.includes(normalizedIdentitySearch));
+  });
+  const identityCounts = administrators.reduce((counts, admin) => {
+    counts.total += 1;
+    if (admin.status === "invited") counts.invited += 1;
+    else if (admin.status === "active") counts.active += 1;
+    else if (admin.status === "suspended") counts.suspended += 1;
+    else counts.other += 1;
+    return counts;
+  }, { total: 0, invited: 0, active: 0, suspended: 0, other: 0 });
+
+  function exportLoadedAdministrators() {
+    if (!visibleAdministrators.length) return;
+    const headers = ["membership_id", "user_id", "email", "display_name", "status", "assigned_at", "updated_at"];
+    const cell = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const rows = [headers, ...visibleAdministrators.map((admin) => headers.map((key) => admin[key as keyof Administrator] ?? ""))];
+    const csv = "\\uFEFF" + rows.map((row) => row.map(cell).join(",")).join("\\r\\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "identidades-administradores-institucionales-cargadas.csv";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
 
   async function loadAdministrators() {
     if (!institutionId) {
@@ -639,14 +672,28 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
 
           {message && <p role="status" className="rounded-lg border border-cyan-200/20 bg-cyan-200/[0.06] px-3 py-2 text-sm text-cyan-100">{message}</p>}
 
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            {[
+              ["Total cargados", identityCounts.total],
+              ["Pendientes", identityCounts.invited],
+              ["Activos", identityCounts.active],
+              ["Suspendidos", identityCounts.suspended],
+              ["Otros estados", identityCounts.other],
+            ].map(([label, value]) => <article key={label} className="rounded-xl border border-white/10 bg-slate-950/40 p-3"><p className="text-[10px] uppercase tracking-wide text-slate-500">{label}</p><p className="mt-1 text-xl font-bold text-white">{value}</p></article>)}
+          </div>
           <div className="overflow-hidden rounded-xl border border-white/10">
-            <div className="flex items-center justify-between gap-3 bg-white/[0.04] px-4 py-3">
-              <span className="inline-flex items-center gap-2 text-sm font-semibold text-white"><Users size={16}/> Responsables registrados</span>
-              <span className="text-xs text-slate-400">{administrators.filter((item) => item.status === "active").length} activos</span>
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white/[0.04] px-4 py-3">
+              <div><span className="inline-flex items-center gap-2 text-sm font-semibold text-white"><Users size={16}/> Identidades administradoras de la institución</span><p className="mt-1 text-[11px] text-slate-500">Consulta limitada a las membresías con perfil institution_admin devueltas por el contrato global.</p></div>
+              <span className="text-xs text-slate-400">{visibleAdministrators.length} visibles · {administrators.length} cargadas</span>
             </div>
-            {loading ? <p className="p-5 text-sm text-slate-400">Cargando administradores…</p> : administrators.length === 0 ? <p className="p-5 text-sm text-slate-400">No hay administradores asignados a esta institución.</p> : (
+            <div className="flex flex-wrap items-end gap-2 border-b border-white/10 p-3">
+              <label className="min-w-[220px] flex-1 space-y-1 text-xs text-slate-300"><span>Buscar identidad</span><div className="flex items-center gap-2 rounded-lg border border-white/10 bg-slate-950 px-3"><Search size={14} className="text-slate-500"/><input value={identitySearch} onChange={(event) => setIdentitySearch(event.target.value)} maxLength={160} placeholder="Nombre, correo, UUID o membresía" className="w-full bg-transparent py-2 text-sm text-white outline-none placeholder:text-slate-600"/></div></label>
+              <label className="space-y-1 text-xs text-slate-300"><span>Estado de membresía</span><select value={identityStatus} onChange={(event) => setIdentityStatus(event.target.value as typeof identityStatus)} className="block rounded-lg border border-white/10 bg-slate-950 px-3 py-2 text-sm text-white"><option value="all">Todos</option><option value="invited">Pendiente</option><option value="active">Activo</option><option value="suspended">Suspendido</option><option value="ended">Finalizado</option></select></label>
+              <button type="button" onClick={exportLoadedAdministrators} disabled={visibleAdministrators.length === 0} className="inline-flex items-center gap-2 rounded-lg border border-cyan-200/20 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50"><Download size={14}/> Exportar CSV visible</button>
+            </div>
+            {loading ? <p className="p-5 text-sm text-slate-400">Cargando administradores…</p> : administrators.length === 0 ? <p className="p-5 text-sm text-slate-400">No hay administradores asignados a esta institución.</p> : visibleAdministrators.length === 0 ? <p className="p-5 text-sm text-slate-400">Ninguna identidad cargada coincide con los filtros seleccionados.</p> : (
               <div className="divide-y divide-white/[0.07]">
-                {administrators.map((admin) => (
+                {visibleAdministrators.map((admin) => (
                   <div key={admin.membership_id} className="flex flex-wrap items-center justify-between gap-3 p-4">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-white">{admin.display_name || admin.email || "Usuario sin nombre"}</p>
