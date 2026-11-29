@@ -16,6 +16,7 @@ declare
   v_calendar jsonb;
   v_scales jsonb;
   v_structure jsonb;
+  v_snapshot_updated_at timestamptz;
 begin
   if p_source_institution_id is null then
     raise exception using errcode='22023',message='clone_source_required';
@@ -40,6 +41,9 @@ begin
   select c.config_value into v_structure
   from private.platform_institution_clone_config c
   where c.institution_id=p_source_institution_id and c.config_key='academic_structure';
+  select max(c.updated_at) into v_snapshot_updated_at
+  from private.platform_institution_clone_config c
+  where c.institution_id=p_source_institution_id;
 
   if v_profile is null or v_calendar is null or v_scales is null or v_structure is null
     or coalesce(v_profile->>'locale','')=''
@@ -74,6 +78,8 @@ begin
   v_result := jsonb_build_object(
     'source_institution_id',p_source_institution_id,
     'copy_mode','configuration_only',
+    'snapshot_updated_at',v_snapshot_updated_at,
+    'preview_generated_at',pg_catalog.now(),
     'categories',v_categories,
     'counts',jsonb_build_object(
       'academic_years',jsonb_array_length(coalesce(v_calendar->'academic_years','[]'::jsonb)),
