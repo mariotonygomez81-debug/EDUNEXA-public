@@ -111,6 +111,10 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   const [items, setItems] = useState<GlobalMembership[]>([]);
   const [page, setPage] = useState<Page | null>(null);
   const [selected, setSelected] = useState<GlobalMembership | null>(null);
+  const [relatedMemberships, setRelatedMemberships] = useState<GlobalMembership[]>([]);
+  const [relatedPage, setRelatedPage] = useState<Page | null>(null);
+  const [relatedLoading, setRelatedLoading] = useState(false);
+  const [relatedError, setRelatedError] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -150,6 +154,37 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void loadPage(null);
+  }
+
+  async function loadUserMemberships(userId: string, cursor: Cursor | null = null, append = false) {
+    setRelatedLoading(true);
+    setRelatedError("");
+    try {
+      const params = new URLSearchParams({ limit: "50" });
+      if (cursor) {
+        params.set("beforeCreatedAt", cursor.created_at);
+        params.set("beforeId", cursor.id);
+      }
+      const response = await fetch(`/api/platform/identities/${encodeURIComponent(userId)}/memberships?${params.toString()}`, { cache: "no-store" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudieron consultar las membresías asociadas a la cuenta Auth.");
+      const nextItems = Array.isArray(data.items) ? data.items as GlobalMembership[] : [];
+      const nextPage = data.page && typeof data.page === "object" ? data.page as Page : null;
+      setRelatedMemberships(current => append ? [...current, ...nextItems] : nextItems);
+      setRelatedPage(nextPage);
+    } catch (cause) {
+      setRelatedError(cause instanceof Error ? cause.message : "Error al consultar las membresías asociadas.");
+      if (!append) { setRelatedMemberships([]); setRelatedPage(null); }
+    } finally {
+      setRelatedLoading(false);
+    }
+  }
+
+  function openDetails(item: GlobalMembership) {
+    setSelected(item);
+    setRelatedMemberships([]);
+    setRelatedPage(null);
+    void loadUserMemberships(item.user_id);
   }
 
   const selectedRoles = selected?.roles?.length
@@ -207,7 +242,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
                 <td className="p-3 text-slate-300">{item.roles?.length ? item.roles.map(role => role.name || role.key).join(", ") : "Sin perfiles"}</td>
                 <td className="p-3"><span className="rounded-full border border-white/15 px-2 py-1 text-xs text-slate-200">{item.membership_status}</span></td>
                 <td className="p-3 whitespace-nowrap text-xs text-slate-400">{dateTime(item.updated_at)}</td>
-                <td className="p-3"><button type="button" onClick={() => setSelected(item)} className="rounded-lg border border-cyan-200/25 px-3 py-1.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-200/10">Ver detalle</button></td>
+                <td className="p-3"><button type="button" onClick={() => openDetails(item)} className="rounded-lg border border-cyan-200/25 px-3 py-1.5 text-xs font-semibold text-cyan-100 hover:bg-cyan-200/10">Ver detalle</button></td>
               </tr>
             ))}
             {!items.length && <tr><td colSpan={6} className="p-8 text-center text-sm text-slate-500">{loading ? "Cargando membresías…" : loaded ? "No hay membresías para los filtros aplicados." : "Aplicá los filtros para consultar las identidades globales."}</td></tr>}
@@ -232,9 +267,21 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
           <div className="grid gap-4 lg:grid-cols-3">
             <section className="space-y-2"><h5 className="font-semibold text-cyan-100">Cuenta Auth</h5><dl className="grid gap-2">{field("ID de usuario", selected.user_id)}{field("Correo de Auth", selected.email)}</dl></section>
             <section className="space-y-2"><h5 className="font-semibold text-cyan-100">Perfil personal compartido</h5><dl className="grid gap-2">{field("Nombre", selected.first_name)}{field("Apellido", selected.last_name)}{field("Nombre visible", selected.display_name)}</dl></section>
-            <section className="space-y-2"><h5 className="font-semibold text-cyan-100">Membresía institucional</h5><dl className="grid gap-2">{field("ID de membresía", selected.membership_id)}{field("Institución", selected.institution_name)}{field("ID de institución", selected.institution_id)}{field("Estado", selected.membership_status)}{field("Perfiles asignados", selectedRoles)}{field("Subperfil Directivos", selected.director_subprofile)}{field("Creada", dateTime(selected.created_at))}{field("Actualizada", dateTime(selected.updated_at))}</dl></section>
+            <section className="space-y-2"><h5 className="font-semibold text-cyan-100">Membresía seleccionada</h5><dl className="grid gap-2">{field("ID de membresía", selected.membership_id)}{field("Institución", selected.institution_name)}{field("ID de institución", selected.institution_id)}{field("Estado", selected.membership_status)}{field("Perfiles asignados", selectedRoles)}{field("Subperfil Directivos", selected.director_subprofile)}{field("Creada", dateTime(selected.created_at))}{field("Actualizada", dateTime(selected.updated_at))}</dl></section>
           </div>
-          <p className="text-xs text-slate-500">La vista no permite modificar la cuenta Auth, el perfil personal ni la membresía. Cada uno requiere un contrato de escritura independiente.</p>
+          <section className="space-y-3 rounded-lg border border-white/10 bg-black/10 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><h5 className="font-semibold text-white">Otras membresías de esta cuenta Auth</h5><p className="text-xs text-slate-400">Consulta por coincidencia exacta de user_id; cada institución conserva su propia membresía y perfiles.</p></div>
+              <span className="text-xs text-slate-400">{relatedMemberships.length} cargadas</span>
+            </div>
+            {relatedError && <p role="alert" className="text-sm text-rose-200">{relatedError}</p>}
+            {relatedLoading && <p className="text-sm text-slate-400">Consultando membresías asociadas…</p>}
+            {!relatedLoading && !relatedMemberships.length && !relatedError && <p className="text-sm text-slate-500">La consulta no devolvió membresías.</p>}
+            {relatedMemberships.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="text-slate-400"><tr><th className="p-2">Institución</th><th className="p-2">ID membresía</th><th className="p-2">Perfiles de esa institución</th><th className="p-2">Estado</th><th className="p-2">Actualizada</th></tr></thead><tbody>{relatedMemberships.map(membership => <tr key={membership.membership_id} className="border-t border-white/10"><td className="p-2 text-slate-200">{membership.institution_name}<span className="block text-slate-500">{membership.institution_slug}</span></td><td className="p-2 break-all font-mono text-slate-400">{membership.membership_id}</td><td className="p-2 text-slate-300">{membership.roles?.length ? membership.roles.map(role => role.name || role.key).join(", ") : "Sin perfiles"}</td><td className="p-2 text-slate-300">{membership.membership_status}</td><td className="p-2 whitespace-nowrap text-slate-400">{dateTime(membership.updated_at)}</td></tr>)}</tbody></table></div>}
+            {relatedPage?.has_more && relatedPage.next_cursor && <div className="flex justify-center"><button type="button" disabled={relatedLoading} onClick={() => void loadUserMemberships(selected.user_id, relatedPage.next_cursor, true)} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{relatedLoading ? "Cargando…" : "Cargar más membresías"}</button></div>}
+            {relatedPage?.has_more && <p className="text-xs text-amber-200">Hay más páginas pendientes; la lista de membresías asociadas todavía es parcial.</p>}
+          </section>
+          <p className="text-xs text-slate-500">La vista no permite modificar la cuenta Auth, el perfil personal ni ninguna membresía. Cada ámbito conserva su aislamiento institucional y requiere un contrato de escritura independiente.</p>
         </section>
       )}
     </section>
