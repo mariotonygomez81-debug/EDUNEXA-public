@@ -82,12 +82,14 @@ language plpgsql security definer set search_path=''
 as $$
 begin
   perform private.require_platform_superadmin();
+  perform private.platform_audit_append('platform.settings.requests.read','global_setting_requests',null,null,
+    'Consulta de solicitudes de configuración global','settings-requests-read-'||gen_random_uuid()::text,'success','{}'::jsonb);
   return query select r.id,r.setting_key,r.setting_value,r.expected_version,r.requested_by,
     r.approved_by,r.status,r.reason,r.request_id,r.created_at,r.approved_at
     from private.platform_global_setting_change_requests r
     order by r.created_at desc limit 100;
 end;
-$$;
+$;
 
 create or replace function public.platform_request_global_setting_change(
   p_setting_key text,p_setting_value jsonb,p_expected_version bigint,p_reason text,
@@ -147,15 +149,21 @@ begin
 end;
 $$;
 
-create or replace function public.platform_approve_global_setting_change(p_change_id uuid,p_request_id text)
+create or replace function public.platform_approve_global_setting_change(
+  p_change_id uuid,p_request_id text,p_idempotency_key text
+)
 returns jsonb language plpgsql security definer set search_path=''
 as $$
 declare
   v_actor uuid:=private.require_platform_superadmin();
+  v_claim jsonb;
   v_change private.platform_global_setting_change_requests%rowtype;
   v_version bigint:=0;
   v_result jsonb;
 begin
+  v_claim:=private.platform_idempotency_claim(v_actor,p_idempotency_key,'platform.settings.approve',
+    jsonb_build_object('change_id',p_change_id));
+  if coalesce((v_claim->>'claimed')::boolean,false)=false then return v_claim->'result'; end if;
   select * into v_change from private.platform_global_setting_change_requests where id=p_change_id for update;
   if not found or v_change.status<>'pending' then
     raise exception using errcode='P0002',message='global_setting_request_not_found';
@@ -171,7 +179,9 @@ begin
     perform private.platform_audit_append('platform.settings.update.conflict','global_setting_request',p_change_id::text,null,
       v_change.reason,p_request_id,'rejected',jsonb_build_object('setting_key',v_change.setting_key,
       'expected_version',v_change.expected_version,'current_version',v_version));
-    return jsonb_build_object('id',p_change_id,'status','conflict','current_version',v_version);
+    v_result:=jsonb_build_object('id',p_change_id,'status','conflict','current_version',v_version);
+    perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_result);
+    return v_result;
   end if;
   if not private.platform_validate_global_setting(v_change.setting_key,v_change.setting_value)
     or not private.platform_global_setting_is_sensitive(v_change.setting_key) then
@@ -188,6 +198,7 @@ begin
   perform private.platform_audit_append('platform.settings.update.approve','global_setting_request',p_change_id::text,null,
     v_change.reason,p_request_id,'success',jsonb_build_object('setting_key',v_change.setting_key,'value_version',v_version));
   v_result:=jsonb_build_object('id',p_change_id,'setting_key',v_change.setting_key,'status','applied','value_version',v_version);
+  perform private.platform_idempotency_complete(v_actor,p_idempotency_key,v_result);
   return v_result;
 end;
 $$;
@@ -195,7 +206,7 @@ $$;
 revoke all on function public.platform_list_global_settings() from public,anon;
 revoke all on function public.platform_list_global_setting_requests() from public,anon;
 revoke all on function public.platform_request_global_setting_change(text,jsonb,bigint,text,text,text) from public,anon;
-revoke all on function public.platform_approve_global_setting_change(uuid,text) from public,anon;
+revoke all on function public.platform_approve_global_setting_change(uuid,text,text) from public,anon;
 grant execute on function public.platform_list_global_settings() to authenticated;
 grant execute on function public.platform_list_global_setting_requests() to authenticated;
 grant execute on function public.platform_request_global_setting_change(text,jsonb,bigint,text,text,text) to authenticated;
