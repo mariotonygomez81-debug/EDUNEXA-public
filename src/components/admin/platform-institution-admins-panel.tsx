@@ -84,6 +84,8 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
       return;
     }
     setLoading(true);
+    setAdminTraceId(null);
+    setAdminTraces({});
     setMessage("");
     try {
       const [adminsResponse, invitedResponse, approvedResponse] = await Promise.all([
