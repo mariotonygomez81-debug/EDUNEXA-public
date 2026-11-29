@@ -727,7 +727,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                                   <div className="mt-3">
                                     <p className="text-[11px] font-semibold text-slate-300">Columnas del CSV</p>
                                     <div className="mt-2 flex flex-wrap items-center gap-2">
-                                      <button type="button" onClick={() => setSelectedTraceCsvColumns(traceCsvColumnsDefault)} className="rounded-md border border-cyan-200/20 px-2 py-1 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/5">Seleccionar todas</button>
+                                      <button type="button" onClick={() => setSelectedTraceCsvColumns(traceCsvColumnOptions.map((column) => column.key))} className="rounded-md border border-cyan-200/20 px-2 py-1 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/5">Seleccionar todas</button>
                                       <button type="button" onClick={() => setSelectedTraceCsvColumns([...traceCsvColumnsDefault])} className="rounded-md border border-white/10 px-2 py-1 text-[10px] font-semibold text-slate-300 hover:bg-white/5">Restablecer selección predeterminada</button>
                                     </div>
                                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
