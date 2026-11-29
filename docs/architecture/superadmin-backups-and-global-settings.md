@@ -397,3 +397,17 @@ La exportación de resúmenes incluye la sección `METODOLOGIA_EXPORTACION`, que
 - **Exportación de eventos:** el CSV de eventos individuales sigue siendo independiente; la sección metodológica no agrega filas de eventos ni altera los resúmenes.
 
 Esta sección es explicativa y no modifica la selección, la agrupación, los conteos ni el detalle exportado.
+
+
+### Versión del formato y glosario CSV
+
+La exportación de resúmenes identifica su estructura con la fila `VERSION_FORMATO_CSV,1.0.0`, antes de `RESUMEN_GENERAL`. Esta versión identifica el esquema de secciones y columnas del CSV de resúmenes; no representa una versión de los datos, de la auditoría ni de los contratos servidor.
+
+La sección `GLOSARIO_COLUMNAS` usa tres columnas (`seccion`, `columna`, `descripcion`) y documenta los campos exportados de:
+
+- `RESUMEN_GENERAL`: institución, filtros, grupos, eventos, desglose por acciones y advertencias de paginación.
+- `COBERTURA_DE_EVENTOS`: tipo, acción auditada, cantidad, presencia en la muestra y advertencias.
+- `METODOLOGIA_EXPORTACION`: alcance, agrupación, eventos sin identificador, filtros, paginación e interpretación de ausencias.
+- `DETALLE_POR_SOLICITUD`: contexto institucional y de filtros, identificadores, cantidades por acción, total de eventos, fechas e indicador de paginación.
+
+Las descripciones corresponden a los nombres y cálculos efectivamente usados por el exportador. El glosario no introduce campos de auditoría ni modifica valores. La versión y el glosario se agregan solo al CSV de resúmenes; el CSV de eventos individuales conserva su encabezado y sus filas sin cambios. La exportación sigue utilizando exclusivamente los eventos cargados y visibles, sin consultas adicionales ni cambios en caché, navegación o cursores.
