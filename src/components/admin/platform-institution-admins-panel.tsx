@@ -724,6 +724,36 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                         })()}
                         {(() => {
                           const trace = adminTraces[admin.membership_id];
+                          if (!trace || trace.loading || trace.error || traceFiltersDirty) return null;
+                          const feedStatuses: { key: AdminTraceFeed; group: string; cursor: string; included: boolean }[] = [
+                            { key: "membershipInvite", group: "Invitaciones", cursor: "Membresía", included: traceActionFilter !== "approve" },
+                            { key: "actorInvite", group: "Invitaciones", cursor: "Actor", included: traceActionFilter !== "approve" },
+                            { key: "membershipApprove", group: "Aprobaciones", cursor: "Membresía", included: traceActionFilter !== "invite" },
+                            { key: "actorApprove", group: "Aprobaciones", cursor: "Actor", included: traceActionFilter !== "invite" },
+                          ];
+                          return (
+                            <div className="mt-2 rounded-lg border border-white/10 bg-white/[0.02] p-3">
+                              <p className="text-[11px] font-semibold text-slate-300">Paginación por grupo y cursor</p>
+                              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                                {feedStatuses.map((item) => {
+                                  const available = trace.hasMore[item.key];
+                                  const label = !item.included ? "No consultado por el filtro" : available ? "Más páginas disponibles" : "Sin páginas pendientes";
+                                  return (
+                                    <div key={item.key} className="flex items-center justify-between gap-2 rounded-md border border-white/[0.06] px-2.5 py-2">
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-semibold text-slate-200">{item.group} · {item.cursor}</p>
+                                        <p className={`mt-0.5 text-[10px] ${!item.included ? "text-slate-500" : available ? "text-amber-200" : "text-emerald-200"}`}>{label}</p>
+                                      </div>
+                                      <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${!item.included ? "bg-slate-600" : available ? "bg-amber-300" : "bg-emerald-300"}`} />
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                        {(() => {
+                          const trace = adminTraces[admin.membership_id];
                           const events = trace?.events ?? [];
                           if (traceFiltersDirty || trace?.loading || trace?.error || events.length === 0) return null;
                           const summary = events.reduce((counts, event) => {
