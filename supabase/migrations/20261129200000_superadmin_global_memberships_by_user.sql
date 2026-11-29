@@ -2,6 +2,9 @@
 -- Repository migration only. Do not apply to hosted Supabase without explicit authorization.
 -- Read-only, Superadministrator-only, cursor-paginated and audited.
 
+create index if not exists memberships_user_created_cursor_idx
+  on public.memberships (user_id, created_at desc, id desc);
+
 create or replace function public.platform_list_global_memberships_by_user_v1(
   p_user_id uuid,
   p_limit integer default 50,
