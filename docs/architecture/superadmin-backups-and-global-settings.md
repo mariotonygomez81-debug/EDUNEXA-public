@@ -321,3 +321,19 @@ La rama `feature/EDUNEXA-MODELES` contiene ahora una primera capa de contratos, 
 **Bloqueos deliberados:** no se seleccionó proveedor, bucket, namespace, gestor de claves, cifrado, retención, worker, política RPO/RTO ni presupuesto. Por eso la función `private.platform_backup_storage_ready()` permanece cerrada (`false`), el preflight informa que no está listo y no pueden encolarse restauraciones. No se registraron artefactos ficticios. La tabla de artefactos solo podrá recibir registros desde un worker confiable después de integrar y revisar el adaptador.
 
 **Importante:** el código y la migración están versionados; la migración no fue aplicada. No se consultaron ni modificaron proyectos Supabase o servicios Render, no se desplegó ningún worker y no se ejecutaron builds ni pruebas avanzadas.
+
+
+## 12. Importación CSV de usuarios por perfil — primera etapa
+
+El panel de Superadministración reutiliza los contratos institucionales existentes y no introduce perfiles ni estados nuevos:
+
+- La institución debe existir y estar activa; se resuelve por su slug desde el selector global.
+- Los perfiles se consultan en tiempo real desde `roles`, restringidos al conjunto que ya admite `manage-institution-users`: `institution_admin`, `director`, `administrative`, `teacher`, `prefect`, `student` y `guardian`.
+- Para `director`, se conserva el catálogo de subperfiles que ya utiliza el servicio institucional.
+- El CSV requiere `email,first_name,last_name`; también admite `nombre,apellido`. El lote está limitado a 20 filas.
+- La validación servidor comprueba formato y longitudes, duplicados dentro del archivo, cuentas Auth existentes, perfil configurado y límite horario. La validación no crea usuarios ni membresías.
+- La acción de importar reutiliza `manage-institution-users`: crea la invitación Auth y la membresía con el estado existente `invited`, asigna el perfil real y crea el registro `guardians` cuando corresponde. La aprobación institucional existente sigue siendo necesaria para activar el acceso.
+- Cada fila tiene su propia clave de idempotencia. La migración `20261128230000_superadmin_user_import_audit.sql` añade los RPC internos de claim y finalización, restringidos a `service_role` y que verifican la identidad global del actor. Los eventos de solicitud y resultado se escriben mediante `private.platform_audit_append`; se conserva el espejo legado en `audit_logs` para no romper el límite horario del flujo existente.
+- El panel consume exclusivamente las rutas servidor `/api/platform/user-import/*`; ya no invoca la función Edge directamente desde el navegador.
+
+**Límites:** no se admiten cuentas Auth existentes, reasignaciones de perfiles ni activaciones automáticas. Si la invitación falla al crear membresía, roles o el registro de tutor, el servicio intenta compensar eliminando los recursos recién creados y registra el resultado fallido. La migración y los cambios de Edge Function están versionados, pero no fueron aplicados ni desplegados en Supabase.
