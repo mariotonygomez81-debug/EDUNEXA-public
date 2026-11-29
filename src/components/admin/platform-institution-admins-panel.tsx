@@ -737,11 +737,20 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
                               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                                 {feedStatuses.map((item) => {
                                   const available = trace.hasMore[item.key];
+                                  const isInvite = item.key.endsWith("Invite");
+                                  const isMembership = item.key.startsWith("membership");
+                                  const action = isInvite ? "platform.institution.admin.invite" : "platform.institution.admin.approve";
+                                  const uniqueEventIds = new Set(trace.events
+                                    .filter((event) => event.action === action && (isMembership
+                                      ? event.target_id === admin.membership_id
+                                      : event.actor_user_id === admin.user_id))
+                                    .map((event) => event.id));
                                   const label = !item.included ? "No consultado por el filtro" : available ? "Más páginas disponibles" : "Sin páginas pendientes";
                                   return (
                                     <div key={item.key} className="flex items-center justify-between gap-2 rounded-md border border-white/[0.06] px-2.5 py-2">
                                       <div className="min-w-0">
                                         <p className="text-[10px] font-semibold text-slate-200">{item.group} · {item.cursor}</p>
+                                        <p className="mt-0.5 text-[10px] text-slate-400">{item.included ? `${uniqueEventIds.size} eventos únicos cargados` : "Conteo no disponible para este filtro"}</p>
                                         <p className={`mt-0.5 text-[10px] ${!item.included ? "text-slate-500" : available ? "text-amber-200" : "text-emerald-200"}`}>{label}</p>
                                       </div>
                                       <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${!item.included ? "bg-slate-600" : available ? "bg-amber-300" : "bg-emerald-300"}`} />
