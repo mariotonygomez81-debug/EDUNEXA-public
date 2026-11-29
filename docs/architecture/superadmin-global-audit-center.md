@@ -61,3 +61,13 @@ El detalle de una identidad presenta una línea de tiempo derivada exclusivament
 La línea de tiempo no ejecuta consultas propias, no modifica los cursores y no combina las páginas de los orígenes. Los controles de carga de más eventos siguen siendo independientes para actor y para cada membresía. Cada nueva página cargada actualiza la vista consolidada a partir de los eventos recibidos.
 
 La cobertura se marca como parcial mientras la consulta de actor no esté cargada, tenga error o páginas pendientes; mientras existan membresías relacionadas sin consultar; mientras la lista de membresías tenga páginas pendientes; o cuando alguna consulta de membresía tenga error o páginas pendientes. La advertencia aclara que solo se muestran eventos efectivamente cargados. No se infieren relaciones por correo, nombres, institución ni metadata.
+
+### Filtros locales de la línea de tiempo
+
+La línea de tiempo consolidada permite filtrar en el cliente por:
+
+- Origen: todos, actor Auth o membresía exacta.
+- Acción: valores distintos presentes en los eventos actualmente cargados.
+- Resultado: valores distintos presentes en los eventos actualmente cargados.
+
+Los selectores se alimentan exclusivamente de la línea de tiempo ya consolidada y deduplicada. Aplicar o limpiar filtros no genera llamadas a la API, no modifica cursores y no altera las consultas auditadas de actor o membresía. La cantidad de coincidencias se calcula sobre los eventos cargados y la advertencia de cobertura parcial permanece visible independientemente de los filtros. Si no hay coincidencias, se informa sin interpretar el resultado como ausencia histórica.
