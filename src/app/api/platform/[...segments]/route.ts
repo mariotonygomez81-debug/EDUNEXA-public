@@ -234,6 +234,35 @@ export async function GET(request: Request, route: RouteContext) {
     if (result.error) return rpcErrorResponse(result.error);
     return json({ administrators: result.data ?? [] });
   }
+  if (segments.length === 3 && segments[0] === "identities" && validUuid(segments[1])
+    && segments[2] === "coverage-exports") {
+    const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit") ?? "20") || 20));
+    const before = url.searchParams.get("before");
+    const beforeId = url.searchParams.get("beforeId");
+    if (before && Number.isNaN(new Date(before).getTime())) return json({ error: "Cursor temporal inválido." }, 400);
+    if (beforeId && (!validUuid(beforeId) || !before)) return json({ error: "Cursor compuesto inválido." }, 400);
+    const result = await platformRpc(auth.supabase, "platform_list_identity_coverage_exports_v1", {
+      p_identity_user_id: segments[1],
+      p_limit: limit + 1,
+      p_before: before || null,
+      p_before_id: beforeId || null,
+      p_request_id: requestId(),
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    const rows = Array.isArray(result.data) ? result.data : [];
+    const events = rows.slice(0, limit);
+    const last = events.length ? events[events.length - 1] as { occurred_at?: string; id?: string } : null;
+    return json({
+      events,
+      page: {
+        limit,
+        has_more: rows.length > limit,
+        next_cursor: rows.length > limit && last?.occurred_at && last?.id
+          ? { occurred_at: last.occurred_at, id: last.id }
+          : null,
+      },
+    });
+  }
   if (segments.length === 4 && segments[0] === "identities" && segments[1] === "memberships"
     && validUuid(segments[2]) && segments[3] === "audit") {
     const limit = Math.min(100, Math.max(1, Number(url.searchParams.get("limit") ?? "50") || 50));
@@ -296,6 +325,26 @@ export async function POST(request: Request, route: RouteContext) {
   const requestIdValue = requestId();
   const key = idempotencyKey(request);
   let result: Awaited<ReturnType<typeof platformRpc>>;
+
+  if (segments.length === 3 && segments[0] === "identities" && validUuid(segments[1])
+    && segments[2] === "coverage-exports") {
+    const keyValue = idempotencyKey(request);
+    const counts = body.counts && typeof body.counts === "object" && !Array.isArray(body.counts)
+      ? body.counts as JsonObject
+      : null;
+    if (body.scope !== "coverage_summary" || !counts || !keyValue) {
+      return json({ error: "El alcance, los conteos y la cabecera Idempotency-Key son obligatorios." }, 400);
+    }
+    result = await platformRpc(auth.supabase, "platform_register_identity_coverage_export_v1", {
+      p_identity_user_id: segments[1],
+      p_scope: body.scope,
+      p_counts: counts,
+      p_request_id: requestId(),
+      p_idempotency_key: keyValue,
+    });
+    if (result.error) return rpcErrorResponse(result.error);
+    return json({ export: result.data });
+  }
 
   if (segments.length === 2 && segments[0] === "user-import" && segments[1] === "validate") {
     const slug = text(body.institution);
