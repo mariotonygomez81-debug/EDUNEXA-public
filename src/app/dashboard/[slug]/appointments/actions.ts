@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
+import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
 
 function value(formData: FormData, key: string) {
   const item = formData.get(key);
@@ -47,6 +49,21 @@ export async function updateAppointmentStatus(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  if (isPlatformSuperAdmin(user)) {
+    const workspace = await requireInstitutionActionContext(slug, "appointments.manage");
+    const reason = value(formData, "superadmin_reason");
+    if (reason.length < 12 || reason.length > 1000) redirect(`${path}?error=reason`);
+    const { data, error } = await supabase.rpc("platform_update_workspace_appointment", {
+      p_institution_id: workspace.institution.id,
+      p_appointment_id: appointmentId,
+      p_status: status,
+      p_reason: reason,
+      p_request_id: `superadmin-appointment-${crypto.randomUUID()}`,
+    });
+    if (error || !data) redirect(`${path}?error=status`);
+    revalidatePath(path);
+    redirect(`${path}?updated=1`);
+  }
   const { data: institution } = await supabase.from("institutions")
     .select("id").eq("slug", slug).eq("status", "active").maybeSingle();
   if (!institution) redirect("/dashboard");
