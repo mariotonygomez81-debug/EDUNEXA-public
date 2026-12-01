@@ -94,6 +94,7 @@ for (const [name, source] of [["calificaciones", grades], ["alumnos", studentAct
 }
 assert.ok(appointmentsActions.includes("platform_audit_rejected_module_action"), "rejected Superadmin citation actions must be audited");
 assert.ok(appointmentsActions.includes('"appointments.respond"') && appointmentsActions.includes('"appointments.create"'), "Superadmin citation response and creation attempts must be logged before rejection");
+assert.ok(appointmentsActions.includes('"platform_resolve_institution_workspace_by_slug"') && appointmentsActions.includes('"appointments.update")'), "Superadmin appointment updates rejected without an active workspace must still be audited");
 assert.ok(messagesActions.includes("platform_audit_rejected_module_action"), "rejected Superadmin messaging actions must be audited");
 for (const action of ["messages.conversation.create", "messages.send", "messages.mark_read"]) {
   assert.ok(messagesActions.includes(`"${action}"`), `Superadmin messaging action ${action} must be audited before rejection`);
