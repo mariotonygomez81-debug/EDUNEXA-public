@@ -3473,7 +3473,7 @@ export type Database = {
         }[]
       }
       add_classroom_assignment_link: {
-        Args: { p_assignment_id: string; p_title: string; p_url: string }
+        Args: { p_assignment_id: string; p_title: string; p_url: string; p_reason?: string | null; p_request_id?: string | null }
         Returns: string
       }
       create_classroom_assignment_resource_upload: {
@@ -3482,11 +3482,13 @@ export type Database = {
           p_byte_size: number
           p_mime_type: string
           p_original_filename: string
+          p_reason?: string | null
+          p_request_id?: string | null
         }
         Returns: { resource_id: string; object_path: string }[]
       }
       finalize_classroom_assignment_resource_upload: {
-        Args: { p_resource_id: string }
+        Args: { p_resource_id: string; p_reason?: string | null; p_request_id?: string | null }
         Returns: string
       }
       list_classroom_assignment_resources: {
