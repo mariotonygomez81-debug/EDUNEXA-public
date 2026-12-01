@@ -29,23 +29,23 @@ function youtubeEmbed(value:string|null){
  }catch{}
  return null;
 }
-export default function ClassroomAssignmentResources({assignmentId,resources,canManage}:{assignmentId:string;resources:AssignmentResource[];canManage:boolean}){
+export default function ClassroomAssignmentResources({assignmentId,resources,canManage,isSuperadminWorkspace=false}:{assignmentId:string;resources:AssignmentResource[];canManage:boolean;isSuperadminWorkspace?:boolean}){
  const router=useRouter();const fileInput=useRef<HTMLInputElement>(null);
  const [busy,setBusy]=useState(false);const [message,setMessage]=useState("");
- const [title,setTitle]=useState("");const [url,setUrl]=useState("");
+ const [title,setTitle]=useState("");const [url,setUrl]=useState("");const [reason,setReason]=useState("");
  const assignmentResources=resources.filter(item=>item.assignment_id===assignmentId);
  async function addLink(event:FormEvent<HTMLFormElement>){
-  event.preventDefault();if(busy)return;setBusy(true);setMessage("");
+  event.preventDefault();if(busy)return;if(isSuperadminWorkspace&&reason.trim().length<12){setMessage("El motivo de supervisión debe tener al menos 12 caracteres.");return;}setBusy(true);setMessage("");
   try{
    const supabase=createClient();
-   const {error}=await supabase.rpc("add_classroom_assignment_link",{p_assignment_id:assignmentId,p_title:title.trim(),p_url:url.trim()});
+   const requestId=isSuperadminWorkspace?`superadmin-classroom-resource-link-${crypto.randomUUID()}`:null;\n   const {error}=await supabase.rpc("add_classroom_assignment_link",{p_assignment_id:assignmentId,p_title:title.trim(),p_url:url.trim(),p_reason:isSuperadminWorkspace?reason.trim():null,p_request_id:requestId});
    if(error)throw error;
    setTitle("");setUrl("");setMessage("Enlace agregado a la actividad.");const y=window.scrollY;router.refresh();requestAnimationFrame(()=>requestAnimationFrame(()=>window.scrollTo({top:y,left:0,behavior:"auto"})));
   }catch{setMessage("No se pudo agregar el enlace. Verificá que sea una dirección HTTPS válida y que tengas permisos.");}
   finally{setBusy(false);}
  }
  async function uploadFiles(files:FileList|null){
-  if(!files?.length||busy)return;setBusy(true);setMessage("");
+  if(!files?.length||busy)return;if(isSuperadminWorkspace&&reason.trim().length<12){setMessage("El motivo de supervisión debe tener al menos 12 caracteres.");return;}setBusy(true);setMessage("");
   const supabase=createClient();let completed=0;const failures:string[]=[];
   try{
    for(const file of Array.from(files)){
@@ -58,7 +58,7 @@ export default function ClassroomAssignmentResources({assignmentId,resources,can
     const intent=intents[0];
     const {error:uploadError}=await supabase.storage.from("classroom-files").upload(intent.object_path,file,{cacheControl:"3600",contentType:file.type,upsert:false});
     if(uploadError){failures.push(file.name+": error al subir");continue;}
-    const {error:finalizeError}=await supabase.rpc("finalize_classroom_assignment_resource_upload",{p_resource_id:intent.resource_id});
+    const {error:finalizeError}=await supabase.rpc("finalize_classroom_assignment_resource_upload",{p_resource_id:intent.resource_id,p_reason:isSuperadminWorkspace?reason.trim():null,p_request_id:requestId});
     if(finalizeError){failures.push(file.name+": no pudo validarse");continue;}
     completed++;
    }
@@ -85,7 +85,7 @@ export default function ClassroomAssignmentResources({assignmentId,resources,can
     </article>
    })}
   </div>:<p className="mt-2 text-xs text-slate-500">Todavía no se agregaron archivos ni enlaces.</p>}
-  {canManage?<div className="mt-4 grid gap-4 border-t border-slate-200 pt-4 lg:grid-cols-2">
+  {canManage&&isSuperadminWorkspace?<label className="mt-4 block text-xs font-semibold text-amber-900">Motivo de supervisión (obligatorio para enlaces y archivos)<textarea value={reason} onChange={e=>setReason(e.target.value)} required minLength={12} maxLength={1000} rows={2} placeholder="Indicá por qué se incorpora este recurso desde la supervisión global." className="mt-1 w-full rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-normal"/></label>:null}\n  {canManage?<div className="mt-4 grid gap-4 border-t border-slate-200 pt-4 lg:grid-cols-2">
    <form onSubmit={addLink} className="space-y-2">
     <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Agregar enlace</p>
     <label className="block text-xs font-medium text-slate-700">Nombre del recurso<input required maxLength={180} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Ej. Video explicativo" className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"/></label>
