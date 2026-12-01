@@ -37,6 +37,7 @@ const classroomPage = read("src/app/dashboard/[slug]/classroom/[classroomId]/pag
 const classroomResources = read("src/app/dashboard/[slug]/classroom/[classroomId]/assignment-resources.tsx");
 const classroomResourceAudit = read("supabase/migrations/20261201180000_superadmin_classroom_assignment_resources_audit.sql");
 const moduleReadAudit = read("supabase/migrations/20261201190000_superadmin_module_read_audit.sql");
+const prefectDivisionScopeFix = read("supabase/migrations/20261201230000_superadmin_prefect_division_scope_fix.sql");
 const reportActions = read("src/app/dashboard/[slug]/report-cards/actions.ts");
 const announcementsActions = read("src/app/dashboard/[slug]/announcements/actions.ts");
 const pages = [
@@ -117,6 +118,9 @@ for (const rpc of ["create_direct_conversation", "send_conversation_message", "m
 }
 assert.ok((messagesActions.match(/if \(error/g) ?? []).length >= 2, "message writes must fail closed on RPC errors");
 assert.ok(prefectNovelties.includes("platform_audit_workspace_prefect_novelties_read"), "Superadmin Preceptoría reads must be audited");
+assert.ok(prefectDivisionScopeFix.includes("'prefect_notes.manage'"), "Superadmin workspace must be explicitly allowed to manage prefect novelties");
+assert.ok(prefectDivisionScopeFix.includes("d.id = p_division_id") && prefectDivisionScopeFix.includes("d.institution_id = p_institution_id"), "Superadmin division access must verify that the division belongs to the active institution");
+
 assert.ok(administrativePage.includes("platform_audit_workspace_administrative_records_read"), "Superadmin administrative reads must be audited");
 assert.ok(appointmentsPage.includes("platform_list_workspace_appointments"), "Superadmin appointments must use the audited workspace RPC");
 assert.ok(messagesPage.includes("platform_list_workspace_conversations"), "Superadmin message lists must use the audited workspace RPC");
