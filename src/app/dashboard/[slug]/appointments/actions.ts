@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
-import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
 
 function value(formData: FormData, key: string) {
   const item = formData.get(key);
@@ -74,14 +73,34 @@ export async function updateAppointmentStatus(formData: FormData) {
   }
 
   if (isPlatformSuperAdmin(user)) {
-    const workspace = await requireInstitutionActionContext(slug, "appointments.manage");
+    // Resolve the active workspace explicitly so rejected attempts are still
+    // appended to the platform audit log when the workspace is absent/expired.
+    const { data: workspaceData, error: workspaceError } = await supabase.rpc(
+      "platform_resolve_institution_workspace_by_slug",
+      { p_slug: slug },
+    );
+    const workspace = workspaceData && typeof workspaceData === "object"
+      ? workspaceData as {
+          status?: string;
+          identity_mode?: string;
+          institution?: { id?: string };
+          institution_id?: string;
+        }
+      : null;
+    const institutionId = workspace?.institution?.id ?? workspace?.institution_id;
+    if (workspaceError || workspace?.status !== "active" ||
+        workspace.identity_mode !== "global_superadmin" || !institutionId) {
+      const audited = await auditRejectedSuperadminAction(supabase, slug, "appointments.update");
+      redirect(`src/app/dashboard/[slug]/appointments/actions.ts?error=${audited ? "read_only" : "audit"}`);
+    }
+
     const reason = value(formData, "superadmin_reason");
     if (reason.length < 12 || reason.length > 1000) {
       const audited = await auditRejectedSuperadminAction(supabase, slug, "appointments.update_invalid");
-      redirect(`${path}?error=${audited ? "reason" : "audit"}`);
+      redirect(`src/app/dashboard/[slug]/appointments/actions.ts?error=${audited ? "reason" : "audit"}`);
     }
     const { data, error } = await supabase.rpc("platform_update_workspace_appointment", {
-      p_institution_id: workspace.institution.id,
+      p_institution_id: institutionId,
       p_appointment_id: appointmentId,
       p_status: status,
       p_reason: reason,
