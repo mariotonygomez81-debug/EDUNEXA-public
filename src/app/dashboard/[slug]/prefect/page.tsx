@@ -42,20 +42,33 @@ export default async function PrefectWorkspace({ params }: { params: Promise<{ s
   let assignmentQuery = supabase.from("staff_assignments").select("division_id,starts_on,ends_on")
     .eq("institution_id", institution.id).eq("assignment_type", "prefect").not("division_id", "is", null);
   if (!isSuperadminWorkspace) assignmentQuery = assignmentQuery.eq("membership_id", membership!.id);
-  const { data: assignmentRows, error: assignmentError } = await assignmentQuery;
+  const { data: assignmentRows, error: assignmentError } = isSuperadminWorkspace
+    ? { data: [] as Assignment[], error: null }
+    : await assignmentQuery;
   if (assignmentError) throw new Error("No se pudieron consultar tus divisiones asignadas.");
 
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Argentina/Buenos_Aires",
   }).format(new Date());
-  const divisionIds = [...new Set(((assignmentRows ?? []) as Assignment[])
+  const assignedDivisionIds = [...new Set(((assignmentRows ?? []) as Assignment[])
     .filter((item) => (!item.starts_on || item.starts_on <= today) && (!item.ends_on || item.ends_on >= today))
     .map((item) => item.division_id))];
 
-  const { data: divisions, error: divisionsError } = divisionIds.length
+  const { data: allInstitutionDivisions, error: allDivisionsError } = isSuperadminWorkspace
+    ? await supabase.from("divisions").select("id,name,course_id")
+      .eq("institution_id", institution.id).order("name")
+    : { data: [] as Division[], error: null };
+  if (allDivisionsError) throw new Error("No se pudieron cargar las divisiones institucionales.");
+  const divisionIds = isSuperadminWorkspace
+    ? (allInstitutionDivisions ?? []).map((item) => item.id)
+    : assignedDivisionIds;
+
+  const { data: assignedDivisions, error: divisionsError } = !isSuperadminWorkspace && divisionIds.length
     ? await supabase.from("divisions").select("id,name,course_id")
       .eq("institution_id", institution.id).in("id", divisionIds).order("name")
     : { data: [] as Division[], error: null };
+  if (divisionsError) throw new Error("No se pudieron cargar las divisiones asignadas.");
+  const divisions = isSuperadminWorkspace ? allInstitutionDivisions : assignedDivisions;
   if (divisionsError) throw new Error("No se pudieron cargar las divisiones asignadas.");
 
   const courseIds = [...new Set((divisions ?? []).map((item) => item.course_id))];
@@ -84,8 +97,8 @@ export default async function PrefectWorkspace({ params }: { params: Promise<{ s
           <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-indigo-100">
             <GraduationCap size={14} /> ESPACIO DE PRECEPTORÍA
           </span>
-          <h1 className="mt-5 text-3xl font-bold tracking-tight">Mis divisiones</h1>
-          <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">{institution.display_name} · Nóminas y seguimiento de los cursos que tenés asignados.</p>
+          <h1 className="mt-5 text-3xl font-bold tracking-tight">{isSuperadminWorkspace ? "Divisiones institucionales" : "Mis divisiones"}</h1>
+          <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">{institution.display_name} · {isSuperadminWorkspace ? "Supervisión del espacio de preceptoría con identidad global y alcance institucional temporal." : "Nóminas y seguimiento de los cursos que tenés asignados."}</p>
         </header>
 
         {divisions?.length ? (
@@ -94,19 +107,19 @@ export default async function PrefectWorkspace({ params }: { params: Promise<{ s
               <article key={division.id} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-violet-700">División asignada</p>
+                    <p className="text-xs font-semibold uppercase tracking-wider text-violet-700">{isSuperadminWorkspace ? "División institucional" : "División asignada"}</p>
                     <h2 className="mt-2 text-xl font-bold text-slate-900">{courseNames.get(division.course_id) ?? "Curso"} · {division.name}</h2>
                     <p className="mt-2 flex items-center gap-2 text-sm text-slate-500"><Users size={16} /> {counts.get(division.id) ?? 0} alumnos con matrícula activa</p>
                   </div>
                   <div className="rounded-xl bg-violet-100 p-3 text-violet-700"><GraduationCap size={22} /></div>
                 </div>
                 <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-                  <Link href={`/dashboard/${slug}/teaching/${division.id}`} className="inline-flex items-center gap-2 rounded-lg bg-violet-700 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-800">
+                  {!isSuperadminWorkspace ? <Link href={`/dashboard/${slug}/teaching/${division.id}`} className="inline-flex items-center gap-2 rounded-lg bg-violet-700 px-3 py-2 text-sm font-semibold text-white hover:bg-violet-800">
                     <Users size={15} /> Ver nómina
-                  </Link>
-                  <Link href={`/dashboard/${slug}/prefect/attendance`} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                  </Link> : null}
+                  {!isSuperadminWorkspace ? <Link href={`/dashboard/${slug}/prefect/attendance`} className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
                     <CalendarCheck size={15} /> Mi asistencia
-                  </Link>
+                  </Link> : null}
                   <Link href={`/dashboard/${slug}/prefect/novelties`} className="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-100">
                     <ClipboardList size={15} /> Novedades
                   </Link>
