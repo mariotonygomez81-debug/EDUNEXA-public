@@ -62,7 +62,7 @@ export async function updateAdministrativeRecord(formData: FormData) {
   if(!slug || !id || !statuses.includes(status) || resolutionNotes.length>3000) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/administrative?error=invalid`);
   }
-  const {supabase,institution,membership}=await context(slug);
+  const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug);
   const {error}=await supabase.from("administrative_records").update({
     status,
     resolution_notes:resolutionNotes || null,
