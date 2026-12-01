@@ -61,11 +61,11 @@ ALTER TABLE public.divisions
   ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT 'A';
 ALTER TABLE public.enrollments
   ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active';
-ALTER TABLE public.attendance_sessions
+ALTER TABLE IF EXISTS public.attendance_sessions
   ADD COLUMN IF NOT EXISTS held_on date NOT NULL DEFAULT current_date,
   ADD COLUMN IF NOT EXISTS period_label text,
   ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'open';
-ALTER TABLE public.attendance_records
+ALTER TABLE IF EXISTS public.attendance_records
   ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'present';
 
 ALTER TABLE public.memberships ADD COLUMN IF NOT EXISTS director_subprofile text;
