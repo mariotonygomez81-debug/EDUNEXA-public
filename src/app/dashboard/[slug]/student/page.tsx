@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import StudentDashboardExperience from "./student-dashboard-experience";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 type StudentSummary = {
   student_id: string;
@@ -45,6 +46,13 @@ export default async function StudentWorkspace({ params }: { params: Promise<{ s
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  if (isPlatformSuperAdmin(user)) {
+    const platformRpc = supabase as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }> };
+    const resolved = await platformRpc.rpc("platform_resolve_institution_workspace_by_slug", { p_slug: slug });
+    const context = resolved.data && typeof resolved.data === "object" ? resolved.data as { status?: string; identity_mode?: string } : null;
+    if (!resolved.error && context?.status === "active" && context.identity_mode === "global_superadmin") redirect(`/dashboard/${slug}/students`);
+    redirect("/dashboard/platform");
+  }
 
   const { data: institution } = await supabase.from("institutions")
     .select("id,display_name").eq("slug", slug).eq("status", "active").maybeSingle();
