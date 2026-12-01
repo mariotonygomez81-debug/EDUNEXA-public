@@ -49,7 +49,7 @@ export default async function ClassroomPage({ params }: { params: Promise<{ slug
     isSuperadminWorkspace ? Promise.resolve({ data: [] as { roles: { key: string; name: string } | null }[] })
       : supabase.from("membership_roles").select("roles(key,name)").eq("membership_id", membership!.id),
   ]);
-  const roles = isSuperadminWorkspace ? ["institution_admin","teacher","prefect","student","guardian","director","administrative"]
+  const roles = isSuperadminWorkspace ? ["institution_admin"]
     : (roleRows ?? []).map((row) => row.roles?.key).filter(Boolean);
   const displayName = isSuperadminWorkspace ? "Superadministrador global" : profile?.display_name ||
     [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || "Usuario";
