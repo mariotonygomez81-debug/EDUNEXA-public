@@ -11,6 +11,15 @@ function value(formData: FormData, key: string) {
   return typeof item === "string" ? item.trim() : "";
 }
 
+async function auditRejectedAdministrativeAction(supabase: Awaited<ReturnType<typeof createClient>>, slug: string, action: "administrative_records.create" | "administrative_records.update") {
+  const { error } = await supabase.rpc("platform_audit_rejected_module_action", {
+    p_module_key: "administrative_records", p_action_key: action,
+    p_institution_slug: slug.slice(0, 80),
+    p_request_id: `superadmin-administrative-${crypto.randomUUID()}`,
+  });
+  return !error;
+}
+
 async function context(slug: string, action: "administrative_records.create" | "administrative_records.update") {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -60,13 +69,13 @@ export async function createAdministrativeRecord(formData: FormData) {
   }
   const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug, "administrative_records.create");
   if(isSuperadminWorkspace){
-    if(superadminReason.length<12||superadminReason.length>1000) redirect(`/dashboard/${slug}/administrative?error=reason`);
+    if(superadminReason.length<12||superadminReason.length>1000) { const audited=await auditRejectedAdministrativeAction(supabase,slug,"administrative_records.create"); redirect(`/dashboard/${slug}/administrative?error=${audited?"reason":"audit"}`); }
     const {error}=await supabase.rpc("platform_create_administrative_record",{
       p_institution_id:institution.id,p_category:category,p_record_code:recordCode||null,
       p_title:title,p_description:description,p_record_date:recordDate,p_due_date:dueDate||null,
       p_reason:superadminReason,p_request_id:`superadmin-admin-create-${crypto.randomUUID()}`,
     });
-    if(error) redirect(`/dashboard/${slug}/administrative?error=save`);
+    if(error) { const audited=await auditRejectedAdministrativeAction(supabase,slug,"administrative_records.create"); redirect(`/dashboard/${slug}/administrative?error=${audited?"save":"audit"}`); }
   }else{
     const {error}=await supabase.from("administrative_records").insert({
       institution_id:institution.id,created_by_membership_id:membership!.id,created_by_user_id:user.id,
@@ -89,12 +98,12 @@ export async function updateAdministrativeRecord(formData: FormData) {
   }
   const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug, "administrative_records.update");
   if(isSuperadminWorkspace){
-    if(superadminReason.length<12||superadminReason.length>1000) redirect(`/dashboard/${slug}/administrative?error=reason`);
+    if(superadminReason.length<12||superadminReason.length>1000) { const audited=await auditRejectedAdministrativeAction(supabase,slug,"administrative_records.update"); redirect(`/dashboard/${slug}/administrative?error=${audited?"reason":"audit"}`); }
     const {error}=await supabase.rpc("platform_update_administrative_record",{
       p_institution_id:institution.id,p_record_id:id,p_status:status,p_resolution_notes:resolutionNotes||null,
       p_reason:superadminReason,p_request_id:`superadmin-admin-update-${crypto.randomUUID()}`,
     });
-    if(error) redirect(`/dashboard/${slug}/administrative?error=update`);
+    if(error) { const audited=await auditRejectedAdministrativeAction(supabase,slug,"administrative_records.update"); redirect(`/dashboard/${slug}/administrative?error=${audited?"update":"audit"}`); }
   }else{
     const {error}=await supabase.from("administrative_records").update({
       status,resolution_notes:resolutionNotes||null,updated_by_membership_id:membership!.id,updated_by_user_id:user.id,
