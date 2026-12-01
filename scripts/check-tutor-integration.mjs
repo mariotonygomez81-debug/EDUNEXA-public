@@ -74,7 +74,7 @@ const checks = [
     /isPrefect\s*\?\s*await supabase\.rpc\("list_prefect_guardian_appointments"\)/.test(appointments) &&
     /list_teacher_guardian_appointments/.test(appointments) &&
     /if \(!isSuperadminWorkspace && !isGuardian && !isTeacher && !isPrefect\)/.test(appointments) &&
-    /isSuperadminWorkspace \? await supabase\.rpc\("platform_list_workspace_appointments"/.test(appointments)],
+    /isSuperadminWorkspace\s*\?\s*await supabase\.rpc\("platform_list_workspace_appointments"/.test(appointments)],
 ];
 
 for (const [name, passed] of checks) {
