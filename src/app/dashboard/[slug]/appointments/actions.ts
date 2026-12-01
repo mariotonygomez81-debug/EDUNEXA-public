@@ -11,21 +11,42 @@ function value(formData: FormData, key: string) {
   return typeof item === "string" ? item.trim() : "";
 }
 
+async function auditRejectedSuperadminAction(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  slug: string,
+  action: "appointments.respond" | "appointments.create" | "appointments.update_invalid",
+) {
+  const { error } = await supabase.rpc("platform_audit_rejected_module_action", {
+    p_module_key: "appointments",
+    p_action_key: action,
+    p_institution_slug: slug,
+    p_request_id: `superadmin-appointments-${crypto.randomUUID()}`,
+  });
+  return !error;
+}
+
+async function authenticatedActionClient() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  return { supabase, user };
+}
+
 export async function respondToAppointment(formData: FormData) {
   const slug = value(formData, "slug");
   const appointmentId = value(formData, "appointment_id");
   const response = value(formData, "response");
   const path = `/dashboard/${encodeURIComponent(slug)}/appointments`;
+  const { supabase, user } = await authenticatedActionClient();
+  if (isPlatformSuperAdmin(user)) {
+    const audited = await auditRejectedSuperadminAction(supabase, slug, "appointments.respond");
+    redirect(`${path}?error=${audited ? "read_only" : "audit"}`);
+  }
   if (!/^[a-z0-9-]{2,80}$/i.test(slug) ||
       !/^[0-9a-f-]{36}$/i.test(appointmentId) ||
       !["confirmed", "rejected"].includes(response)) {
     redirect(`${path}?error=invalid`);
   }
-
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  if (isPlatformSuperAdmin(user)) redirect("/dashboard/platform");
   const { data, error } = await supabase.rpc("respond_teacher_guardian_appointment", {
     p_appointment_id: appointmentId,
     p_response: response,
@@ -41,15 +62,17 @@ export async function updateAppointmentStatus(formData: FormData) {
   const appointmentId = value(formData, "appointment_id");
   const status = value(formData, "status");
   const path = `/dashboard/${encodeURIComponent(slug)}/appointments`;
+  const { supabase, user } = await authenticatedActionClient();
   if (!/^[a-z0-9-]{2,80}$/i.test(slug) ||
       !/^[0-9a-f-]{36}$/i.test(appointmentId) ||
       !["completed", "cancelled"].includes(status)) {
+    if (isPlatformSuperAdmin(user)) {
+      const audited = await auditRejectedSuperadminAction(supabase, slug, "appointments.update_invalid");
+      redirect(`${path}?error=${audited ? "invalid" : "audit"}`);
+    }
     redirect(`${path}?error=invalid`);
   }
 
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
   if (isPlatformSuperAdmin(user)) {
     const workspace = await requireInstitutionActionContext(slug, "appointments.manage");
     const reason = value(formData, "superadmin_reason");
@@ -104,10 +127,6 @@ export async function createAppointment(formData: FormData) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/appointments/new?error=date`);
   }
 
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  if (isPlatformSuperAdmin(user)) redirect("/dashboard/platform");
   const { data: institution } = await supabase.from("institutions")
     .select("id").eq("slug", slug).eq("status", "active").maybeSingle();
   if (!institution) redirect("/dashboard");
