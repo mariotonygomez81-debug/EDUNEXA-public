@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
 
 function value(formData: FormData, key: string) {
@@ -9,7 +11,26 @@ function value(formData: FormData, key: string) {
   return typeof item === "string" ? item.trim() : "";
 }
 
-async function context(slug: string) {
+async function context(slug: string, action: "administrative_records.create" | "administrative_records.update") {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  if (isPlatformSuperAdmin(user)) {
+    const { data: workspace, error: workspaceError } = await supabase.rpc(
+      "platform_resolve_institution_workspace_by_slug", { p_slug: slug },
+    );
+    const resolved = workspace && typeof workspace === "object"
+      ? workspace as { status?: string; identity_mode?: string }
+      : null;
+    if (workspaceError || resolved?.status !== "active" || resolved.identity_mode !== "global_superadmin") {
+      const { error: auditError } = await supabase.rpc("platform_audit_rejected_module_action", {
+        p_module_key: "administrative_records", p_action_key: action,
+        p_institution_slug: slug.slice(0, 80),
+        p_request_id: `superadmin-administrative-${crypto.randomUUID()}`,
+      });
+      redirect(`/dashboard/${encodeURIComponent(slug)}/administrative?error=${auditError ? "audit" : "read_only"}`);
+    }
+  }
   return requireInstitutionActionContext(slug, "administrative_records.manage");
 }
 
@@ -37,7 +58,7 @@ export async function createAdministrativeRecord(formData: FormData) {
       (dueDate && (!isValidDate(dueDate) || dueDate<recordDate))) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/administrative?error=invalid`);
   }
-  const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug);
+  const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug, "administrative_records.create");
   if(isSuperadminWorkspace){
     if(superadminReason.length<12||superadminReason.length>1000) redirect(`/dashboard/${slug}/administrative?error=reason`);
     const {error}=await supabase.rpc("platform_create_administrative_record",{
@@ -66,7 +87,7 @@ export async function updateAdministrativeRecord(formData: FormData) {
   if(!slug || !id || !statuses.includes(status) || resolutionNotes.length>3000) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/administrative?error=invalid`);
   }
-  const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug);
+  const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug, "administrative_records.update");
   if(isSuperadminWorkspace){
     if(superadminReason.length<12||superadminReason.length>1000) redirect(`/dashboard/${slug}/administrative?error=reason`);
     const {error}=await supabase.rpc("platform_update_administrative_record",{
