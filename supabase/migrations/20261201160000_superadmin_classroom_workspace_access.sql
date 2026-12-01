@@ -53,7 +53,7 @@ security definer
 set search_path = ''
 as $function$
   select (
-    p_permission_key in ('classroom.read','classroom.manage')
+    p_permission_key in ('classroom.read','classroom.manage','classroom.materials.edit','classroom.assignments.edit')
     and private.has_active_superadmin_workspace(p_institution_id)
     and exists (
       select 1 from public.virtual_classrooms vc
@@ -120,4 +120,4 @@ revoke all on function private.can_access_classroom(uuid,uuid,text) from public,
 grant execute on function private.can_access_classroom(uuid,uuid,text) to authenticated;
 
 comment on function private.can_access_classroom(uuid,uuid,text) is
-  'Allows active global Superadmin workspace read/manage of classroom content without membership; grading and student submission remain role-bound.';
+  'Allows active global Superadmin workspace read and audited content edits without membership; attendance, grading, student submission, invitations and membership management remain role-bound.';
