@@ -104,7 +104,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   const [expandedAuditId, setExpandedAuditId] = useState<string | null>(null);
   const [auditDetails, setAuditDetails] = useState<Record<string, AuditEventDetail>>({});
   const [auditDetailLoading, setAuditDetailLoading] = useState<Record<string, boolean>>({});
-  const auditDetailRequests = useRef<Record<string, Promise<void>>>({});
+  const auditDetailRequests = useRef<Record<string, Promise<void> | undefined>>({});
   const [expandedTraceAuditId, setExpandedTraceAuditId] = useState<string | null>(null);
   const [auditDetailErrors, setAuditDetailErrors] = useState<Record<string, string>>({});
   const [adminTraceId, setAdminTraceId] = useState<string | null>(null);
