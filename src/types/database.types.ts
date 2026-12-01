@@ -81,7 +81,8 @@ export type Database = {
         Row: {
           category: string
           created_at: string
-          created_by_membership_id: string
+          created_by_membership_id: string | null
+          created_by_user_id: string
           description: string
           due_date: string | null
           id: string
@@ -93,11 +94,13 @@ export type Database = {
           title: string
           updated_at: string
           updated_by_membership_id: string | null
+          updated_by_user_id: string | null
         }
         Insert: {
           category: string
           created_at?: string
-          created_by_membership_id: string
+          created_by_membership_id?: string | null
+          created_by_user_id?: string
           description: string
           due_date?: string | null
           id?: string
@@ -109,11 +112,13 @@ export type Database = {
           title: string
           updated_at?: string
           updated_by_membership_id?: string | null
+          updated_by_user_id?: string | null
         }
         Update: {
           category?: string
           created_at?: string
-          created_by_membership_id?: string
+          created_by_membership_id?: string | null
+          created_by_user_id?: string
           description?: string
           due_date?: string | null
           id?: string
@@ -125,6 +130,7 @@ export type Database = {
           title?: string
           updated_at?: string
           updated_by_membership_id?: string | null
+          updated_by_user_id?: string | null
         }
         Relationships: [
           {
