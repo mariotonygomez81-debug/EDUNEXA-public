@@ -48,6 +48,26 @@ SELECT 'PASS: local-only Superadmin HTTP E2E tenant fixtures seeded' AS result;
 
 -- The shared SQL fixture intentionally stays minimal for the standalone PostgreSQL
 -- suites. These UI relations are created only in this disposable Supabase Auth E2E DB.
+
+-- The control-plane PostgreSQL fixture creates intentionally minimal academic tables.
+-- In this disposable Supabase E2E database, add the columns consumed by the real
+-- Directivos dashboard; CREATE TABLE IF NOT EXISTS below cannot widen those tables.
+ALTER TABLE public.students
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active';
+ALTER TABLE public.courses
+  ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT 'Curso de prueba';
+ALTER TABLE public.divisions
+  ADD COLUMN IF NOT EXISTS course_id uuid,
+  ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT 'A';
+ALTER TABLE public.enrollments
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active';
+ALTER TABLE public.attendance_sessions
+  ADD COLUMN IF NOT EXISTS held_on date NOT NULL DEFAULT current_date,
+  ADD COLUMN IF NOT EXISTS period_label text,
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'open';
+ALTER TABLE public.attendance_records
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'present';
+
 ALTER TABLE public.memberships ADD COLUMN IF NOT EXISTS director_subprofile text;
 
 CREATE TABLE IF NOT EXISTS public.permissions (
