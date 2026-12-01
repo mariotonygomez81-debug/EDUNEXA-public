@@ -74,7 +74,9 @@ assert.ok(grades.includes('permissions.has("grades.manage")'));
 assert.ok(reportWorkflow.includes('"report_cards.approve"'));
 assert.ok(reportWorkflow.includes('"report_cards.publish"'));
 assert.ok(studentActions.includes('permissions.has("students.manage")'));
-assert.ok(administrativeActions.includes('permissions.has("administrative_records.manage")'));
+assert.ok(administrative.includes('permissions.has("administrative_records.read")'), "administrative read requires its explicit permission");
+assert.ok(administrative.includes('new Set(["administrative_records.read","administrative_records.manage"])'), "Superadmin workspace exposes only the explicit administrative record capabilities");
+assert.ok(administrativeActions.includes('requireInstitutionActionContext(slug, "administrative_records.manage")'), "administrative writes must use the shared active-workspace permission guard");
 for (const [name, source] of [["calificaciones", grades], ["alumnos", studentActions], ["asistencia", attendance], ["boletines", reportActions], ["anuncios", announcementsActions]]) {
   assert.match(source, /\.eq\("status",\s*"active"\)/, name + ": active institution/membership guard missing");
   assert.match(source, /permissions\.has\(/, name + ": explicit permission check missing");
