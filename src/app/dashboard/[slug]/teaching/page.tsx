@@ -62,7 +62,15 @@ export default async function MyTeachingPage({ params }: { params: Promise<{ slu
     .eq("institution_id", institution.id);
   if (!isSuperadminWorkspace) assignmentsQuery = assignmentsQuery.eq("membership_id", membership!.id);
   const { data: rows, error } = await assignmentsQuery.order("created_at", { ascending: false });
-  if (error) throw new Error("No se pudieron cargar tus asignaciones académicas.");
+  if (error) {
+    console.error("[teaching] staff_assignments query failed", {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+    throw new Error("No se pudieron cargar tus asignaciones académicas.");
+  }
 
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date());
   const assignments = ((rows ?? []) as Assignment[]).filter((item) =>
