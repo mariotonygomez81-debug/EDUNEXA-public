@@ -217,7 +217,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_actor uuid := private.require_platform_superadmin();
   v_institution public.institutions%rowtype;
@@ -270,8 +270,8 @@ begin
     'identity_mode','global_superadmin'
   );
 end;
-$;
-
+end;
+$$;
 revoke all on function public.platform_resolve_institution_workspace_by_slug(text) from public,anon;
 grant execute on function public.platform_resolve_institution_workspace_by_slug(text) to authenticated;
 
