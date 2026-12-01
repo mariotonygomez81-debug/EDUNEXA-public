@@ -24,6 +24,15 @@ const gradesPage = read("src/app/dashboard/[slug]/grades/page.tsx");
 const attendancePage = read("src/app/dashboard/[slug]/attendance/page.tsx");
 const reportCardsPage = read("src/app/dashboard/[slug]/report-cards/page.tsx");
 const messagesActions = read("src/app/dashboard/[slug]/messages/actions.ts");
+const prefectNovelties = read("src/app/dashboard/[slug]/prefect/novelties/page.tsx");
+const administrativePage = read("src/app/dashboard/[slug]/administrative/page.tsx");
+const appointmentsPage = read("src/app/dashboard/[slug]/appointments/page.tsx");
+const messagesPage = read("src/app/dashboard/[slug]/messages/page.tsx");
+const messageDetailPage = read("src/app/dashboard/[slug]/messages/[conversationId]/page.tsx");
+const classroomPage = read("src/app/dashboard/[slug]/classroom/[classroomId]/page.tsx");
+const classroomResources = read("src/app/dashboard/[slug]/classroom/[classroomId]/assignment-resources.tsx");
+const classroomResourceAudit = read("supabase/migrations/20261201180000_superadmin_classroom_assignment_resources_audit.sql");
+const moduleReadAudit = read("supabase/migrations/20261201190000_superadmin_module_read_audit.sql");
 const reportActions = read("src/app/dashboard/[slug]/report-cards/actions.ts");
 const announcementsActions = read("src/app/dashboard/[slug]/announcements/actions.ts");
 const pages = [
@@ -87,4 +96,14 @@ for (const rpc of ["create_direct_conversation", "send_conversation_message", "m
   assert.ok(messagesActions.includes(`rpc("${rpc}"`), `messages must use the authorized ${rpc} RPC`);
 }
 assert.ok((messagesActions.match(/if \(error/g) ?? []).length >= 2, "message writes must fail closed on RPC errors");
+assert.ok(prefectNovelties.includes("platform_audit_workspace_prefect_novelties_read"), "Superadmin Preceptoría reads must be audited");
+assert.ok(administrativePage.includes("platform_audit_workspace_administrative_records_read"), "Superadmin administrative reads must be audited");
+assert.ok(appointmentsPage.includes("platform_list_workspace_appointments"), "Superadmin appointments must use the audited workspace RPC");
+assert.ok(messagesPage.includes("platform_list_workspace_conversations"), "Superadmin message lists must use the audited workspace RPC");
+assert.ok(messageDetailPage.includes("platform_list_workspace_conversation_messages"), "Superadmin message detail must use the audited workspace RPC");
+assert.ok(classroomPage.includes("canManage={canEditAssignments} isSuperadminWorkspace={isSuperadminWorkspace}"), "Superadmin must receive only the audited assignment-resource controls");
+assert.ok(classroomResources.includes("p_reason:isSuperadminWorkspace?reason.trim():null"), "Superadmin resource mutations must pass their reason");
+assert.ok(classroomResources.includes("p_request_id:requestId"), "Superadmin resource mutations must pass a request id");
+assert.ok(classroomResourceAudit.includes("platform.superadmin.classroom.assignment_resource.upload_finalize"), "Superadmin resource uploads must be audited on finalization");
+assert.ok(moduleReadAudit.includes("platform.superadmin.prefect_novelties.read") && moduleReadAudit.includes("platform.superadmin.administrative_records.read"), "Superadmin module reads must be appended to the audit log");
 console.log("Passed seven institutional route guards, active institution/membership checks, role-permission navigation and representative write-action authorization checks.");
