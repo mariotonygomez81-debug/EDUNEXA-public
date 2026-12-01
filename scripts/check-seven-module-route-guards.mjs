@@ -101,6 +101,7 @@ assert.ok(administrativePage.includes("platform_audit_workspace_administrative_r
 assert.ok(appointmentsPage.includes("platform_list_workspace_appointments"), "Superadmin appointments must use the audited workspace RPC");
 assert.ok(messagesPage.includes("platform_list_workspace_conversations"), "Superadmin message lists must use the audited workspace RPC");
 assert.ok(messageDetailPage.includes("platform_list_workspace_conversation_messages"), "Superadmin message detail must use the audited workspace RPC");
+assert.ok(messageDetailPage.includes("No se puede enviar un mensaje hasta recuperar el historial de esta conversación.") && messageDetailPage.includes(": !isSuperadminWorkspace ? <form action={sendConversationMessage}"), "message sending must be blocked when the conversation history/audit read fails");
 assert.ok(classroomPage.includes("canManage={canEditAssignments} isSuperadminWorkspace={isSuperadminWorkspace}"), "Superadmin must receive only the audited assignment-resource controls");
 assert.ok(classroomResources.includes("p_reason:isSuperadminWorkspace?reason.trim():null"), "Superadmin resource mutations must pass their reason");
 assert.ok(classroomResources.includes("p_request_id:requestId"), "Superadmin resource mutations must pass a request id");
