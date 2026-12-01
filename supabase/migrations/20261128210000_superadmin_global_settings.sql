@@ -89,7 +89,7 @@ begin
     from private.platform_global_setting_change_requests r
     order by r.created_at desc limit 100;
 end;
-$;
+$$;
 
 create or replace function public.platform_request_global_setting_change(
   p_setting_key text,p_setting_value jsonb,p_expected_version bigint,p_reason text,
