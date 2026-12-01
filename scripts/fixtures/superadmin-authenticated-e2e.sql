@@ -228,3 +228,5 @@ END;
 $$;
 
 SELECT 'PASS: seven institutional role identities seeded in disposable local Supabase' AS result;
+
+NOTIFY pgrst, 'reload schema';
