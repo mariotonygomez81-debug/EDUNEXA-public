@@ -30,6 +30,7 @@ export async function createAdministrativeRecord(formData: FormData) {
   const description=value(formData,"description");
   const recordDate=value(formData,"record_date");
   const dueDate=value(formData,"due_date");
+  const superadminReason=value(formData,"superadmin_reason");
   if (!slug || !categories.includes(category) || title.length<3 || title.length>160 ||
       !description || description.length>5000 || recordCode.length>50 ||
       !isValidDate(recordDate) ||
@@ -37,19 +38,21 @@ export async function createAdministrativeRecord(formData: FormData) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/administrative?error=invalid`);
   }
   const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug);
-  const {error}=await supabase.from("administrative_records").insert({
-    institution_id:institution.id,
-    created_by_membership_id:isSuperadminWorkspace?null:membership!.id,
-    created_by_user_id:user.id,
-    category,
-    record_code:recordCode || null,
-    title,
-    description,
-    record_date:recordDate,
-    due_date:dueDate || null,
-    status:"open",
-  });
-  if(error) redirect(`/dashboard/${slug}/administrative?error=save`);
+  if(isSuperadminWorkspace){
+    if(superadminReason.length<12||superadminReason.length>1000) redirect(`/dashboard/${slug}/administrative?error=reason`);
+    const {error}=await supabase.rpc("platform_create_administrative_record",{
+      p_institution_id:institution.id,p_category:category,p_record_code:recordCode||null,
+      p_title:title,p_description:description,p_record_date:recordDate,p_due_date:dueDate||null,
+      p_reason:superadminReason,p_request_id:`superadmin-admin-create-${crypto.randomUUID()}`,
+    });
+    if(error) redirect(`/dashboard/${slug}/administrative?error=save`);
+  }else{
+    const {error}=await supabase.from("administrative_records").insert({
+      institution_id:institution.id,created_by_membership_id:membership!.id,created_by_user_id:user.id,
+      category,record_code:recordCode||null,title,description,record_date:recordDate,due_date:dueDate||null,status:"open",
+    });
+    if(error) redirect(`/dashboard/${slug}/administrative?error=save`);
+  }
   revalidatePath(`/dashboard/${slug}/administrative`);
   redirect(`/dashboard/${slug}/administrative?created=1`);
 }
@@ -59,17 +62,24 @@ export async function updateAdministrativeRecord(formData: FormData) {
   const id=value(formData,"record_id");
   const status=value(formData,"status");
   const resolutionNotes=value(formData,"resolution_notes");
+  const superadminReason=value(formData,"superadmin_reason");
   if(!slug || !id || !statuses.includes(status) || resolutionNotes.length>3000) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/administrative?error=invalid`);
   }
   const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug);
-  const {error}=await supabase.from("administrative_records").update({
-    status,
-    resolution_notes:resolutionNotes || null,
-    updated_by_membership_id:isSuperadminWorkspace?null:membership!.id,
-    updated_by_user_id:user.id,
-  }).eq("id",id).eq("institution_id",institution.id);
-  if(error) redirect(`/dashboard/${slug}/administrative?error=update`);
+  if(isSuperadminWorkspace){
+    if(superadminReason.length<12||superadminReason.length>1000) redirect(`/dashboard/${slug}/administrative?error=reason`);
+    const {error}=await supabase.rpc("platform_update_administrative_record",{
+      p_institution_id:institution.id,p_record_id:id,p_status:status,p_resolution_notes:resolutionNotes||null,
+      p_reason:superadminReason,p_request_id:`superadmin-admin-update-${crypto.randomUUID()}`,
+    });
+    if(error) redirect(`/dashboard/${slug}/administrative?error=update`);
+  }else{
+    const {error}=await supabase.from("administrative_records").update({
+      status,resolution_notes:resolutionNotes||null,updated_by_membership_id:membership!.id,updated_by_user_id:user.id,
+    }).eq("id",id).eq("institution_id",institution.id);
+    if(error) redirect(`/dashboard/${slug}/administrative?error=update`);
+  }
   revalidatePath(`/dashboard/${slug}/administrative`);
   redirect(`/dashboard/${slug}/administrative?updated=1`);
 }
