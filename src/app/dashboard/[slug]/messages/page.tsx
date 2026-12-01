@@ -119,7 +119,11 @@ export default async function MessagesPage({
               ? "No podés iniciar una conversación con ese contacto."
               : query.error === "invalid"
                 ? "Revisá el contacto y el asunto."
-                : "No se pudo iniciar la conversación. Intentá nuevamente."}
+                : query.error === "read_only"
+                  ? "Acción rechazada y auditada: el Superadministrador solo puede consultar conversaciones, no crearlas, enviar mensajes ni modificar lecturas."
+                  : query.error === "audit"
+                    ? "La acción fue bloqueada, pero no se pudo registrar el intento. No se realizó ningún cambio."
+                    : "No se pudo iniciar la conversación. Intentá nuevamente."}
           </div>
         ) : null}
 
