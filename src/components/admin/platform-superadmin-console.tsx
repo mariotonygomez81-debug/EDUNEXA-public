@@ -615,22 +615,62 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
 
     <PlatformGlobalSettingsPanel />
 
-    <section className="space-y-4">
-      <div><p className="text-[11px] font-bold tracking-[0.18em] text-violet-200">CENTRO DE HERRAMIENTAS</p><h2 className="mt-1 text-xl font-bold text-white">Administración avanzada</h2><p className="mt-1 text-sm text-slate-400">Áreas previstas para el control integral de EDUNEXA.</p></div>
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        <ToolCard title="ABM de plataformas" description="Crear, editar, activar y suspender instituciones, con historial de cambios." icon={Building2} tone="cyan" href="/dashboard/platform/institutions"/>
-        <ToolCard title="Administradores de colegios" description="Asignar administradores existentes, revocar accesos y revisar responsables por institución." icon={Users} tone="violet" href="#platform-global-identities"/>
-        <ToolCard title="Importación masiva de usuarios" description="Cargar CSV por institución y perfil, validar filas y enviar invitaciones con auditoría." icon={FileSpreadsheet} tone="cyan" href="#platform-global-identities"/>
-        <ToolCard title="Superadministradores" description="Solicitar y aprobar altas o revocaciones con dos responsables, ejecución controlada y registro de resultado." icon={KeyRound} tone="amber" href="#platform-global-identities"/>
-        <ToolCard title="Acceso delegado a colegios" description="Solicitar, aprobar y revocar acceso temporal de solo lectura con alcance por módulo." icon={Network} tone="cyan" href="#operations-panel"/>
-        <ToolCard title="Clonación de plataformas" description="Clonar únicamente configuración institucional permitida; nunca copia alumnos ni expedientes." icon={Layers3} tone="violet" href="#operations-panel"/>
-        <ToolCard title="Auditoría global" description="Consultar eventos append-only con actor, institución, motivo y resultado." icon={ClipboardCheck} tone="amber" href="#global-audit"/>
-        <ToolCard title="Copiloto EDUNEXA (Groq)" description="Generar, revisar y aprobar planes allowlisted. Las operaciones remotas siguen limitadas por sus permisos." icon={Bot} tone="violet" href="#operations-panel"/>
-        <ToolCard title="Infraestructura y despliegues" description="Disponibilidad pública de EDUNEXA y ejecuciones CI recientes de la rama autorizada." icon={Cloud} tone="cyan" href="#platform-infrastructure"/>
-        <ToolCard title="Seguridad y accesos" description="Superadministradores, solicitudes de privilegios, accesos delegados y auditoría global." icon={ShieldCheck} tone="amber" href="#platform-security"/>
-        <ToolCard title="Backups y recuperación" description="Inventario de capacidades de respaldo y recuperación comprobables en el repositorio." icon={Database} tone="cyan" href="#platform-backups"/>
-        <ToolCard title="Versiones y cambios" description="Historial de commits de la rama autorizada, con consulta de solo lectura." icon={GitBranch} tone="violet" href="#platform-versions"/>
-        <ToolCard title="Configuración global" description="Parámetros institucionales existentes, políticas de acceso y capacidades globales pendientes." icon={Settings2} tone="amber" href="#platform-global-settings"/>
+    <section id="platform-tools" className="space-y-5">
+      <header>
+        <p className="text-[11px] font-bold tracking-[0.18em] text-violet-200">CENTRO DE HERRAMIENTAS</p>
+        <h2 className="mt-1 text-xl font-bold text-white">Administración avanzada</h2>
+        <p className="mt-1 text-sm text-slate-400">Herramientas organizadas por responsabilidad para encontrar cada operación sin mezclar áreas.</p>
+      </header>
+
+      <div className="space-y-4">
+        <section aria-labelledby="tools-institutions-title" className="rounded-2xl border border-cyan-200/15 bg-cyan-950/10 p-4 md:p-5">
+          <div className="mb-4 flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-200/20 bg-cyan-200/10 text-cyan-200"><Building2 size={19}/></span>
+            <div><h3 id="tools-institutions-title" className="font-bold text-white">Instituciones e identidades</h3><p className="text-xs text-slate-400">Altas de colegios, responsables y cuentas institucionales.</p></div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <ToolCard title="ABM de plataformas" description="Crear, editar, activar y suspender instituciones, con historial de cambios." icon={Building2} tone="cyan" href="/dashboard/platform/institutions"/>
+            <ToolCard title="Administradores de colegios" description="Asignar administradores existentes, revocar accesos y revisar responsables por institución." icon={Users} tone="violet" href="#platform-institution-admins"/>
+            <ToolCard title="Importación masiva de usuarios" description="Cargar CSV por institución y perfil, validar filas y enviar invitaciones con auditoría." icon={FileSpreadsheet} tone="cyan" href="#platform-user-import"/>
+            <ToolCard title="Superadministradores" description="Solicitar y aprobar altas o revocaciones con dos responsables, ejecución controlada y registro de resultado." icon={KeyRound} tone="amber" href="#platform-security"/>
+          </div>
+        </section>
+
+        <section aria-labelledby="tools-governance-title" className="rounded-2xl border border-violet-200/15 bg-violet-950/10 p-4 md:p-5">
+          <div className="mb-4 flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet-200/20 bg-violet-200/10 text-violet-200"><ShieldCheck size={19}/></span>
+            <div><h3 id="tools-governance-title" className="font-bold text-white">Gobierno, seguridad y auditoría</h3><p className="text-xs text-slate-400">Privilegios globales, trazabilidad y controles de acceso.</p></div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <ToolCard title="Auditoría global" description="Consultar eventos append-only con actor, institución, motivo y resultado." icon={ClipboardCheck} tone="amber" href="#global-audit"/>
+            <ToolCard title="Seguridad y accesos" description="Superadministradores, solicitudes de privilegios, accesos delegados y auditoría global." icon={ShieldCheck} tone="amber" href="#platform-security"/>
+            <ToolCard title="Configuración global" description="Parámetros institucionales existentes, políticas de acceso y capacidades globales pendientes." icon={Settings2} tone="violet" href="#platform-global-settings"/>
+          </div>
+        </section>
+
+        <section aria-labelledby="tools-operations-title" className="rounded-2xl border border-emerald-200/15 bg-emerald-950/10 p-4 md:p-5">
+          <div className="mb-4 flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-200/20 bg-emerald-200/10 text-emerald-200"><Network size={19}/></span>
+            <div><h3 id="tools-operations-title" className="font-bold text-white">Operaciones y continuidad</h3><p className="text-xs text-slate-400">Soporte temporal, clonación segura y asistencia operativa.</p></div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <ToolCard title="Acceso delegado a colegios" description="Solicitar, aprobar y revocar acceso temporal de solo lectura con alcance por módulo." icon={Network} tone="cyan" href="#operations-panel"/>
+            <ToolCard title="Clonación de plataformas" description="Clonar únicamente configuración institucional permitida; nunca copia alumnos ni expedientes." icon={Layers3} tone="violet" href="#operations-panel"/>
+            <ToolCard title="Copiloto EDUNEXA" description="Generar, revisar y aprobar planes de operación controlados y permitidos." icon={Bot} tone="violet" href="#operations-panel"/>
+          </div>
+        </section>
+
+        <section aria-labelledby="tools-infrastructure-title" className="rounded-2xl border border-amber-200/15 bg-amber-950/10 p-4 md:p-5">
+          <div className="mb-4 flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-200/20 bg-amber-200/10 text-amber-200"><Cloud size={19}/></span>
+            <div><h3 id="tools-infrastructure-title" className="font-bold text-white">Infraestructura y versiones</h3><p className="text-xs text-slate-400">Estado de despliegues, respaldos y evolución técnica.</p></div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <ToolCard title="Infraestructura y despliegues" description="Disponibilidad pública de EDUNEXA y ejecuciones CI recientes de la rama autorizada." icon={Cloud} tone="cyan" href="#platform-infrastructure"/>
+            <ToolCard title="Backups y recuperación" description="Inventario de capacidades de respaldo y recuperación comprobables en el repositorio." icon={Database} tone="cyan" href="#platform-backups"/>
+            <ToolCard title="Versiones y cambios" description="Historial de commits de la rama autorizada, con consulta de solo lectura." icon={GitBranch} tone="violet" href="#platform-versions"/>
+          </div>
+        </section>
       </div>
     </section>
 
