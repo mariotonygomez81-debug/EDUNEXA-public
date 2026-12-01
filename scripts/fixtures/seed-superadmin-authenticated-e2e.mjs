@@ -59,4 +59,4 @@ for (const value of Object.values(entries)) {
   process.stdout.write(`::add-mask::${value}\n`);
 }
 appendFileSync(githubEnv, Object.entries(entries).map(([key, value]) => `${key}=${value}\n`).join(""));
-process.stdout.write("PASS: created three isolated local Auth identities (two Superadmins and one ordinary user).\n");
+process.stdout.write("PASS: created ten isolated local Auth identities (two Superadmins, one ordinary user and seven institutional profiles).\n");
