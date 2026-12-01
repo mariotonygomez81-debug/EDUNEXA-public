@@ -117,10 +117,13 @@ CREATE TABLE IF NOT EXISTS public.staff_assignments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   institution_id uuid NOT NULL REFERENCES public.institutions(id),
   membership_id uuid NOT NULL REFERENCES public.memberships(id),
+  assignment_type text NOT NULL DEFAULT 'teacher'
+    CHECK (assignment_type IN ('teacher', 'prefect', 'director', 'administrative')),
   division_id uuid,
   course_subject_id uuid,
   starts_on date,
-  ends_on date
+  ends_on date,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS public.enrollments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
