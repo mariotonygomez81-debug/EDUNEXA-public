@@ -49,7 +49,7 @@ export default async function AdministrativeWorkspace({
   const {data:roleRows,error:roleError}=isSuperadminWorkspace?{data:[] as {roles:{key:string}|null}[],error:null}:await supabase.from("membership_roles").select("roles(key)")
     .eq("membership_id",membership!.id).eq("institution_id",institution.id);
   if(roleError) redirect(`/dashboard/${slug}`);
-  const roleKeys=isSuperadminWorkspace?["administrative","institution_admin"]:(roleRows ?? []).map(row=>row.roles?.key);
+  const roleKeys=isSuperadminWorkspace?[]:(roleRows ?? []).map(row=>row.roles?.key);
   if(!isSuperadminWorkspace&&!roleKeys.includes("administrative")) redirect(`/dashboard/${slug}`);
   const permissions=isSuperadminWorkspace?new Set(["administrative_records.read","administrative_records.manage"])
     :await getMembershipPermissions(supabase,membership!.id);
