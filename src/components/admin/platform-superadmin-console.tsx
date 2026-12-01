@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import PlatformOperationsPanel from "@/components/admin/platform-operations-panel";
 import PlatformVersionsPanel from "@/components/admin/platform-versions-panel";
 import PlatformInfrastructurePanel from "@/components/admin/platform-infrastructure-panel";
@@ -76,7 +77,7 @@ function ToolCard({ title, description, icon: Icon, status, tone = "cyan", href 
     {href && <span className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-cyan-200">Abrir sección <ArrowUpRight size={13}/></span>}
   </>;
   return href
-    ? <a href={href} className="flex min-h-[170px] flex-col rounded-2xl border border-cyan-200/25 bg-white/[0.04] p-5 transition hover:border-cyan-200/50 hover:bg-cyan-200/[0.07] focus:outline-none focus:ring-2 focus:ring-cyan-300">{content}</a>
+    ? <Link href={href} className="flex min-h-[170px] flex-col rounded-2xl border border-cyan-200/25 bg-white/[0.04] p-5 transition hover:border-cyan-200/50 hover:bg-cyan-200/[0.07] focus:outline-none focus:ring-2 focus:ring-cyan-300">{content}</Link>
     : <article className="flex min-h-[170px] flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-5">{content}</article>;
 }
 
@@ -339,7 +340,9 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
     let cancelled = false;
     // Reset dependent import form state when its institution changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setRoles([]); setRoleKey(""); setRows([]); setMessage(""); setFileName("");
+    setRoles([]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRoleKey(""); setRows([]); setMessage(""); setFileName("");
     setReason(""); setValidated(false); setDirectorSubprofile("");
     if (!selectedInstitution) return;
     setLoadingRoles(true);
