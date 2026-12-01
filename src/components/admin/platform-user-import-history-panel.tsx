@@ -65,6 +65,7 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
     // Reset institution-scoped role filters before loading the next institution.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRoles([]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRoleKey("all");
     if (!selectedInstitution) return;
     fetch(`/api/platform/user-import/roles?institution=${encodeURIComponent(selectedInstitution.slug)}`, { cache: "no-store" })
