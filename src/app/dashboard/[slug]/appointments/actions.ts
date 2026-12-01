@@ -76,7 +76,10 @@ export async function updateAppointmentStatus(formData: FormData) {
   if (isPlatformSuperAdmin(user)) {
     const workspace = await requireInstitutionActionContext(slug, "appointments.manage");
     const reason = value(formData, "superadmin_reason");
-    if (reason.length < 12 || reason.length > 1000) redirect(`${path}?error=reason`);
+    if (reason.length < 12 || reason.length > 1000) {
+      const audited = await auditRejectedSuperadminAction(supabase, slug, "appointments.update_invalid");
+      redirect(`${path}?error=${audited ? "reason" : "audit"}`);
+    }
     const { data, error } = await supabase.rpc("platform_update_workspace_appointment", {
       p_institution_id: workspace.institution.id,
       p_appointment_id: appointmentId,
