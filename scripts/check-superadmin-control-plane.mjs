@@ -94,7 +94,8 @@ assert.ok(planExecutor.includes("apply_repository_migration") && planExecutor.in
 assert.ok(planExecutor.includes("migration_path_not_allowlisted") && planExecutor.includes("render_service_branch_mismatch"), "Infrastructure actions must validate repository migration paths and the fixed Render branch");
 assert.ok(planExecutor.includes("requiredEnv(") && planExecutor.includes("import \"server-only\""), "All infrastructure credentials must remain server-only");
 assert.ok(!planExecutor.includes("create_pull_request") && !planExecutor.includes("/pulls"), "Copilot must not create PRs");
-assert.ok(planExecutor.includes("plan_step_outside_current_platform_scope"), "The complete plan must be rejected before any external call when it exceeds scope");
+assert.ok(planExecutor.includes("plan_step_outside_platform_allowlist"), "The complete plan must reject every action outside the server allowlist");
+assert.ok(planExecutor.indexOf("if (plan.steps.some") < planExecutor.indexOf("for (const step of plan.steps)"), "Validate the complete plan before making the first external call");
 assert.ok(planExecutor.includes('INTEGRATION_BRANCH = "feature/EDUNEXA-MODELES"'), "CI dispatch must remain pinned to the authorized branch");
 assert.ok(planExecutionRoute.includes("platform_claim_ai_change_plan_execution"));
 assert.ok(planExecutionRoute.includes("platform_finish_ai_change_plan_execution"));
