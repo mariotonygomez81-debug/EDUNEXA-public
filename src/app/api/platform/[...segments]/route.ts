@@ -377,7 +377,7 @@ export async function POST(request: Request, route: RouteContext) {
     const roleKey = text(body.roleKey);
     const directorSubprofile = text(body.directorSubprofile);
     const reason = text(body.reason);
-    if (!slug || slug.length > 80 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)
+    if (!slug || slug.length > 80 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
       || firstName.length < 2 || firstName.length > 80 || lastName.length < 2 || lastName.length > 80
       || !roleKey || !requiredReason(reason) || !key || key.length > 200) {
       return json({ error: "Revisá institución, correo, nombre, apellido, perfil, motivo e Idempotency-Key." }, 400);
