@@ -3454,6 +3454,8 @@ export type Database = {
           p_max_score: number | null
           p_publish?: boolean
           p_title: string
+          p_reason?: string | null
+          p_request_id?: string | null
         }
         Returns: string
       }
@@ -3508,6 +3510,8 @@ export type Database = {
           p_classroom_id: string
           p_publish?: boolean
           p_title: string
+          p_reason?: string | null
+          p_request_id?: string | null
         }
         Returns: string
       }
@@ -3518,6 +3522,8 @@ export type Database = {
           p_material_id: string
           p_publish: boolean
           p_title: string
+          p_reason?: string | null
+          p_request_id?: string | null
         }
         Returns: string
       }
@@ -3530,6 +3536,8 @@ export type Database = {
           p_max_score: number | null
           p_publish: boolean
           p_title: string
+          p_reason?: string | null
+          p_request_id?: string | null
         }
         Returns: string
       }
