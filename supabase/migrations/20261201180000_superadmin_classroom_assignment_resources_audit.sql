@@ -1,7 +1,7 @@
 -- Superadmin resource links and private file uploads in an active classroom workspace.
 -- The global identity is stored directly; no institutional membership is fabricated.
 alter table public.classroom_assignment_resources
-  add column if not exists created_by_user_id uuid references auth.users(id) on delete set null,
+  add column if not exists created_by_user_id uuid references auth.users(id) on delete restrict,
   add column if not exists superadmin_reason text,
   add column if not exists superadmin_request_id text;
 
