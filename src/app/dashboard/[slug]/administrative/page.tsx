@@ -55,6 +55,10 @@ export default async function AdministrativeWorkspace({
     :await getMembershipPermissions(supabase,membership!.id);
   if(!permissions.has("administrative_records.read")) redirect(`/dashboard/${slug}`);
   const canManage=isSuperadminWorkspace||permissions.has("administrative_records.manage");
+  if(isSuperadminWorkspace){
+    const {error:auditError}=await supabase.rpc("platform_audit_workspace_administrative_records_read",{p_institution_id:institution.id});
+    if(auditError) throw new Error("No se pudo registrar la consulta de registros administrativos.");
+  }
 
   let recordsQuery=supabase.from("administrative_records").select("*")
     .eq("institution_id",institution.id).order("record_date",{ascending:false}).limit(100);
