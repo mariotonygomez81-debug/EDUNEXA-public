@@ -67,6 +67,11 @@ BEGIN
     OR (v_result->>'institution_id')::uuid<>v_institution THEN
     RAISE EXCEPTION 'workspace resolution must return the selected institution and global identity mode';
   END IF;
+  v_result:=public.platform_resolve_institution_workspace_by_slug('workspace-sintetico');
+  IF v_result->>'status'<>'active' OR v_result->>'identity_mode'<>'global_superadmin'
+    OR (v_result->>'institution_id')::uuid<>v_institution THEN
+    RAISE EXCEPTION 'workspace slug resolution must return the active institution context';
+  END IF;
 END $$;
 
 -- A non-Superadmin cannot inherit another actor's workspace.
