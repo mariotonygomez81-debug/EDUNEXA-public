@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 function field(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -17,6 +18,7 @@ async function getInstitutionContext(slug: string) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  if (isPlatformSuperAdmin(user)) redirect(`/dashboard/${encodeURIComponent(slug)}/messages?error=read_only`);
 
   const { data: institution } = await supabase.from("institutions")
     .select("id").eq("slug", slug).eq("status", "active").maybeSingle();
