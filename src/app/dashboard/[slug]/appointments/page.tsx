@@ -109,7 +109,7 @@ export default async function AppointmentsPage({
 
         {query.created ? <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">La citación fue enviada al tutor correctamente.</p> : null}
         {query.updated ? <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">El estado de la citación se actualizó correctamente.</p> : null}
-        {query.error ? <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">No se pudo actualizar la citación. Puede haber cambiado de estado o no pertenecer a tu cuenta.</p> : null}
+        {query.error ? <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{query.error === "read_only" ? "La acción fue rechazada: el Superadministrador solo puede supervisar las citaciones, no responderlas ni crearlas." : query.error === "audit" ? "La acción fue bloqueada, pero no se pudo registrar el intento. No se realizó ningún cambio." : query.error === "reason" ? "Se requiere un motivo de supervisión de al menos 12 caracteres." : "No se pudo actualizar la citación. Puede haber cambiado de estado o no pertenecer a tu cuenta."}</p> : null}
 
         {appointments.length ? (
           <section className="space-y-3">
