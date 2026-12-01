@@ -14,11 +14,22 @@ function back(slug: string, query: string): never {
   redirect(`/dashboard/${encodeURIComponent(slug)}/messages?${query}`);
 }
 
-async function getInstitutionContext(slug: string) {
+async function getInstitutionContext(
+  slug: string,
+  action: "messages.conversation.create" | "messages.send" | "messages.mark_read",
+) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  if (isPlatformSuperAdmin(user)) redirect(`/dashboard/${encodeURIComponent(slug)}/messages?error=read_only`);
+  if (isPlatformSuperAdmin(user)) {
+    const { error } = await supabase.rpc("platform_audit_rejected_module_action", {
+      p_module_key: "messages",
+      p_action_key: action,
+      p_institution_slug: slug,
+      p_request_id: `superadmin-messages-${crypto.randomUUID()}`,
+    });
+    redirect(`/dashboard/${encodeURIComponent(slug)}/messages?error=${error ? "audit" : "read_only"}`);
+  }
 
   const { data: institution } = await supabase.from("institutions")
     .select("id").eq("slug", slug).eq("status", "active").maybeSingle();
@@ -37,13 +48,12 @@ export async function createDirectConversation(formData: FormData) {
   const recipientMembershipId = field(formData, "recipient_membership_id");
   const subject = field(formData, "subject");
 
+  const { supabase, institution } = await getInstitutionContext(slug, "messages.conversation.create");
   if (!/^[a-z0-9-]{2,80}$/i.test(slug) ||
       !/^[0-9a-f-]{36}$/i.test(recipientMembershipId) ||
       subject.length > 120) {
     back(slug, "error=invalid");
   }
-
-  const { supabase, institution } = await getInstitutionContext(slug);
   const args = {
     p_institution_id: institution.id,
     p_recipient_membership_id: recipientMembershipId,
@@ -61,13 +71,12 @@ export async function sendConversationMessage(formData: FormData) {
   const conversationId = field(formData, "conversation_id");
   const body = field(formData, "body");
 
+  const { supabase, institution } = await getInstitutionContext(slug, "messages.send");
   if (!/^[a-z0-9-]{2,80}$/i.test(slug) ||
       !/^[0-9a-f-]{36}$/i.test(conversationId) ||
       body.length < 1 || body.length > 5000) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/messages/${conversationId}?error=invalid`);
   }
-
-  const { supabase, institution } = await getInstitutionContext(slug);
   const { error } = await supabase.rpc("send_conversation_message", {
     p_institution_id: institution.id,
     p_conversation_id: conversationId,
@@ -85,11 +94,10 @@ export async function sendConversationMessage(formData: FormData) {
 export async function markConversationRead(formData: FormData) {
   const slug = field(formData, "slug");
   const conversationId = field(formData, "conversation_id");
+  const { supabase, institution } = await getInstitutionContext(slug, "messages.mark_read");
   if (!/^[a-z0-9-]{2,80}$/i.test(slug) || !/^[0-9a-f-]{36}$/i.test(conversationId)) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/messages?error=invalid`);
   }
-
-  const { supabase, institution } = await getInstitutionContext(slug);
   const { error } = await supabase.rpc("mark_conversation_read", {
     p_institution_id: institution.id,
     p_conversation_id: conversationId,
