@@ -548,8 +548,32 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
     }
   }
 
-  return <div className="mx-auto max-w-[1500px] space-y-8 px-5 py-8 lg:px-8 lg:py-10">
-    <section className="relative overflow-hidden rounded-[28px] border border-cyan-200/15 bg-gradient-to-br from-indigo-950 via-slate-900 to-cyan-950 p-7 shadow-2xl shadow-black/20 lg:p-10">
+  return <div className="mx-auto max-w-[1680px] px-3 py-4 sm:px-5 lg:px-7">
+    <div className="grid gap-5 xl:grid-cols-[250px_minmax(0,1fr)]">
+      <aside className="h-fit rounded-3xl border border-white/10 bg-slate-950/80 p-4 shadow-xl xl:sticky xl:top-5">
+        <div className="flex items-center gap-3 border-b border-white/10 px-2 pb-4">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-300/10 text-cyan-200"><ShieldCheck size={21}/></span>
+          <div><p className="text-sm font-black tracking-wide text-white">EDUNEXA</p><p className="text-[10px] font-semibold uppercase tracking-[.16em] text-slate-500">Control global</p></div>
+        </div>
+        <p className="px-2 pb-2 pt-5 text-[10px] font-bold uppercase tracking-[.18em] text-slate-500">Espacios de trabajo</p>
+        <nav aria-label="Navegación de Superadministración" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-1">
+          <a href="#platform-overview" className="flex items-center gap-3 rounded-xl bg-cyan-300/10 px-3 py-2.5 text-sm font-semibold text-cyan-100 ring-1 ring-cyan-200/15"><Activity size={16}/> Resumen general</a>
+          <a href="#institution-lifecycle" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Building2 size={16}/> Instituciones</a>
+          <a href="#platform-global-identities" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Users size={16}/> Identidades</a>
+          <a href="#platform-security" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ShieldCheck size={16}/> Seguridad</a>
+          <a href="#platform-governance" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ClipboardCheck size={16}/> Auditoría y gobierno</a>
+          <a href="#operations-panel" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Network size={16}/> Operaciones</a>
+          <a href="#platform-infrastructure" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Cloud size={16}/> Infraestructura</a>
+          <a href="#platform-backups" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Database size={16}/> Backups</a>
+          <a href="#platform-tools" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Layers3 size={16}/> Herramientas</a>
+        </nav>
+        <div className="mt-5 rounded-2xl border border-emerald-200/15 bg-emerald-300/[.06] p-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-emerald-200"><LockKeyhole size={14}/> Entorno protegido</div>
+          <p className="mt-1 text-[11px] leading-5 text-slate-400">Acciones globales con autorización y auditoría.</p>
+        </div>
+      </aside>
+      <main className="min-w-0 space-y-6">
+    <section id="platform-overview" className="relative overflow-hidden rounded-[28px] border border-cyan-200/15 bg-gradient-to-br from-indigo-950 via-slate-900 to-cyan-950 p-7 shadow-2xl shadow-black/20 lg:p-10">
       <div className="pointer-events-none absolute -right-24 -top-32 h-96 w-96 rounded-full border border-cyan-100/10 shadow-[0_0_0_35px_rgba(103,232,249,.025),0_0_0_80px_rgba(103,232,249,.02)]"/>
       <div className="relative grid gap-8 xl:grid-cols-[1fr_auto] xl:items-end">
         <div className="max-w-3xl">
@@ -687,6 +711,8 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
     </section>
 
     <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-slate-500"><span>EDUNEXA GLOBAL · Gobierno central de plataformas</span><span className="inline-flex items-center gap-2"><CircleHelp size={14}/> Las operaciones privilegiadas exigen motivo, doble aprobación, permisos acotados y auditoría.</span></footer>
+      </main>
+    </div>
 
     {selected && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-5" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
       <section role="dialog" aria-modal="true" aria-labelledby="institution-detail-title" className="w-full max-w-xl rounded-t-3xl border border-white/10 bg-slate-900 p-6 shadow-2xl sm:rounded-3xl">
