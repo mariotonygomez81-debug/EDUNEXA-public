@@ -77,13 +77,20 @@ BEGIN
     OR private.has_institution_permission(v_institution,'classroom.read') IS TRUE THEN
     RAISE EXCEPTION 'expired workspace must no longer authorize access';
   END IF;
+  DECLARE
+    v_resolved jsonb;
   BEGIN
-    PERFORM public.platform_resolve_institution_workspace(v_institution);
-    RAISE EXCEPTION 'expired workspace resolution should fail closed';
-  EXCEPTION WHEN insufficient_privilege THEN NULL;
+    v_resolved:=public.platform_resolve_institution_workspace(v_institution);
+    IF v_resolved->>'status'<>'expired' OR v_resolved->>'identity_mode'<>'global_superadmin' THEN
+      RAISE EXCEPTION 'expired workspace resolution must return an expired context without granting access';
+    END IF;
   END;
   IF NOT EXISTS(SELECT 1 FROM private.platform_superadmin_workspaces WHERE id=v_workspace AND status='expired') THEN
     RAISE EXCEPTION 'expired workspace must be marked expired on resolution';
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM private.platform_audit_events WHERE institution_id=v_institution
+    AND action='platform.superadmin.workspace.expire' AND target_id=v_workspace::text) THEN
+    RAISE EXCEPTION 'workspace expiry must be audited';
   END IF;
 END $$;
 
