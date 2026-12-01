@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: edunexa
+    runtime: node
+    plan: free
+    region: oregon
+    branch: feature/EDUNEXA-MODELES
+    buildCommand: npm install --no-audit --no-fund && npm run build
+    startCommand: npm start
+    autoDeploy: true
