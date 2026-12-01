@@ -3971,6 +3971,54 @@ export type Database = {
           unread_count: number
         }[]
       }
+      platform_resolve_institution_workspace_by_slug: {
+        Args: { p_slug: string }
+        Returns: Json
+      }
+      platform_list_workspace_appointments: {
+        Args: { p_institution_id: string }
+        Returns: {
+          appointment_id: string
+          student_id: string
+          student_name: string
+          guardian_name: string
+          scheduled_at: string
+          reason: string
+          status: string
+          created_at: string
+          updated_at: string
+        }[]
+      }
+      platform_update_workspace_appointment: {
+        Args: {
+          p_institution_id: string
+          p_appointment_id: string
+          p_status: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: boolean
+      }
+      platform_list_workspace_conversations: {
+        Args: { p_institution_id: string }
+        Returns: {
+          conversation_id: string
+          subject: string | null
+          participants: string[]
+          last_message_body: string | null
+          last_message_at: string | null
+          message_count: number
+        }[]
+      }
+      platform_list_workspace_conversation_messages: {
+        Args: { p_institution_id: string; p_conversation_id: string; p_limit?: number }
+        Returns: {
+          id: string
+          sender_name: string
+          body: string
+          sent_at: string
+        }[]
+      }
       list_my_portal_students: {
         Args: { p_institution_id: string }
         Returns: {
