@@ -62,6 +62,8 @@ export default function PlatformUserImportHistoryPanel({ institutions }: { insti
 
   useEffect(() => {
     let cancelled = false;
+    // Reset institution-scoped role filters before loading the next institution.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRoles([]);
     setRoleKey("all");
     if (!selectedInstitution) return;
