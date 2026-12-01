@@ -109,7 +109,7 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
     module.permissions.every((permission) => permissions.has(permission)) && roleKeys.includes(module.role)
   ).map((module) => ({
     name: module.name, detail: module.detail, icon: module.icon,
-    href: `/dashboard/${slug}/${module.href}`, category: module.category,
+    href: `/dashboard/${slug}/${isSuperadminWorkspace && module.href === "student" ? "students" : module.href}`, category: module.category,
     unread: undefined,
   }));
 
