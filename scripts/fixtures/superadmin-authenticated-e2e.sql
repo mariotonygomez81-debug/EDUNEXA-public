@@ -44,3 +44,41 @@ END;
 $$;
 
 SELECT 'PASS: local-only Superadmin HTTP E2E tenant fixtures seeded' AS result;
+
+
+-- Seven independent synthetic institutional identities for authenticated module access.
+DO $$
+DECLARE
+  v_fixture record;
+  v_user_id uuid;
+  v_role_id uuid;
+  v_membership_id uuid;
+BEGIN
+  FOR v_fixture IN
+    SELECT * FROM (VALUES
+      ('teacher@edunexa.test','teacher'),
+      ('prefect@edunexa.test','prefect'),
+      ('student@edunexa.test','student'),
+      ('guardian@edunexa.test','guardian'),
+      ('director@edunexa.test','director'),
+      ('administrative@edunexa.test','administrative'),
+      ('institution-admin@edunexa.test','institution_admin')
+    ) AS fixture(email, role_key)
+  LOOP
+    SELECT id INTO v_user_id FROM auth.users WHERE email = v_fixture.email;
+    SELECT id INTO v_role_id FROM public.roles WHERE key = v_fixture.role_key;
+    IF v_user_id IS NULL OR v_role_id IS NULL THEN
+      RAISE EXCEPTION 'Missing local synthetic user or role: % / %', v_fixture.email, v_fixture.role_key;
+    END IF;
+    INSERT INTO public.memberships (institution_id, user_id, status)
+    VALUES ('10000000-0000-4000-8000-000000000001', v_user_id, 'active')
+    ON CONFLICT (institution_id, user_id) DO UPDATE SET status = 'active'
+    RETURNING id INTO v_membership_id;
+    INSERT INTO public.membership_roles (membership_id, institution_id, role_id)
+    VALUES (v_membership_id, '10000000-0000-4000-8000-000000000001', v_role_id)
+    ON CONFLICT (membership_id, role_id) DO NOTHING;
+  END LOOP;
+END;
+$$;
+
+SELECT 'PASS: seven institutional role identities seeded in disposable local Supabase' AS result;
