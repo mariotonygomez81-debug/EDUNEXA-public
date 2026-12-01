@@ -265,7 +265,7 @@ Deno.serve(async (req: Request) => {
           ? Number(rawNumber) : index + 2;
         let detail = "";
         if (email.length > 254 || firstName.length > 80 || lastName.length > 80
-          || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || firstName.length < 2 || lastName.length < 2) {
+          || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || firstName.length < 2 || lastName.length < 2) {
           detail = "Correo, nombre o apellido inválido.";
         } else if (seen.has(email)) {
           detail = "Correo duplicado dentro del archivo.";
@@ -351,7 +351,7 @@ Deno.serve(async (req: Request) => {
       if (roleKeys.includes("director") && !directorSubprofiles.has(directorSubprofile)) {
         return response({ error: "Select a Directivos subprofile." }, 400, origin);
       }
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
           firstName.length < 2 || lastName.length < 2 || !roleKeys.length ||
           (superadminImportAction && roleKeys.length !== 1) ||
           roleKeys.some((key) => !allowedRoles.has(key) || !roles.has(key))) {
