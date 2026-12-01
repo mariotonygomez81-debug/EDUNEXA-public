@@ -270,7 +270,6 @@ begin
     'identity_mode','global_superadmin'
   );
 end;
-end;
 $$;
 revoke all on function public.platform_resolve_institution_workspace_by_slug(text) from public,anon;
 grant execute on function public.platform_resolve_institution_workspace_by_slug(text) to authenticated;
