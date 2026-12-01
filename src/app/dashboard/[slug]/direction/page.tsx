@@ -73,8 +73,16 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
     supabase.from("attendance_sessions").select("id,division_id,held_on,period_label,status")
       .eq("institution_id",institution.id).order("held_on",{ascending:false}).limit(8),
   ]);
-  const failures=[students,enrollments,courses,divisions,sessions,absences,assessments,gradeRecords,recentSessions].filter(result=>result.error);
-  if(failures.length) throw new Error("No se pudieron cargar todos los indicadores institucionales. Revisá los permisos de lectura del perfil directivo.");
+  const indicatorResults=[
+    ["students",students],["enrollments",enrollments],["courses",courses],["divisions",divisions],
+    ["attendance_sessions",sessions],["attendance_records",absences],["assessments",assessments],
+    ["grade_records",gradeRecords],["recent_attendance_sessions",recentSessions],
+  ] as const;
+  const failures=indicatorResults.flatMap(([name,result])=>result.error?[{name,code:result.error.code,message:result.error.message}]:[]);
+  if(failures.length){
+    console.error("[director-dashboard] indicator queries failed", {institutionId:institution.id,failures});
+    throw new Error("No se pudieron cargar los indicadores institucionales: "+failures.map(item=>`${item.name} (${item.code ?? "unknown"})`).join(", "));
+  }
 
   const recentRows=(recentSessions.data ?? []) as Session[];
   const divisionIds=[...new Set(recentRows.map(row=>row.division_id))];
