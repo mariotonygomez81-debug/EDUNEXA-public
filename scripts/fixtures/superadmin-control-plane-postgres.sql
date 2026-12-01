@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS public.memberships (
   institution_id uuid NOT NULL REFERENCES public.institutions(id),
   user_id uuid NOT NULL,
   status text NOT NULL DEFAULT 'active',
+  director_subprofile text,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE(institution_id,user_id)
 );
@@ -114,6 +115,82 @@ CREATE TABLE IF NOT EXISTS public.staff_assignments (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 GRANT SELECT ON public.staff_assignments TO authenticated, service_role;
+
+-- Empty local academic/administrative relations let authenticated role dashboards
+-- render their real empty states without borrowing hosted institution data.
+CREATE TABLE IF NOT EXISTS public.students (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'active'
+);
+CREATE TABLE IF NOT EXISTS public.courses (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  name text NOT NULL DEFAULT 'Curso de prueba'
+);
+CREATE TABLE IF NOT EXISTS public.divisions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  course_id uuid,
+  name text NOT NULL DEFAULT 'A'
+);
+CREATE TABLE IF NOT EXISTS public.enrollments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  division_id uuid,
+  status text NOT NULL DEFAULT 'active'
+);
+CREATE TABLE IF NOT EXISTS public.attendance_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  division_id uuid,
+  held_on date NOT NULL DEFAULT current_date,
+  period_label text,
+  status text NOT NULL DEFAULT 'open'
+);
+CREATE TABLE IF NOT EXISTS public.attendance_records (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'present'
+);
+CREATE TABLE IF NOT EXISTS public.assessments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS public.grade_records (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS public.academic_years (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS public.announcements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  title text NOT NULL DEFAULT 'Comunicado de prueba',
+  body text NOT NULL DEFAULT '',
+  published_at timestamptz,
+  audience text NOT NULL DEFAULT 'institution',
+  expires_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS public.administrative_records (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  record_date date NOT NULL DEFAULT current_date,
+  category text NOT NULL DEFAULT 'general',
+  record_code text,
+  title text NOT NULL DEFAULT 'Registro de prueba',
+  description text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'open',
+  due_date date,
+  resolution_notes text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT ON public.students, public.courses, public.divisions, public.enrollments,
+  public.attendance_sessions, public.attendance_records, public.assessments,
+  public.grade_records, public.academic_years, public.announcements,
+  public.administrative_records TO authenticated, service_role;
 
 DO $auth_seed$
 BEGIN
