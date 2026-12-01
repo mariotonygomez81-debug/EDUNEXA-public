@@ -4019,6 +4019,31 @@ export type Database = {
           sent_at: string
         }[]
       }
+      platform_create_prefect_novelty: {
+        Args: {
+          p_institution_id: string
+          p_division_id: string
+          p_student_id: string | null
+          p_category: string
+          p_title: string
+          p_description: string
+          p_event_date: string
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: string
+      }
+      platform_update_prefect_novelty: {
+        Args: {
+          p_institution_id: string
+          p_novelty_id: string
+          p_status: string
+          p_follow_up: string | null
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: boolean
+      }
       list_my_portal_students: {
         Args: { p_institution_id: string }
         Returns: {
