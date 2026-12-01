@@ -46,6 +46,106 @@ $$;
 SELECT 'PASS: local-only Superadmin HTTP E2E tenant fixtures seeded' AS result;
 
 
+-- The shared SQL fixture intentionally stays minimal for the standalone PostgreSQL
+-- suites. These UI relations are created only in this disposable Supabase Auth E2E DB.
+ALTER TABLE public.memberships ADD COLUMN IF NOT EXISTS director_subprofile text;
+
+CREATE TABLE IF NOT EXISTS public.permissions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  key text NOT NULL UNIQUE,
+  description text NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS public.role_permissions (
+  role_id uuid NOT NULL REFERENCES public.roles(id) ON DELETE CASCADE,
+  permission_id uuid NOT NULL REFERENCES public.permissions(id) ON DELETE CASCADE,
+  PRIMARY KEY(role_id, permission_id)
+);
+CREATE TABLE IF NOT EXISTS public.staff_assignments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  membership_id uuid NOT NULL REFERENCES public.memberships(id) ON DELETE CASCADE,
+  assignment_type text NOT NULL DEFAULT 'teacher',
+  division_id uuid,
+  course_subject_id uuid,
+  starts_on date,
+  ends_on date,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS public.students (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'active'
+);
+CREATE TABLE IF NOT EXISTS public.courses (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  name text NOT NULL DEFAULT 'Curso de prueba'
+);
+CREATE TABLE IF NOT EXISTS public.divisions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  course_id uuid,
+  name text NOT NULL DEFAULT 'A'
+);
+CREATE TABLE IF NOT EXISTS public.enrollments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  division_id uuid,
+  status text NOT NULL DEFAULT 'active'
+);
+CREATE TABLE IF NOT EXISTS public.attendance_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  division_id uuid,
+  held_on date NOT NULL DEFAULT current_date,
+  period_label text,
+  status text NOT NULL DEFAULT 'open'
+);
+CREATE TABLE IF NOT EXISTS public.attendance_records (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'present'
+);
+CREATE TABLE IF NOT EXISTS public.assessments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS public.grade_records (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS public.academic_years (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS public.announcements (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  title text NOT NULL DEFAULT 'Comunicado de prueba',
+  body text NOT NULL DEFAULT '',
+  published_at timestamptz,
+  audience text NOT NULL DEFAULT 'institution',
+  expires_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS public.administrative_records (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  record_date date NOT NULL DEFAULT current_date,
+  category text NOT NULL DEFAULT 'general',
+  record_code text,
+  title text NOT NULL DEFAULT 'Registro de prueba',
+  description text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'open',
+  due_date date,
+  resolution_notes text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT ON public.staff_assignments, public.students, public.courses, public.divisions,
+  public.enrollments, public.attendance_sessions, public.attendance_records,
+  public.assessments, public.grade_records, public.academic_years,
+  public.announcements, public.administrative_records
+TO authenticated, service_role;
+
 -- Local-only role and permission catalog for the seven institutional login fixtures.
 INSERT INTO public.roles(key, name) VALUES
   ('teacher','Docente'),
