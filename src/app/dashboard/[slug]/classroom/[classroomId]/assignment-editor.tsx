@@ -12,7 +12,7 @@ function toLocalInput(value:string|null) {
   return local.toISOString().slice(0,16);
 }
 
-export default function ClassroomAssignmentEditor({slug,classroomId,assignment}:{slug:string;classroomId:string;assignment:Assignment}) {
+export default function ClassroomAssignmentEditor({slug,classroomId,assignment,isSuperadminWorkspace=false}:{slug:string;classroomId:string;assignment:Assignment;isSuperadminWorkspace?:boolean}) {
   return <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50">
     <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-indigo-700"><ClipboardList size={16}/> Configurar actividad</summary>
     <AjaxForm action={updateClassroomAssignment} className="grid gap-3 border-t border-slate-200 p-4">
