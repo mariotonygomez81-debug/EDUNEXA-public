@@ -109,6 +109,8 @@ export function InstitutionLifecyclePanel({ institutions }: { institutions: Plat
   const [inventoryStatus, setInventoryStatus] = useState("all");
   const [inventoryLoading, setInventoryLoading] = useState(false);
 
+  // Keep server-refreshed inventory props in sync with the interactive filter state.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { setInventory(institutions); }, [institutions]);
 
   async function searchInventory(event?: React.FormEvent<HTMLFormElement>) {
@@ -335,6 +337,8 @@ function PlatformUserImportPanel({ institutions }: { institutions: PlatformInsti
 
   useEffect(() => {
     let cancelled = false;
+    // Reset dependent import form state when its institution changes.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRoles([]); setRoleKey(""); setRows([]); setMessage(""); setFileName("");
     setReason(""); setValidated(false); setDirectorSubprofile("");
     if (!selectedInstitution) return;
