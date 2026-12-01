@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, BookOpen, CalendarCheck, ClipboardList, FileText, GraduationCap, Users, Megaphone, MessageSquareText, FolderOpen, CalendarDays, Eye } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 type Division = {id:string;name:string;course_id:string};
 type Course = {id:string;name:string};
@@ -21,27 +22,36 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
   const supabase=await createClient();
   const {data:{user}}=await supabase.auth.getUser();
   if(!user) redirect("/login");
-  const {data:institution}=await supabase.from("institutions")
-    .select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();
+  const platformRpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
+  let institution:{id:string;display_name:string}|null=null;
+  let isSuperadminWorkspace=false;
+  if(isPlatformSuperAdmin(user)){
+    const resolved=await platformRpc.rpc("platform_resolve_institution_workspace_by_slug",{p_slug:slug});
+    const context=resolved.data&&typeof resolved.data==="object"?resolved.data as {status?:string;identity_mode?:string;institution?:{id?:string;display_name?:string}}:null;
+    if(resolved.error||context?.status!=="active"||context.identity_mode!=="global_superadmin"||!context.institution?.id||!context.institution.display_name) redirect("/dashboard/platform");
+    institution={id:context.institution.id,display_name:context.institution.display_name};isSuperadminWorkspace=true;
+  }else{
+    const {data}=await supabase.from("institutions").select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();institution=data;
+  }
   if(!institution) redirect("/dashboard");
-  const {data:membership}=await supabase.from("memberships")
-    .select("id,director_subprofile").eq("institution_id",institution.id).eq("user_id",user.id)
-    .eq("status","active").maybeSingle();
-  if(!membership) redirect("/dashboard");
-  const {data:roleRows,error:roleError}=await supabase.from("membership_roles")
-    .select("roles(key)").eq("membership_id",membership.id).eq("institution_id",institution.id);
+  const {data:membership}=isSuperadminWorkspace?{data:null}:await supabase.from("memberships")
+    .select("id,director_subprofile").eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle();
+  if(!membership&&!isSuperadminWorkspace) redirect("/dashboard");
+  const {data:roleRows,error:roleError}=isSuperadminWorkspace?{data:[] as {roles:{key:string}|null}[],error:null}:await supabase.from("membership_roles")
+    .select("roles(key)").eq("membership_id",membership!.id).eq("institution_id",institution.id);
   if(roleError) redirect(`/dashboard/${slug}`);
-  const roleKeys=(roleRows ?? []).map(row=>row.roles?.key);
-  if(!roleKeys.some(role=>role==="director" || role==="institution_admin")) redirect(`/dashboard/${slug}`);
+  const roleKeys=isSuperadminWorkspace?["institution_admin","director"]:(roleRows ?? []).map(row=>row.roles?.key);
+  if(!isSuperadminWorkspace&&!roleKeys.some(role=>role==="director" || role==="institution_admin")) redirect(`/dashboard/${slug}`);
   const subprofileLabels:Record<string,string>={
     rector:"Rector",vicerrector:"Vicerrector",secretaria:"Secretaría",
     director_proyectos:"Director de Proyectos",director_deportes:"Director de Deportes",
     representante_legal:"Representante Legal",pedagoga:"Pedagoga",
   };
-  const directorTitle=membership.director_subprofile
+  const directorTitle=isSuperadminWorkspace?"Superadministrador global":membership?.director_subprofile
     ? subprofileLabels[membership.director_subprofile] ?? "Directivo"
     : "Equipo Directivo";
-  const permissions=await getMembershipPermissions(supabase,membership.id);
+  const permissions=isSuperadminWorkspace?new Set(["reports.read","students.read","attendance.read","grades.read"])
+    : await getMembershipPermissions(supabase,membership!.id);
   if(!permissions.has("reports.read") || !permissions.has("students.read") ||
      !permissions.has("attendance.read") || !permissions.has("grades.read")) redirect(`/dashboard/${slug}`);
 
