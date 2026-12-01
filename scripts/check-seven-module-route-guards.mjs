@@ -91,9 +91,9 @@ assert.ok(administrative.includes('permissions.has("administrative_records.read"
 assert.ok(administrative.includes('new Set(["administrative_records.read","administrative_records.manage"])'), "Superadmin workspace exposes only the explicit administrative record capabilities");
 assert.ok(administrativeActions.includes('requireInstitutionActionContext(slug, "administrative_records.manage")'), "administrative writes must use the shared active-workspace permission guard");
 assert.ok(administrativeActions.includes('"administrative_records.create"') && administrativeActions.includes('"administrative_records.update"'), "Superadmin administrative writes rejected without an active workspace must be audited");
-assert.ok(administrativeActions.includes("auditRejectedAdministrativeAction") && administrativeActions.includes('error=${audited?"save":"audit"}'), "failed Superadmin administrative writes must record their rejected attempt");
+assert.ok(administrativeActions.includes("auditRejectedAdministrativeAction") && administrativeActions.includes("auditInvalidAdministrativeAttempt"), "failed and invalid Superadmin administrative submissions must record their rejected attempt");
 assert.ok(prefectActions.includes('"prefect_novelties.create"') && prefectActions.includes('"prefect_novelties.update"'), "Superadmin prefect novelty writes rejected without an active workspace must be audited");
-assert.ok(prefectActions.includes("auditRejectedPrefectAction"), "failed Superadmin prefect novelty writes must record their rejected attempt");
+assert.ok(prefectActions.includes("auditRejectedPrefectAction") && prefectActions.includes("auditInvalidPrefectAttempt"), "failed and invalid Superadmin prefect novelty submissions must record their rejected attempt");
 assert.ok(rejectedPrefectAdminAudit.includes("'administrative_records.create'") && rejectedPrefectAdminAudit.includes("'prefect_novelties.update'"), "rejected-action audit RPC must allowlist the audited administrative and prefect actions");
 
 for (const [name, source] of [["calificaciones", grades], ["alumnos", studentActions], ["asistencia", attendance], ["boletines", reportActions], ["anuncios", announcementsActions]]) {
