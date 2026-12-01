@@ -1,5 +1,5 @@
--- Append-only audit entries for Superadmin attempts to invoke forbidden
--- institutional actions in Citations and Messaging.
+-- Append-only audit entries for rejected Superadmin institutional actions in
+-- Citations, Messaging, Preceptoría and Administrativos.
 -- Repository-only migration. Do not apply to hosted Supabase without explicit authorization.
 
 create or replace function public.platform_audit_rejected_module_action(
