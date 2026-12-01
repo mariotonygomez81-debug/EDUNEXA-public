@@ -209,6 +209,15 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
     addQuick("Escalas de calificación", "Criterios numéricos y conceptuales", "settings/grading-scales", "scales", "quick-blue");
   }
   if (permissions.has("support.create")) addQuick("Ayuda y soporte", "Consultas y seguimiento de solicitudes", "support", "support", "quick-green");
+  if (isSuperadminWorkspace) {
+    quickLinks.length = 0;
+    addQuick("Centro de control", "Administración integral de la institución", "admin-center", "users", "quick-indigo");
+    addQuick("Aulas virtuales", "Supervisión y gestión de todas las aulas", "classroom", "classroom", "quick-violet");
+    addQuick("Alumnos", "Legajos y trayectorias institucionales", "students", "students", "quick-mint");
+    addQuick("Portal Tutor", "Vinculaciones familiares de la institución", "portal", "portal", "quick-cyan");
+    addQuick("Dirección", "Indicadores y supervisión institucional", "direction", "direction", "quick-violet");
+    addQuick("Administrativos", "Documentación y registros internos", "administrative", "administrative", "quick-blue");
+  }
 
   return <WorkspaceExperience
     institutionName={institution.display_name}
