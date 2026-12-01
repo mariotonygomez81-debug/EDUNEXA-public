@@ -27,7 +27,9 @@ const messagesActions = read("src/app/dashboard/[slug]/messages/actions.ts");
 const prefectNovelties = read("src/app/dashboard/[slug]/prefect/novelties/page.tsx");
 const administrativePage = read("src/app/dashboard/[slug]/administrative/page.tsx");
 const appointmentsPage = read("src/app/dashboard/[slug]/appointments/page.tsx");
+const appointmentsActions = read("src/app/dashboard/[slug]/appointments/actions.ts");
 const messagesPage = read("src/app/dashboard/[slug]/messages/page.tsx");
+const rejectedModuleAudit = read("supabase/migrations/20261201210000_superadmin_rejected_module_actions_audit.sql");
 const messageDetailPage = read("src/app/dashboard/[slug]/messages/[conversationId]/page.tsx");
 const classroomPage = read("src/app/dashboard/[slug]/classroom/[classroomId]/page.tsx");
 const classroomResources = read("src/app/dashboard/[slug]/classroom/[classroomId]/assignment-resources.tsx");
@@ -90,6 +92,15 @@ for (const [name, source] of [["calificaciones", grades], ["alumnos", studentAct
   assert.match(source, /\.eq\("status",\s*"active"\)/, name + ": active institution/membership guard missing");
   assert.match(source, /permissions\.has\(/, name + ": explicit permission check missing");
 }
+assert.ok(appointmentsActions.includes("platform_audit_rejected_module_action"), "rejected Superadmin citation actions must be audited");
+assert.ok(appointmentsActions.includes('"appointments.respond"') && appointmentsActions.includes('"appointments.create"'), "Superadmin citation response and creation attempts must be logged before rejection");
+assert.ok(messagesActions.includes("platform_audit_rejected_module_action"), "rejected Superadmin messaging actions must be audited");
+for (const action of ["messages.conversation.create", "messages.send", "messages.mark_read"]) {
+  assert.ok(messagesActions.includes(`"${action}"`), `Superadmin messaging action ${action} must be audited before rejection`);
+}
+assert.ok(rejectedModuleAudit.includes("private.require_platform_superadmin()"), "rejected-action audit RPC must verify the global Superadmin identity");
+assert.ok(rejectedModuleAudit.includes("'platform.superadmin.module_action.denied'") && rejectedModuleAudit.includes("'denied'"), "rejected Superadmin actions must append denied audit events");
+assert.ok(rejectedModuleAudit.includes("revoke all on function public.platform_audit_rejected_module_action") && rejectedModuleAudit.includes("to authenticated"), "rejected-action audit RPC must not be executable by public or anon");
 assert.ok(messagesActions.includes("auth.getUser()"), "messages must authenticate on the server");
 assert.ok(messagesActions.includes('.eq("status", "active")'), "messages must require an active institution membership");
 for (const rpc of ["create_direct_conversation", "send_conversation_message", "mark_conversation_read"]) {
