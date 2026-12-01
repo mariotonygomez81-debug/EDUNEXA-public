@@ -61,8 +61,20 @@ stable
 security definer
 set search_path = ''
 as $$
-  select private.has_active_superadmin_workspace(p_institution_id)
-    or exists (
+  select (
+      private.has_active_superadmin_workspace(p_institution_id)
+      and p_permission_key = any (array[
+        'institution.read','institution.manage','memberships.manage',
+        'classroom.read','classroom.manage','classroom.grade','classroom.submit',
+        'students.read','students.manage','students.link_membership',
+        'attendance.read','attendance.manage','grades.read','grades.manage','reports.read',
+        'administrative_records.read','administrative_records.manage',
+        'announcements.manage','admin_documents.read','admin_documents.manage',
+        'academic_calendar.manage','academic_structure.manage','grading_scales.manage',
+        'appointments.read','appointments.manage','messages.read','messages.manage',
+        'notifications.read','notifications.manage','support.create','support.manage'
+      ]::text[])
+    ) or exists (
       select 1
       from public.memberships m
       join public.membership_roles mr
