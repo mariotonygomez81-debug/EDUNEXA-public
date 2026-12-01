@@ -42,6 +42,14 @@ test("Auditoría: filtro institucional y paginación por cursor before", async (
   const operator = await signIn(browser, process.env.E2E_SUPERADMIN_A_EMAIL);
   const { page } = operator;
 
+  const auditSeed = await api(page, `/api/platform/institutions/${institutionOne}/administrators/invite`, "POST", {
+    email: `audit-filter-${randomUUID()}@edunexa.test`,
+    firstName: "Audit",
+    lastName: "Filter",
+    reason: "Invitación sintética para generar cobertura de auditoría institucional",
+  });
+  expectStatus(auditSeed, 201, "create institution-scoped audit fixture");
+
   const all = await api(page, "/api/platform/audit?limit=100");
   expectStatus(all, 200, "global audit listing");
   expect(all.payload.events.length).toBeGreaterThan(2);
