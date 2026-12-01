@@ -77,7 +77,7 @@ export default async function AdministrativeWorkspace({
         <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-900 p-7 text-white shadow-sm">
           <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-indigo-100"><ClipboardCheck size={15}/> GESTIÓN INSTITUCIONAL</span>
           <h1 className="mt-4 text-3xl font-bold">Gestión administrativa</h1>
-          <p className="mt-2 text-sm text-indigo-100">{institution.display_name} · Documentación, trámites y registros internos.</p>
+          <p className="mt-2 text-sm text-indigo-100">{institution.display_name} · Documentación, trámites y registros internos.{isSuperadminWorkspace ? " Supervisión temporal con identidad global y auditoría obligatoria." : ""}</p>
         </header>
 
         <section className="grid gap-3 sm:grid-cols-3">
@@ -86,7 +86,7 @@ export default async function AdministrativeWorkspace({
           <div className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Registros visibles</p><p className="mt-2 text-3xl font-bold">{rows.length}</p></div>
         </section>
 
-        {query.error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{query.error==="invalid"?"Revisá los datos ingresados.": "No se pudo guardar el registro. Verificá el código y los datos."}</p>}
+        {query.error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{query.error==="invalid"?"Revisá los datos ingresados.":query.error==="reason"?"El motivo de supervisión debe tener entre 12 y 1000 caracteres.":"No se pudo guardar el registro. Verificá el código y los datos."}</p>}
         {query.created && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">El registro administrativo se creó correctamente.</p>}
         {query.updated && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">El seguimiento se actualizó correctamente.</p>}
 
@@ -108,6 +108,9 @@ export default async function AdministrativeWorkspace({
             <label className="grid gap-1 text-sm font-medium md:col-span-2">Descripción
               <textarea name="description" required maxLength={5000} rows={3} className="rounded-lg border border-slate-300 px-3 py-2" placeholder="Detalle del trámite, documentación o tarea interna."/>
             </label>
+            {isSuperadminWorkspace ? <label className="grid gap-1 text-sm font-medium md:col-span-2">Motivo de supervisión (obligatorio)
+              <textarea name="superadmin_reason" required minLength={12} maxLength={1000} rows={2} className="rounded-lg border border-amber-300 px-3 py-2" placeholder="Explicá por qué se crea este registro desde la supervisión global."/>
+            </label> : null}
             <label className="grid gap-1 text-sm font-medium">Fecha de registro
               <input type="date" name="record_date" required defaultValue={today} className="rounded-lg border border-slate-300 px-3 py-2"/>
             </label>
@@ -150,6 +153,9 @@ export default async function AdministrativeWorkspace({
                 <label className="grid gap-1 text-xs font-semibold text-slate-600">Seguimiento / resolución
                   <input name="resolution_notes" maxLength={3000} defaultValue={record.resolution_notes ?? ""} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" placeholder="Anotá la gestión realizada o el resultado"/>
                 </label>
+                {isSuperadminWorkspace ? <label className="grid gap-1 text-xs font-semibold text-slate-600 md:col-span-2">Motivo de supervisión (obligatorio)
+                  <input name="superadmin_reason" required minLength={12} maxLength={1000} className="rounded-lg border border-amber-300 px-3 py-2 text-sm font-normal" placeholder="Motivo del cambio de estado o seguimiento"/>
+                </label> : null}
                 <button className="rounded-lg border border-violet-200 px-4 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-50">Actualizar</button>
               </form>}
             </article>
