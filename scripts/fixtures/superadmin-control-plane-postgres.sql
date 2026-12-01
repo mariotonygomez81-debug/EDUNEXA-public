@@ -92,6 +92,16 @@ CREATE TABLE IF NOT EXISTS public.membership_roles (
   assigned_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(membership_id,role_id)
 );
+CREATE TABLE IF NOT EXISTS public.permissions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  key text NOT NULL UNIQUE,
+  description text NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS public.role_permissions (
+  role_id uuid NOT NULL REFERENCES public.roles(id),
+  permission_id uuid NOT NULL REFERENCES public.permissions(id),
+  PRIMARY KEY(role_id,permission_id)
+);
 DO $auth_seed$
 BEGIN
   -- Local Auth users are created through GoTrue's Admin API by the browser E2E seed.
