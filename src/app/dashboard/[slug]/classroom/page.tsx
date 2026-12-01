@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 const covers = [
   "from-blue-700 via-indigo-700 to-violet-800",
@@ -22,25 +23,35 @@ export default async function ClassroomPage({ params }: { params: Promise<{ slug
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: institution } = await supabase
-    .from("institutions").select("id,display_name,slug").eq("slug", slug).maybeSingle();
+  const platformRpc = supabase as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }> };
+  let institution: { id: string; display_name: string; slug: string } | null = null;
+  let isSuperadminWorkspace = false;
+  if (isPlatformSuperAdmin(user)) {
+    const resolved = await platformRpc.rpc("platform_resolve_institution_workspace_by_slug", { p_slug: slug });
+    const context = resolved.data && typeof resolved.data === "object" ? resolved.data as { status?: string; identity_mode?: string; institution?: { id?: string; display_name?: string; slug?: string } } : null;
+    if (resolved.error || context?.status !== "active" || context.identity_mode !== "global_superadmin" || !context.institution?.id || !context.institution.display_name || !context.institution.slug) redirect("/dashboard/platform");
+    institution = { id: context.institution.id, display_name: context.institution.display_name, slug: context.institution.slug };
+    isSuperadminWorkspace = true;
+  } else {
+    const { data } = await supabase.from("institutions").select("id,display_name,slug").eq("slug", slug).maybeSingle();
+    institution = data;
+  }
   if (!institution) redirect("/dashboard");
-
-  const { data: membership } = await supabase
-    .from("memberships").select("id")
-    .eq("institution_id", institution.id).eq("user_id", user.id)
-    .eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
-
-  const permissions = await getMembershipPermissions(supabase, membership.id);
+  const { data: membership } = isSuperadminWorkspace ? { data: null } : await supabase.from("memberships").select("id")
+    .eq("institution_id", institution.id).eq("user_id", user.id).eq("status", "active").maybeSingle();
+  if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
+  const permissions = isSuperadminWorkspace ? new Set(["classroom.read","institution.manage","students.read","grades.read"])
+    : await getMembershipPermissions(supabase, membership!.id);
   if (!permissions.has("classroom.read")) redirect(`/dashboard/${slug}`);
 
   const [{ data: profile }, { data: roleRows }] = await Promise.all([
     supabase.from("profiles").select("display_name,first_name,last_name").eq("id", user.id).maybeSingle(),
-    supabase.from("membership_roles").select("roles(key,name)").eq("membership_id", membership.id),
+    isSuperadminWorkspace ? Promise.resolve({ data: [] as { roles: { key: string; name: string } | null }[] })
+      : supabase.from("membership_roles").select("roles(key,name)").eq("membership_id", membership!.id),
   ]);
-  const roles = (roleRows ?? []).map((row) => row.roles?.key).filter(Boolean);
-  const displayName = profile?.display_name ||
+  const roles = isSuperadminWorkspace ? ["institution_admin","teacher","prefect","student","guardian","director","administrative"]
+    : (roleRows ?? []).map((row) => row.roles?.key).filter(Boolean);
+  const displayName = isSuperadminWorkspace ? "Superadministrador global" : profile?.display_name ||
     [profile?.first_name, profile?.last_name].filter(Boolean).join(" ") || "Usuario";
   const isStudent = roles.includes("student");
   const isTeacher = roles.includes("teacher");
