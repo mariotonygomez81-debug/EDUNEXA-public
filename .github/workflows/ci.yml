@@ -124,7 +124,19 @@ jobs:
             20261126170000_platform_admin_invitation.sql \
             20261126180000_platform_admin_invitation_approval.sql \
             20261126190000_platform_auth_email_return_types.sql \
-            20261126200000_superadmin_audit_and_admin_lifecycle.sql; do
+            20261126200000_superadmin_audit_and_admin_lifecycle.sql \
+            20261128210000_superadmin_global_settings.sql \
+            20261128223000_superadmin_backups_recovery.sql \
+            20261128230000_superadmin_user_import_audit.sql \
+            20261129120000_superadmin_change_request_idempotency.sql \
+            20261129130000_superadmin_delegation_lifecycle_idempotency.sql \
+            20261129150000_superadmin_copilot_plan_lifecycle.sql \
+            20261129160000_superadmin_copilot_contract_preservation.sql \
+            20261129170000_superadmin_clone_preview_recovery.sql \
+            20261129180000_superadmin_global_membership_listing.sql \
+            20261129200000_superadmin_global_memberships_by_user.sql \
+            20261129210000_superadmin_audit_events_by_membership.sql \
+            20261129220000_superadmin_identity_coverage_export_audit.sql; do
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "supabase/migrations/$migration"
           done
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
