@@ -70,7 +70,9 @@ export default function PlatformSecurityPanel() {
     setData(next); setLoaded(nextLoaded); setErrors(nextErrors); setUpdatedAt(new Date().toISOString()); setLoading(false);
   }, [data, loaded]);
 
-  useEffect(() => { void refresh(); }, []);
+  // Initial server synchronization; refresh() updates state after its network request.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void refresh(); }, [refresh]);
 
   const pendingRequests = data.requests.filter(item => item.status === "pending" || item.status === "approved" || item.status === "executing").length;
   const activeDelegations = data.delegations.filter(item => item.status === "active" || item.status === "approved").length;
