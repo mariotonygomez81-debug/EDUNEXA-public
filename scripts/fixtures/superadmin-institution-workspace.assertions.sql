@@ -104,8 +104,9 @@ DO $$
 DECLARE v_institution uuid; v_workspace uuid; v_resolved jsonb;
 BEGIN
   SELECT institution_id,workspace_id INTO v_institution,v_workspace FROM workspace_test_ids;
-  UPDATE private.platform_superadmin_workspaces SET expires_at=now()-interval '1 second'
-    WHERE id=v_workspace;
+  UPDATE private.platform_superadmin_workspaces
+     SET created_at=now()-interval '2 seconds',expires_at=now()-interval '1 second'
+   WHERE id=v_workspace;
   IF private.has_active_superadmin_workspace(v_institution) IS TRUE
     OR private.has_institution_permission(v_institution,'classroom.read') IS TRUE THEN
     RAISE EXCEPTION 'expired workspace must no longer authorize access';
