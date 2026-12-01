@@ -24,6 +24,7 @@ begin
       'appointments.respond',
       'appointments.create',
       'appointments.update_invalid',
+      'appointments.update',
       'messages.conversation.create',
       'messages.send',
       'messages.mark_read'
