@@ -32,7 +32,7 @@ test("seven institutional identities authenticate and open only their assigned m
     });
     const moduleUrl = `${dashboardUrl}/${profile.module}`;
     const moduleLink = page.locator(`a[href="${moduleUrl}"]`);
-    await expect(moduleLink, `${profile.label} must see its assigned module link`).toBeVisible({ timeout: 15_000 });
+    await expect(moduleLink.first(), `${profile.label} must see its assigned module link`).toBeVisible({ timeout: 15_000 });
 
     const moduleResponse = await page.goto(moduleUrl);
     expect(moduleResponse?.status(), `${profile.label} module must resolve over authenticated HTTP`).toBe(200);
