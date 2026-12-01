@@ -124,7 +124,7 @@ export default async function PrefectNoveltiesPage({
           <h1 className="mt-4 text-3xl font-bold">Novedades de preceptoría</h1>
           <p className="mt-2 text-sm text-indigo-100">{institution.display_name} · {isSuperadminWorkspace ? "Supervisión global de novedades institucionales; identidad Superadministrador conservada." : "Registro y seguimiento de situaciones de las divisiones asignadas."}</p>
         </header>
-        {query.error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{query.error === "forbidden" ? "No tenés permisos para esa operación." : query.error === "invalid" ? "Revisá los datos ingresados." : "No se pudo guardar. Verificá la división y el alumno seleccionado."}</p>}
+        {query.error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{query.error === "forbidden" ? "No tenés permisos para esa operación." : query.error === "invalid" ? "Revisá los datos ingresados." : query.error === "reason" ? "El motivo de supervisión debe tener entre 12 y 1000 caracteres." : "No se pudo guardar. Verificá la división y el alumno seleccionado."}</p>}
         {query.saved && <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">La novedad se registró correctamente.</p>}
         {query.updated && <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">El seguimiento se actualizó correctamente.</p>}
 
@@ -161,6 +161,9 @@ export default async function PrefectNoveltiesPage({
               <label className="grid gap-1 text-sm font-medium md:col-span-2">Descripción
                 <textarea required maxLength={5000} rows={4} name="description" placeholder="Describí la situación de forma objetiva y breve." className="rounded-lg border border-slate-300 px-3 py-2"/>
               </label>
+              {isSuperadminWorkspace ? <label className="grid gap-1 text-sm font-medium md:col-span-2">Motivo de supervisión (obligatorio)
+                <textarea required minLength={12} maxLength={1000} rows={2} name="superadmin_reason" placeholder="Indicá por qué se registra esta novedad desde la supervisión global." className="rounded-lg border border-amber-300 px-3 py-2"/>
+              </label> : null}
               <div className="md:col-span-2"><button className="rounded-lg bg-violet-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-violet-800">Guardar novedad</button></div>
             </form>
           ) : <p className="mt-3 text-sm text-slate-500">No tenés divisiones vigentes asignadas para registrar novedades.</p>}
@@ -189,6 +192,9 @@ export default async function PrefectNoveltiesPage({
                 <label className="grid gap-1 text-xs font-semibold text-slate-600">Seguimiento / próxima acción
                   <input name="follow_up" maxLength={3000} defaultValue={n.follow_up ?? ""} placeholder="Acuerdos, contacto o acción pendiente" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal"/>
                 </label>
+                {isSuperadminWorkspace ? <label className="grid gap-1 text-xs font-semibold text-slate-600 md:col-span-2">Motivo de supervisión (obligatorio)
+                  <input required minLength={12} maxLength={1000} name="superadmin_reason" placeholder="Motivo del cambio de estado o seguimiento" className="rounded-lg border border-amber-300 px-3 py-2 text-sm font-normal"/>
+                </label> : null}
                 <button className="rounded-lg border border-violet-200 px-4 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-50">Actualizar</button>
               </form>
             </article>
