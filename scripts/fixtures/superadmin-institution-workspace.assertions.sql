@@ -33,8 +33,12 @@ BEGIN
     RAISE EXCEPTION 'workspace must preserve global Superadmin identity';
   END IF;
   IF private.has_active_superadmin_workspace(v_institution) IS NOT TRUE
-    OR private.has_institution_permission(v_institution,'arbitrary.module.permission') IS NOT TRUE THEN
-    RAISE EXCEPTION 'active workspace must grant institution-scoped module permissions';
+    OR private.has_institution_permission(v_institution,'classroom.manage') IS NOT TRUE
+    OR private.has_institution_permission(v_institution,'students.read') IS NOT TRUE THEN
+    RAISE EXCEPTION 'active workspace must grant allowlisted institution module permissions';
+  END IF;
+  IF private.has_institution_permission(v_institution,'arbitrary.module.permission') IS TRUE THEN
+    RAISE EXCEPTION 'workspace must not grant arbitrary unlisted permission keys';
   END IF;
   IF private.has_active_superadmin_workspace(v_other) IS TRUE
     OR private.has_institution_permission(v_other,'institution.manage') IS TRUE THEN
