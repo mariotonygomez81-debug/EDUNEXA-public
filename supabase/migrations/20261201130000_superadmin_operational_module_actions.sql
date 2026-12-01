@@ -189,7 +189,6 @@ returns table(
   scheduled_at timestamptz, reason text, status text, created_at timestamptz, updated_at timestamptz
 )
 language plpgsql
-stable
 security definer
 set search_path = ''
 as $function$
@@ -274,7 +273,6 @@ returns table(
   last_message_body text, last_message_at timestamptz, message_count bigint
 )
 language plpgsql
-stable
 security definer
 set search_path = ''
 as $function$
@@ -320,7 +318,6 @@ create or replace function public.platform_list_workspace_conversation_messages(
 )
 returns table(id uuid,sender_name text,body text,sent_at timestamptz)
 language plpgsql
-stable
 security definer
 set search_path = ''
 as $function$
