@@ -10,6 +10,7 @@ async function api(page, path, method = "GET", body = null, extraHeaders = {}) {
   return page.evaluate(async ({ path, method, body, extraHeaders }) => {
     const headers = new Headers(extraHeaders);
     if (body !== null) headers.set("Content-Type", "application/json");
+    if (method !== "GET" && !headers.has("Idempotency-Key")) headers.set("Idempotency-Key", crypto.randomUUID());
     const response = await fetch(path, {
       method,
       credentials: "same-origin",
@@ -100,7 +101,7 @@ test("Auditoría: búsqueda textual, detalle individual y controles de navegador
   await searchBox.fill(detail.payload.event.request_id);
   await expect(audit.getByRole("button", { name: "Ver detalle" }).first()).toBeVisible();
   await audit.getByRole("button", { name: "Ver detalle" }).first().click();
-  await expect(audit.getByText("Detalle del evento", { exact: true })).toBeVisible();
+  await expect(audit.getByText(/Detalle del evento · lectura redactada/)).toBeVisible();
 
   await operator.context.close();
 });
@@ -266,9 +267,7 @@ test("Administradores: edición, suspensión, reactivación, idempotencia y sesi
   }
 
   await page.goto("/dashboard/platform");
-  const adminSection = page.locator("section").filter({
-    has: page.getByRole("heading", { name: "Administradores institucionales", exact: true }),
-  });
+  const adminSection = page.locator("#platform-institution-admins").locator("section").first();
   await expect(adminSection).toBeVisible();
   await adminSection.getByLabel("Institución").selectOption(institutionOne);
   await expect(adminSection.getByRole("button", { name: "Editar", exact: true }).first()).toBeVisible();
