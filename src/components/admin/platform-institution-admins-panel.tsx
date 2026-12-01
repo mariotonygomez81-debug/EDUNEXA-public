@@ -79,7 +79,8 @@ const exportAdministratorTraceCsv = (
   anchor.remove();
   URL.revokeObjectURL(url);
 };
-\nconst dateLabel = (value?: string) => {
+
+const dateLabel = (value?: string) => {
   if (!value) return "Sin registro";
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "Fecha no disponible" : new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" }).format(date);
