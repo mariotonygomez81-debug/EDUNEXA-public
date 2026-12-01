@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 const delegatedExpired = (value: string) => Date.now() >= new Date(value).getTime();
+const delegatedRemainingMs = (value: string) => new Date(value).getTime() - Date.now();
 
 type Props = {
   institutionName: string;
@@ -59,13 +60,15 @@ export default function DelegatedSupportWorkspace({
   useEffect(() => {
     if (!validExpiration) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setExpired(true);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setModuleData(null);
       setSelectedModule("");
       setModuleError("No se puede establecer la vigencia de esta autorización.");
       return;
     }
-    const remaining = expiration.getTime() - Date.now();
+    const remaining = delegatedRemainingMs(expiresAt);
     if (remaining <= 0) {
       setExpired(true);
       setModuleData(null);
