@@ -102,6 +102,52 @@ CREATE TABLE IF NOT EXISTS public.role_permissions (
   permission_id uuid NOT NULL REFERENCES public.permissions(id),
   PRIMARY KEY(role_id,permission_id)
 );
+-- Minimal synthetic academic tables needed to compile and exercise scoped access helpers.
+CREATE TABLE IF NOT EXISTS public.students (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id)
+);
+CREATE TABLE IF NOT EXISTS public.virtual_classrooms (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id),
+  division_id uuid NOT NULL,
+  course_subject_id uuid
+);
+CREATE TABLE IF NOT EXISTS public.staff_assignments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id),
+  membership_id uuid NOT NULL REFERENCES public.memberships(id),
+  division_id uuid,
+  course_subject_id uuid,
+  starts_on date,
+  ends_on date
+);
+CREATE TABLE IF NOT EXISTS public.enrollments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id),
+  student_id uuid NOT NULL REFERENCES public.students(id),
+  division_id uuid NOT NULL,
+  status text NOT NULL DEFAULT 'active'
+);
+CREATE TABLE IF NOT EXISTS public.student_memberships (
+  institution_id uuid NOT NULL REFERENCES public.institutions(id),
+  membership_id uuid NOT NULL REFERENCES public.memberships(id),
+  student_id uuid NOT NULL REFERENCES public.students(id),
+  PRIMARY KEY(institution_id,membership_id,student_id)
+);
+CREATE TABLE IF NOT EXISTS public.guardians (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id),
+  membership_id uuid NOT NULL REFERENCES public.memberships(id)
+);
+CREATE TABLE IF NOT EXISTS public.student_guardians (
+  institution_id uuid NOT NULL REFERENCES public.institutions(id),
+  guardian_id uuid NOT NULL REFERENCES public.guardians(id),
+  student_id uuid NOT NULL REFERENCES public.students(id),
+  can_view_grades boolean NOT NULL DEFAULT false,
+  can_view_attendance boolean NOT NULL DEFAULT false,
+  PRIMARY KEY(institution_id,guardian_id,student_id)
+);
 DO $auth_seed$
 BEGIN
   -- Local Auth users are created through GoTrue's Admin API by the browser E2E seed.
