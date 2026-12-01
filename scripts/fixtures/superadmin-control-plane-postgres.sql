@@ -77,6 +77,16 @@ CREATE TABLE IF NOT EXISTS public.roles (
   key text NOT NULL UNIQUE,
   name text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS public.permissions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  key text NOT NULL UNIQUE,
+  description text NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS public.role_permissions (
+  role_id uuid NOT NULL REFERENCES public.roles(id) ON DELETE CASCADE,
+  permission_id uuid NOT NULL REFERENCES public.permissions(id) ON DELETE CASCADE,
+  PRIMARY KEY(role_id, permission_id)
+);
 CREATE TABLE IF NOT EXISTS public.memberships (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   institution_id uuid NOT NULL REFERENCES public.institutions(id),
