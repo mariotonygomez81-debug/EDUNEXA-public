@@ -196,8 +196,9 @@ begin
   if (select auth.uid()) is null then
     raise exception 'Authentication required' using errcode='28000';
   end if;
-  if not private.has_active_superadmin_workspace(p_institution_id) then
-    raise exception 'Active Superadmin institutional workspace required' using errcode='42501';
+  if not private.has_active_superadmin_workspace(p_institution_id)
+    or not private.has_institution_permission(p_institution_id,'appointments.read') then
+    raise exception 'Active Superadmin workspace with appointments.read required' using errcode='42501';
   end if;
   perform private.platform_audit_append(
     'platform.superadmin.appointments.read','institution_workspace',p_institution_id::text,
@@ -233,8 +234,9 @@ begin
   if (select auth.uid()) is null then
     raise exception 'Authentication required' using errcode='28000';
   end if;
-  if not private.has_active_superadmin_workspace(p_institution_id) then
-    raise exception 'Active Superadmin institutional workspace required' using errcode='42501';
+  if not private.has_active_superadmin_workspace(p_institution_id)
+    or not private.has_institution_permission(p_institution_id,'appointments.manage') then
+    raise exception 'Active Superadmin workspace with appointments.manage required' using errcode='42501';
   end if;
   if p_appointment_id is null or p_status not in ('completed','cancelled')
     or pg_catalog.length(pg_catalog.btrim(coalesce(p_reason,''))) < 12
@@ -280,8 +282,9 @@ begin
   if (select auth.uid()) is null then
     raise exception 'Authentication required' using errcode='28000';
   end if;
-  if not private.has_active_superadmin_workspace(p_institution_id) then
-    raise exception 'Active Superadmin institutional workspace required' using errcode='42501';
+  if not private.has_active_superadmin_workspace(p_institution_id)
+    or not private.has_institution_permission(p_institution_id,'messages.read') then
+    raise exception 'Active Superadmin workspace with messages.read required' using errcode='42501';
   end if;
   perform private.platform_audit_append(
     'platform.superadmin.messages.list','institution_workspace',p_institution_id::text,
@@ -325,8 +328,9 @@ begin
   if (select auth.uid()) is null then
     raise exception 'Authentication required' using errcode='28000';
   end if;
-  if not private.has_active_superadmin_workspace(p_institution_id) then
-    raise exception 'Active Superadmin institutional workspace required' using errcode='42501';
+  if not private.has_active_superadmin_workspace(p_institution_id)
+    or not private.has_institution_permission(p_institution_id,'messages.read') then
+    raise exception 'Active Superadmin workspace with messages.read required' using errcode='42501';
   end if;
   if p_conversation_id is null or p_limit not between 1 and 100 then
     raise exception 'Invalid conversation request' using errcode='22023';
