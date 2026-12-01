@@ -68,7 +68,7 @@ END $$;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 SELECT set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","app_metadata":{"platform_role":"superadmin"}}',false);
 DO $$
-DECLARE v_institution uuid; v_workspace uuid;
+DECLARE v_institution uuid; v_workspace uuid; v_resolved jsonb;
 BEGIN
   SELECT institution_id,workspace_id INTO v_institution,v_workspace FROM workspace_test_ids;
   UPDATE private.platform_superadmin_workspaces SET expires_at=now()-interval '1 second'
@@ -77,14 +77,10 @@ BEGIN
     OR private.has_institution_permission(v_institution,'classroom.read') IS TRUE THEN
     RAISE EXCEPTION 'expired workspace must no longer authorize access';
   END IF;
-  DECLARE
-    v_resolved jsonb;
-  BEGIN
-    v_resolved:=public.platform_resolve_institution_workspace(v_institution);
-    IF v_resolved->>'status'<>'expired' OR v_resolved->>'identity_mode'<>'global_superadmin' THEN
-      RAISE EXCEPTION 'expired workspace resolution must return an expired context without granting access';
-    END IF;
-  END;
+  v_resolved:=public.platform_resolve_institution_workspace(v_institution);
+  IF v_resolved->>'status'<>'expired' OR v_resolved->>'identity_mode'<>'global_superadmin' THEN
+    RAISE EXCEPTION 'expired workspace resolution must return an expired context without granting access';
+  END IF;
   IF NOT EXISTS(SELECT 1 FROM private.platform_superadmin_workspaces WHERE id=v_workspace AND status='expired') THEN
     RAISE EXCEPTION 'expired workspace must be marked expired on resolution';
   END IF;
