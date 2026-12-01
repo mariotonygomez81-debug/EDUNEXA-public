@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, ClipboardCheck, FileText, PlusCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { createAdministrativeRecord, updateAdministrativeRecord } from "./actions";
 
 type RecordItem = {
@@ -30,21 +31,30 @@ export default async function AdministrativeWorkspace({
   const supabase=await createClient();
   const {data:{user}}=await supabase.auth.getUser();
   if(!user) redirect("/login");
-  const {data:institution}=await supabase.from("institutions")
-    .select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();
+  const platformRpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
+  let institution:{id:string;display_name:string}|null=null;
+  let isSuperadminWorkspace=false;
+  if(isPlatformSuperAdmin(user)){
+    const resolved=await platformRpc.rpc("platform_resolve_institution_workspace_by_slug",{p_slug:slug});
+    const context=resolved.data&&typeof resolved.data==="object"?resolved.data as {status?:string;identity_mode?:string;institution?:{id?:string;display_name?:string}}:null;
+    if(resolved.error||context?.status!=="active"||context.identity_mode!=="global_superadmin"||!context.institution?.id||!context.institution.display_name) redirect("/dashboard/platform");
+    institution={id:context.institution.id,display_name:context.institution.display_name};isSuperadminWorkspace=true;
+  }else{
+    const {data}=await supabase.from("institutions").select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();institution=data;
+  }
   if(!institution) redirect("/dashboard");
-  const {data:membership}=await supabase.from("memberships")
-    .select("id").eq("institution_id",institution.id).eq("user_id",user.id)
-    .eq("status","active").maybeSingle();
-  if(!membership) redirect("/dashboard");
-  const {data:roleRows,error:roleError}=await supabase.from("membership_roles").select("roles(key)")
-    .eq("membership_id",membership.id).eq("institution_id",institution.id);
+  const {data:membership}=isSuperadminWorkspace?{data:null}:await supabase.from("memberships")
+    .select("id").eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle();
+  if(!membership&&!isSuperadminWorkspace) redirect("/dashboard");
+  const {data:roleRows,error:roleError}=isSuperadminWorkspace?{data:[] as {roles:{key:string}|null}[],error:null}:await supabase.from("membership_roles").select("roles(key)")
+    .eq("membership_id",membership!.id).eq("institution_id",institution.id);
   if(roleError) redirect(`/dashboard/${slug}`);
-  const roleKeys=(roleRows ?? []).map(row=>row.roles?.key);
-  if(!roleKeys.includes("administrative")) redirect(`/dashboard/${slug}`);
-  const permissions=await getMembershipPermissions(supabase,membership.id);
+  const roleKeys=isSuperadminWorkspace?["administrative","institution_admin"]:(roleRows ?? []).map(row=>row.roles?.key);
+  if(!isSuperadminWorkspace&&!roleKeys.includes("administrative")) redirect(`/dashboard/${slug}`);
+  const permissions=isSuperadminWorkspace?new Set(["administrative_records.read","administrative_records.manage"])
+    :await getMembershipPermissions(supabase,membership!.id);
   if(!permissions.has("administrative_records.read")) redirect(`/dashboard/${slug}`);
-  const canManage=permissions.has("administrative_records.manage");
+  const canManage=isSuperadminWorkspace||permissions.has("administrative_records.manage");
 
   let recordsQuery=supabase.from("administrative_records").select("*")
     .eq("institution_id",institution.id).order("record_date",{ascending:false}).limit(100);
