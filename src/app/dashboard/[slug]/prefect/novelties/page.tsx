@@ -58,6 +58,12 @@ export default async function PrefectNoveltiesPage({
     .select("id").eq("institution_id",institution.id).eq("user_id",user.id)
     .eq("status","active").maybeSingle();
   if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
+  if (isSuperadminWorkspace) {
+    const { error: auditError } = await supabase.rpc("platform_audit_workspace_prefect_novelties_read", {
+      p_institution_id: institution.id,
+    });
+    if (auditError) throw new Error("No se pudo registrar la consulta de novedades de Preceptoría.");
+  }
   if (!isSuperadminWorkspace) {
     const permissions = await getMembershipPermissions(supabase,membership!.id);
     if (!permissions.has("prefect_notes.manage")) redirect(`/dashboard/${slug}`);
