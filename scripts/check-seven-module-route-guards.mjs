@@ -17,6 +17,7 @@ const grades = read("src/app/dashboard/[slug]/grades/actions.ts");
 const reportWorkflow = read("src/app/dashboard/[slug]/report-cards/workflow-actions.ts");
 const studentActions = read("src/app/dashboard/[slug]/students/actions.ts");
 const administrativeActions = read("src/app/dashboard/[slug]/administrative/actions.ts");
+const prefectActions = read("src/app/dashboard/[slug]/prefect/actions.ts");
 const studentProfile = read("src/app/dashboard/[slug]/student/profile/page.tsx");
 const studentTasks = read("src/app/dashboard/[slug]/student/tasks/page.tsx");
 const guardianAttendance = read("src/app/dashboard/[slug]/portal/attendance/[studentId]/page.tsx");
@@ -30,6 +31,7 @@ const appointmentsPage = read("src/app/dashboard/[slug]/appointments/page.tsx");
 const appointmentsActions = read("src/app/dashboard/[slug]/appointments/actions.ts");
 const messagesPage = read("src/app/dashboard/[slug]/messages/page.tsx");
 const rejectedModuleAudit = read("supabase/migrations/20261201210000_superadmin_rejected_module_actions_audit.sql");
+const rejectedPrefectAdminAudit = read("supabase/migrations/20261201220000_superadmin_rejected_prefect_admin_actions_audit.sql");
 const messageDetailPage = read("src/app/dashboard/[slug]/messages/[conversationId]/page.tsx");
 const classroomPage = read("src/app/dashboard/[slug]/classroom/[classroomId]/page.tsx");
 const classroomResources = read("src/app/dashboard/[slug]/classroom/[classroomId]/assignment-resources.tsx");
@@ -88,6 +90,12 @@ assert.ok(studentActions.includes('permissions.has("students.manage")'));
 assert.ok(administrative.includes('permissions.has("administrative_records.read")'), "administrative read requires its explicit permission");
 assert.ok(administrative.includes('new Set(["administrative_records.read","administrative_records.manage"])'), "Superadmin workspace exposes only the explicit administrative record capabilities");
 assert.ok(administrativeActions.includes('requireInstitutionActionContext(slug, "administrative_records.manage")'), "administrative writes must use the shared active-workspace permission guard");
+assert.ok(administrativeActions.includes('"administrative_records.create"') && administrativeActions.includes('"administrative_records.update"'), "Superadmin administrative writes rejected without an active workspace must be audited");
+assert.ok(administrativeActions.includes("auditRejectedAdministrativeAction") && administrativeActions.includes('error=${audited?"save":"audit"}'), "failed Superadmin administrative writes must record their rejected attempt");
+assert.ok(prefectActions.includes('"prefect_novelties.create"') && prefectActions.includes('"prefect_novelties.update"'), "Superadmin prefect novelty writes rejected without an active workspace must be audited");
+assert.ok(prefectActions.includes("auditRejectedPrefectAction"), "failed Superadmin prefect novelty writes must record their rejected attempt");
+assert.ok(rejectedPrefectAdminAudit.includes("'administrative_records.create'") && rejectedPrefectAdminAudit.includes("'prefect_novelties.update'"), "rejected-action audit RPC must allowlist the audited administrative and prefect actions");
+
 for (const [name, source] of [["calificaciones", grades], ["alumnos", studentActions], ["asistencia", attendance], ["boletines", reportActions], ["anuncios", announcementsActions]]) {
   assert.match(source, /\.eq\("status",\s*"active"\)/, name + ": active institution/membership guard missing");
   assert.match(source, /permissions\.has\(/, name + ": explicit permission check missing");
