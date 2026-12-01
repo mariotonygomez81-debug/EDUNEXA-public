@@ -706,7 +706,7 @@ export async function POST(request: Request, route: RouteContext) {
     if (!validUuid(segments[2]) || !key || key.length > 128) {
       return json({ error: "Identificador e Idempotency-Key válida son obligatorios." }, 400);
     }
-    result = await platformRpc(auth.supabase, "platform_approve_superadmin_change", {
+    result = await platformRpc(auth.supabase, "platform_approve_superadmin_change_idempotent", {
       p_request_id: segments[2], p_audit_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (result.error) return rpcErrorResponse(result.error);
