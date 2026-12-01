@@ -159,7 +159,11 @@ export default async function ConversationPage({
           )}
         </section>
 
-        {!isSuperadminWorkspace ? <form action={sendConversationMessage} className="student-interactive-form rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        {messagesError ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="alert">
+            No se puede enviar un mensaje hasta recuperar el historial de esta conversación.
+          </div>
+        ) : !isSuperadminWorkspace ? <form action={sendConversationMessage} className="student-interactive-form rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="conversation_id" value={conversationId} />
           <label className="block text-sm font-medium text-slate-700">
