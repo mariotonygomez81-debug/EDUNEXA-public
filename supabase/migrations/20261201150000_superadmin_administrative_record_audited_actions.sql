@@ -36,6 +36,13 @@ begin
 end;
 $function$;
 
+drop trigger if exists administrative_records_superadmin_audit on public.administrative_records;
+create trigger administrative_records_superadmin_audit
+after insert or update on public.administrative_records
+for each row execute function private.audit_superadmin_administrative_record();
+
+revoke all on function private.audit_superadmin_administrative_record() from public,anon,authenticated;
+
 create or replace function public.platform_create_administrative_record(
   p_institution_id uuid,
   p_category text,
