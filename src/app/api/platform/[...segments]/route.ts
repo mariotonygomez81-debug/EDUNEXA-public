@@ -278,7 +278,7 @@ export async function GET(request: Request, route: RouteContext) {
       p_request_id: requestId(),
     });
     if (result.error) return rpcErrorResponse(result.error);
-    return json({ membershipId: segments[2], events: result.data ?? [], page: { limit, has_more: (result.data ?? []).length === limit } });
+    return json({ membershipId: segments[2], events: result.data ?? [], page: { limit, has_more: Array.isArray(result.data) && result.data.length === limit } });
   }
   if (segments.length === 2 && segments[0] === "audit" && validUuid(segments[1])) {
     const result = await platformRpc(auth.supabase, "platform_get_audit_event", { p_event_id: segments[1] });
