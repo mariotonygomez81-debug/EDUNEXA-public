@@ -4036,6 +4036,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      platform_audit_rejected_module_action: {
+        Args: {
+          p_module_key: string
+          p_action_key: string
+          p_institution_slug: string
+          p_request_id: string
+        }
+        Returns: boolean
+      }
       platform_list_workspace_conversations: {
         Args: { p_institution_id: string }
         Returns: {
