@@ -1,0 +1,235 @@
+-- EDUNEXA: time-bounded full institutional workspace for global Superadmins.
+-- Repository migration only. Never apply to hosted production without explicit approval.
+-- The global Auth identity is preserved; no institutional membership is created or impersonated.
+
+create table if not exists private.platform_superadmin_workspaces (
+  id uuid primary key default gen_random_uuid(),
+  actor_user_id uuid not null references auth.users(id) on delete restrict,
+  institution_id uuid not null references public.institutions(id) on delete restrict,
+  reason text not null,
+  status text not null default 'active'
+    check (status in ('active','revoked','expired')),
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked_at timestamptz,
+  check (expires_at > created_at),
+  check (char_length(btrim(reason)) between 12 and 1000),
+  check ((status = 'revoked') = (revoked_at is not null))
+);
+
+create index if not exists platform_superadmin_workspaces_actor_active_idx
+  on private.platform_superadmin_workspaces(actor_user_id, expires_at desc)
+  where status = 'active';
+create index if not exists platform_superadmin_workspaces_institution_idx
+  on private.platform_superadmin_workspaces(institution_id, expires_at desc);
+
+alter table private.platform_superadmin_workspaces enable row level security;
+revoke all on private.platform_superadmin_workspaces from public, anon, authenticated;
+
+create or replace function private.has_active_superadmin_workspace(p_institution_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from private.platform_superadmin_workspaces w
+    join public.institutions i on i.id = w.institution_id and i.status = 'active'
+    join auth.users u on u.id = w.actor_user_id
+    where w.actor_user_id = (select auth.uid())
+      and w.institution_id = p_institution_id
+      and w.status = 'active'
+      and w.expires_at > pg_catalog.now()
+      and u.raw_app_meta_data ->> 'platform_role' = 'superadmin'
+  );
+$$;
+
+revoke all on function private.has_active_superadmin_workspace(uuid) from public, anon;
+grant execute on function private.has_active_superadmin_workspace(uuid) to authenticated;
+
+-- Preserve ordinary membership authorization and add a narrowly-scoped,
+-- actor-bound, institution-bound, expiring Superadmin workspace.
+create or replace function private.has_institution_permission(
+  p_institution_id uuid,
+  p_permission_key text
+)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.has_active_superadmin_workspace(p_institution_id)
+    or exists (
+      select 1
+      from public.memberships m
+      join public.membership_roles mr
+        on mr.membership_id = m.id and mr.institution_id = m.institution_id
+      join public.role_permissions rp on rp.role_id = mr.role_id
+      join public.permissions p on p.id = rp.permission_id
+      where m.user_id = (select auth.uid())
+        and m.institution_id = p_institution_id
+        and m.status = 'active'
+        and p.key = p_permission_key
+    );
+$$;
+
+revoke all on function private.has_institution_permission(uuid,text) from public, anon;
+grant execute on function private.has_institution_permission(uuid,text) to authenticated;
+
+create or replace function public.platform_start_institution_workspace(
+  p_institution_id uuid,
+  p_reason text,
+  p_expires_at timestamptz,
+  p_request_id text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := private.require_platform_superadmin();
+  v_id uuid;
+  v_now timestamptz := pg_catalog.now();
+begin
+  if p_institution_id is null
+    or pg_catalog.length(pg_catalog.btrim(coalesce(p_reason,''))) < 12
+    or pg_catalog.length(p_reason) > 1000
+    or p_expires_at is null
+    or p_expires_at <= v_now + interval '5 minutes'
+    or p_expires_at > v_now + interval '4 hours'
+    or p_request_id is null
+    or p_request_id !~ '^[A-Za-z0-9._:-]{12,128}$' then
+    raise exception using errcode='22023', message='invalid_superadmin_workspace_request';
+  end if;
+
+  perform 1 from public.institutions
+   where id=p_institution_id and status='active'
+   for share;
+  if not found then
+    raise exception using errcode='P0002', message='active_institution_not_found';
+  end if;
+
+  update private.platform_superadmin_workspaces
+     set status='expired'
+   where actor_user_id=v_actor and status='active';
+
+  insert into private.platform_superadmin_workspaces(
+    actor_user_id,institution_id,reason,expires_at
+  ) values (v_actor,p_institution_id,pg_catalog.btrim(p_reason),p_expires_at)
+  returning id into v_id;
+
+  perform private.platform_audit_append(
+    'platform.superadmin.workspace.start','institution_workspace',v_id::text,
+    p_institution_id,p_reason,p_request_id,'success',
+    jsonb_build_object('expires_at',p_expires_at,'identity_mode','global_superadmin')
+  );
+
+  return jsonb_build_object(
+    'workspace_id',v_id,'institution_id',p_institution_id,
+    'status','active','expires_at',p_expires_at,'identity_mode','global_superadmin'
+  );
+end;
+$$;
+
+create or replace function public.platform_resolve_institution_workspace(p_institution_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := private.require_platform_superadmin();
+  v_row private.platform_superadmin_workspaces%rowtype;
+  v_institution record;
+begin
+  update private.platform_superadmin_workspaces
+     set status='expired'
+   where actor_user_id=v_actor and status='active' and expires_at <= pg_catalog.now();
+
+  select * into v_row
+    from private.platform_superadmin_workspaces
+   where actor_user_id=v_actor and institution_id=p_institution_id
+     and status='active' and expires_at > pg_catalog.now()
+   order by created_at desc limit 1;
+
+  if not found then
+    raise exception using errcode='42501', message='superadmin_workspace_expired_or_missing';
+  end if;
+
+  select id,display_name,slug into v_institution
+    from public.institutions where id=v_row.institution_id and status='active';
+  if not found then
+    raise exception using errcode='P0002', message='active_institution_not_found';
+  end if;
+
+  perform private.platform_audit_append(
+    'platform.superadmin.workspace.resolve','institution_workspace',v_row.id::text,
+    v_row.institution_id,'Resolución del contexto institucional Superadministrador',
+    'superadmin-workspace-resolve-'||pg_catalog.gen_random_uuid()::text,
+    'success',jsonb_build_object('expires_at',v_row.expires_at)
+  );
+
+  return jsonb_build_object(
+    'workspace_id',v_row.id,'institution_id',v_row.institution_id,
+    'institution',jsonb_build_object('id',v_institution.id,'display_name',v_institution.display_name,'slug',v_institution.slug),
+    'reason',v_row.reason,'status',v_row.status,'expires_at',v_row.expires_at,
+    'identity_mode','global_superadmin'
+  );
+end;
+$$;
+
+create or replace function public.platform_revoke_institution_workspace(
+  p_workspace_id uuid,
+  p_reason text,
+  p_request_id text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := private.require_platform_superadmin();
+  v_row private.platform_superadmin_workspaces%rowtype;
+begin
+  if pg_catalog.length(pg_catalog.btrim(coalesce(p_reason,''))) < 12
+    or pg_catalog.length(p_reason) > 1000
+    or p_request_id is null
+    or p_request_id !~ '^[A-Za-z0-9._:-]{12,128}$' then
+    raise exception using errcode='22023', message='invalid_superadmin_workspace_request';
+  end if;
+
+  select * into v_row from private.platform_superadmin_workspaces
+   where id=p_workspace_id and actor_user_id=v_actor and status='active'
+   for update;
+  if not found then
+    raise exception using errcode='P0002', message='active_superadmin_workspace_not_found';
+  end if;
+
+  update private.platform_superadmin_workspaces
+     set status='revoked',revoked_at=pg_catalog.now()
+   where id=v_row.id;
+
+  perform private.platform_audit_append(
+    'platform.superadmin.workspace.revoke','institution_workspace',v_row.id::text,
+    v_row.institution_id,p_reason,p_request_id,'success',
+    jsonb_build_object('previous_expires_at',v_row.expires_at)
+  );
+
+  return jsonb_build_object('workspace_id',v_row.id,'status','revoked');
+end;
+$$;
+
+revoke all on function public.platform_start_institution_workspace(uuid,text,timestamptz,text) from public,anon;
+revoke all on function public.platform_resolve_institution_workspace(uuid) from public,anon;
+revoke all on function public.platform_revoke_institution_workspace(uuid,text,text) from public,anon;
+grant execute on function public.platform_start_institution_workspace(uuid,text,timestamptz,text) to authenticated;
+grant execute on function public.platform_resolve_institution_workspace(uuid) to authenticated;
+grant execute on function public.platform_revoke_institution_workspace(uuid,text,text) to authenticated;
+
+comment on table private.platform_superadmin_workspaces is
+  'Time-bounded full institutional context for global Superadmins; preserves global identity and is audited on start, resolve and revoke.';
