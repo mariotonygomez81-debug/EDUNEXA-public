@@ -17,6 +17,13 @@ const identities = [
   { key: "SUPERADMIN_A", email: "superadmin-a@edunexa.test", app_metadata: { platform_role: "superadmin" } },
   { key: "SUPERADMIN_B", email: "superadmin-b@edunexa.test", app_metadata: { platform_role: "superadmin" } },
   { key: "TARGET", email: "superadmin-target@edunexa.test", app_metadata: {} },
+  { key: "TEACHER", email: "teacher@edunexa.test", app_metadata: {} },
+  { key: "PREFECT", email: "prefect@edunexa.test", app_metadata: {} },
+  { key: "STUDENT", email: "student@edunexa.test", app_metadata: {} },
+  { key: "GUARDIAN", email: "guardian@edunexa.test", app_metadata: {} },
+  { key: "DIRECTOR", email: "director@edunexa.test", app_metadata: {} },
+  { key: "ADMINISTRATIVE", email: "administrative@edunexa.test", app_metadata: {} },
+  { key: "INSTITUTION_ADMIN", email: "institution-admin@edunexa.test", app_metadata: {} },
 ];
 
 const created = {};
@@ -40,6 +47,13 @@ const entries = {
   E2E_TARGET_EMAIL: identities[2].email,
   E2E_TARGET_USER_ID: created.TARGET,
   E2E_SYNTHETIC_PASSWORD: password,
+  E2E_TEACHER_EMAIL: identities.find(item => item.key === "TEACHER").email,
+  E2E_PREFECT_EMAIL: identities.find(item => item.key === "PREFECT").email,
+  E2E_STUDENT_EMAIL: identities.find(item => item.key === "STUDENT").email,
+  E2E_GUARDIAN_EMAIL: identities.find(item => item.key === "GUARDIAN").email,
+  E2E_DIRECTOR_EMAIL: identities.find(item => item.key === "DIRECTOR").email,
+  E2E_ADMINISTRATIVE_EMAIL: identities.find(item => item.key === "ADMINISTRATIVE").email,
+  E2E_INSTITUTION_ADMIN_EMAIL: identities.find(item => item.key === "INSTITUTION_ADMIN").email,
 };
 for (const value of Object.values(entries)) {
   process.stdout.write(`::add-mask::${value}\n`);
