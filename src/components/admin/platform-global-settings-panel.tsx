@@ -68,6 +68,8 @@ export default function PlatformGlobalSettingsPanel() {
     }
   }, []);
 
+  // Initial server synchronization; refresh() updates state after its network request.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void refresh(); }, [refresh]);
 
   const settingsByKey = useMemo(() => new Map(settings.map(row => [row.setting_key, row])), [settings]);
