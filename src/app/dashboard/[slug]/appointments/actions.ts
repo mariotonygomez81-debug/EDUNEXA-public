@@ -114,6 +114,11 @@ export async function createAppointment(formData: FormData) {
   const scheduledAt = String(formData.get("scheduled_at") ?? "").trim();
   const reason = String(formData.get("reason") ?? "").trim();
   const path = `/dashboard/${encodeURIComponent(slug)}/appointments`;
+  const { supabase, user } = await authenticatedActionClient();
+  if (isPlatformSuperAdmin(user)) {
+    const audited = await auditRejectedSuperadminAction(supabase, slug, "appointments.create");
+    redirect(`/dashboard/${encodeURIComponent(slug)}/appointments/new?error=${audited ? "read_only" : "audit"}`);
+  }
   const match = /^([0-9a-f-]{36}):([0-9a-f-]{36})$/i.exec(contact);
   if (!/^[a-z0-9-]{2,80}$/i.test(slug) || !match ||
       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(scheduledAt) ||
