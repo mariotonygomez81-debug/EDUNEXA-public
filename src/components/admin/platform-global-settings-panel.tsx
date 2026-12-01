@@ -11,6 +11,7 @@ type ChangeRequest = {
   id: string; setting_key: string; setting_value: unknown; expected_version: number;
   requested_by: string; approved_by: string | null; status: string; reason: string; created_at: string;
   approved_at: string | null;
+  request_id: string | null;
 };
 
 const catalogue = [
