@@ -75,6 +75,8 @@ export default function PlatformBackupsPanel() {
     } finally { setLoading(false); }
   }, []);
 
+  // Initial server synchronization; refresh() updates state after its network request.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void refresh(); }, [refresh]);
 
   async function requestBackup() {
