@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, CalendarCheck, CalendarClock, ClipboardList, GraduationCap, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 type Assignment = {
   division_id: string;
@@ -18,28 +19,30 @@ export default async function PrefectWorkspace({ params }: { params: Promise<{ s
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: institution } = await supabase.from("institutions")
-    .select("id,display_name").eq("slug", slug).eq("status", "active").maybeSingle();
+  const platformRpc = supabase as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }> };
+  let institution: { id: string; display_name: string } | null = null;
+  let isSuperadminWorkspace = false;
+  if (isPlatformSuperAdmin(user)) {
+    const resolved = await platformRpc.rpc("platform_resolve_institution_workspace_by_slug", { p_slug: slug });
+    const context = resolved.data && typeof resolved.data === "object" ? resolved.data as { status?: string; identity_mode?: string; institution?: { id?: string; display_name?: string } } : null;
+    if (resolved.error || context?.status !== "active" || context.identity_mode !== "global_superadmin" || !context.institution?.id || !context.institution.display_name) redirect("/dashboard/platform");
+    institution = { id: context.institution.id, display_name: context.institution.display_name }; isSuperadminWorkspace = true;
+  } else {
+    const { data } = await supabase.from("institutions").select("id,display_name").eq("slug", slug).eq("status", "active").maybeSingle(); institution = data;
+  }
   if (!institution) redirect("/dashboard");
-
-  const { data: membership } = await supabase.from("memberships")
-    .select("id").eq("institution_id", institution.id)
-    .eq("user_id", user.id).eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
-
-  const permissions = await getMembershipPermissions(supabase, membership.id);
+  const { data: membership } = isSuperadminWorkspace ? { data: null } : await supabase.from("memberships")
+    .select("id").eq("institution_id", institution.id).eq("user_id", user.id).eq("status", "active").maybeSingle();
+  if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
+  const permissions = isSuperadminWorkspace ? new Set(["students.read","attendance.read"]) : await getMembershipPermissions(supabase, membership!.id);
   if (!permissions.has("students.read") || !permissions.has("attendance.read")) redirect(`/dashboard/${slug}`);
-
-  const { data: roleRows } = await supabase.from("membership_roles")
-    .select("roles(key)").eq("membership_id", membership.id).eq("institution_id", institution.id);
-  if (!(roleRows ?? []).some((row) => row.roles?.key === "prefect")) redirect(`/dashboard/${slug}`);
-
-  const { data: assignmentRows, error: assignmentError } = await supabase.from("staff_assignments")
-    .select("division_id,starts_on,ends_on")
-    .eq("institution_id", institution.id)
-    .eq("membership_id", membership.id)
-    .eq("assignment_type", "prefect")
-    .not("division_id", "is", null);
+  const { data: roleRows } = isSuperadminWorkspace ? { data: [] as { roles: { key: string } | null }[] }
+    : await supabase.from("membership_roles").select("roles(key)").eq("membership_id", membership!.id).eq("institution_id", institution.id);
+  if (!isSuperadminWorkspace && !(roleRows ?? []).some((row) => row.roles?.key === "prefect")) redirect(`/dashboard/${slug}`);
+  let assignmentQuery = supabase.from("staff_assignments").select("division_id,starts_on,ends_on")
+    .eq("institution_id", institution.id).eq("assignment_type", "prefect").not("division_id", "is", null);
+  if (!isSuperadminWorkspace) assignmentQuery = assignmentQuery.eq("membership_id", membership!.id);
+  const { data: assignmentRows, error: assignmentError } = await assignmentQuery;
   if (assignmentError) throw new Error("No se pudieron consultar tus divisiones asignadas.");
 
   const today = new Intl.DateTimeFormat("en-CA", {
