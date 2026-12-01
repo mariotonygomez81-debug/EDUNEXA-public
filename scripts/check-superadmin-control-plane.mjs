@@ -253,3 +253,44 @@ assert.ok(importEdge.includes(validEmailPattern), "Edge invitation validation mu
 assert.ok(api.includes(validEmailPattern), "Platform invitation API must use a correctly escaped email pattern");
 assert.ok(!importEdge.includes(invalidDoubleEscapedEmailPattern), "Edge invitation validation must not double-escape whitespace and dot tokens");
 assert.ok(!api.includes(invalidDoubleEscapedEmailPattern), "Platform invitation API must not double-escape whitespace and dot tokens");
+
+
+const workspaceSelector = read("../src/components/admin/superadmin-workspace-selector.tsx");
+const workspaceBanner = read("../src/components/admin/superadmin-workspace-banner.tsx");
+const workspaceLayout = read("../src/app/dashboard/[slug]/layout.tsx");
+const workspaceApi = api;
+const workspaceHome = read("../src/app/dashboard/[slug]/page.tsx");
+const workspaceAdmin = read("../src/app/dashboard/[slug]/admin-center/page.tsx");
+const workspaceTeaching = read("../src/app/dashboard/[slug]/teaching/page.tsx");
+const workspacePrefect = read("../src/app/dashboard/[slug]/prefect/page.tsx");
+const workspaceDirection = read("../src/app/dashboard/[slug]/direction/page.tsx");
+const workspaceAdministrative = read("../src/app/dashboard/[slug]/administrative/page.tsx");
+const workspaceStudents = read("../src/app/dashboard/[slug]/students/page.tsx");
+const workspacePortal = read("../src/app/dashboard/[slug]/portal/page.tsx");
+const workspaceClassroomList = read("../src/app/dashboard/[slug]/classroom/page.tsx");
+const workspaceClassroomDetail = read("../src/app/dashboard/[slug]/classroom/[classroomId]/page.tsx");
+const workspaceClassroomActions = read("../src/app/dashboard/[slug]/classroom/[classroomId]/actions.ts");
+const workspaceFixture = read("../scripts/fixtures/superadmin-control-plane-postgres.sql");
+
+assert.ok(workspaceMigration.includes("platform_resolve_institution_workspace_by_slug"));
+assert.ok(workspaceMigration.includes("p_permission_key = any (array["), "Superadmin workspace permissions must use an explicit allowlist");
+assert.ok(workspaceMigration.includes("private.can_access_student") && workspaceMigration.includes("private.can_manage_division"));
+assert.ok(workspaceMigration.includes("private.can_access_classroom"));
+assert.ok(workspaceAssertions.includes("active workspace must pass academic, division and classroom scoped guards"));
+assert.ok(workspaceAssertions.includes("academic and classroom guards must preserve tenant isolation"));
+assert.ok(workspaceAssertions.includes("workspace must not grant arbitrary unlisted permission keys"));
+assert.ok(workspaceSelector.includes("/api/platform/workspaces") && workspaceSelector.includes("durationMinutes"));
+assert.ok(workspaceBanner.includes("MODO SUPERADMINISTRADOR") && workspaceBanner.includes("method: \"DELETE\""));
+assert.ok(workspaceLayout.includes("platform_resolve_institution_workspace_by_slug") && workspaceLayout.includes("SuperadminWorkspaceBanner"));
+assert.ok(workspaceApi.includes("platform_start_institution_workspace") && workspaceApi.includes("platform_revoke_institution_workspace"));
+assert.ok(workspaceApi.includes("platform_resolve_institution_workspace_by_slug"));
+for (const [name, source] of [
+  ["dashboard",workspaceHome],["Administrador",workspaceAdmin],["Docentes",workspaceTeaching],
+  ["Preceptor",workspacePrefect],["Directivos",workspaceDirection],["Administrativos",workspaceAdministrative],
+  ["Alumnos",workspaceStudents],["Tutor",workspacePortal],["Aulas",workspaceClassroomList],
+  ["detalle de aula",workspaceClassroomDetail],["acciones de aula",workspaceClassroomActions],
+]) assert.ok(source.includes("platform_resolve_institution_workspace_by_slug"), name + " must resolve the active global workspace server-side");
+assert.ok(workspaceClassroomActions.includes("if (isPlatformSuperAdmin(user))"), "Classroom writes must validate the active Superadmin context");
+for (const table of ["students","virtual_classrooms","staff_assignments","enrollments","student_memberships","guardians","student_guardians"]) {
+  assert.ok(workspaceFixture.includes("public." + table), "Ephemeral fixture must define " + table + " for SQL guard compilation");
+}
