@@ -91,13 +91,13 @@ export async function updateAppointmentStatus(formData: FormData) {
     if (workspaceError || workspace?.status !== "active" ||
         workspace.identity_mode !== "global_superadmin" || !institutionId) {
       const audited = await auditRejectedSuperadminAction(supabase, slug, "appointments.update");
-      redirect(`src/app/dashboard/[slug]/appointments/actions.ts?error=${audited ? "read_only" : "audit"}`);
+      redirect(`${path}?error=${audited ? "read_only" : "audit"}`);
     }
 
     const reason = value(formData, "superadmin_reason");
     if (reason.length < 12 || reason.length > 1000) {
       const audited = await auditRejectedSuperadminAction(supabase, slug, "appointments.update_invalid");
-      redirect(`src/app/dashboard/[slug]/appointments/actions.ts?error=${audited ? "reason" : "audit"}`);
+      redirect(`${path}?error=${audited ? "reason" : "audit"}`);
     }
     const { data, error } = await supabase.rpc("platform_update_workspace_appointment", {
       p_institution_id: institutionId,
