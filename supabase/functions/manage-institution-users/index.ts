@@ -426,7 +426,7 @@ Deno.serve(async (req: Request) => {
 
         const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
           data: { first_name: firstName, last_name: lastName, display_name: firstName + " " + lastName },
-          redirectTo: appUrl.replace(/\\/$/, "") + "/auth/confirm?next=/reset-password&institution=" + encodeURIComponent(slug),
+          redirectTo: appUrl.replace(/\/$/, "") + "/auth/confirm?next=/reset-password&institution=" + encodeURIComponent(slug),
         });
         if (error || !data.user) {
           await finishImport("failed", error?.message ?? "Invitation could not be created.");
