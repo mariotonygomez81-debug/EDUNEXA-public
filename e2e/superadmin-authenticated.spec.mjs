@@ -9,6 +9,7 @@ async function api(page, path, method = "GET", body = null, extraHeaders = {}) {
   return page.evaluate(async ({ path, method, body, extraHeaders }) => {
     const headers = new Headers(extraHeaders);
     if (body !== null) headers.set("Content-Type", "application/json");
+    if (method !== "GET" && !headers.has("Idempotency-Key")) headers.set("Idempotency-Key", crypto.randomUUID());
     const response = await fetch(path, {
       method,
       credentials: "same-origin",
