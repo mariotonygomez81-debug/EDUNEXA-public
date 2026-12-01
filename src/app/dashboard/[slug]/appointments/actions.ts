@@ -14,7 +14,7 @@ function value(formData: FormData, key: string) {
 async function auditRejectedSuperadminAction(
   supabase: Awaited<ReturnType<typeof createClient>>,
   slug: string,
-  action: "appointments.respond" | "appointments.create" | "appointments.update_invalid",
+  action: "appointments.respond" | "appointments.create" | "appointments.update_invalid" | "appointments.update",
 ) {
   const { error } = await supabase.rpc("platform_audit_rejected_module_action", {
     p_module_key: "appointments",
@@ -87,7 +87,10 @@ export async function updateAppointmentStatus(formData: FormData) {
       p_reason: reason,
       p_request_id: `superadmin-appointment-${crypto.randomUUID()}`,
     });
-    if (error || !data) redirect(`${path}?error=status`);
+    if (error || !data) {
+      const audited = await auditRejectedSuperadminAction(supabase, slug, "appointments.update");
+      redirect(`${path}?error=${audited ? "status" : "audit"}`);
+    }
     revalidatePath(path);
     redirect(`${path}?updated=1`);
   }
