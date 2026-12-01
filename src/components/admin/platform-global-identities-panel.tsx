@@ -643,7 +643,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
     } finally { setActivityLoading(false); }
   }
 
-  async function openAuditDetail(eventId: string) {
+  async function openAuditDetail(eventId: string, expectedIdentityUserId?: string) {
     setAuditDetailLoading(true);
     setAuditDetailError("");
     setAuditDetail(null);
@@ -651,7 +651,16 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
       const response = await fetch(`/api/platform/audit/${encodeURIComponent(eventId)}`, { cache: "no-store" });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof data.error === "string" ? data.error : "No se pudo abrir el detalle auditado.");
-      setAuditDetail(data.event as AuditEventDetail);
+      const event = data.event as AuditEventDetail | null;
+      if (!event || event.id !== eventId) throw new Error("El servidor no devolvió el evento solicitado.");
+      if (expectedIdentityUserId && (
+        event.action !== "platform.identity.coverage.export.registered"
+        || event.target_type !== "auth_user"
+        || event.target_id !== expectedIdentityUserId
+      )) {
+        throw new Error("El evento no corresponde a una exportación registrada para esta identidad Auth exacta.");
+      }
+      setAuditDetail(event);
     } catch (cause) {
       setAuditDetailError(cause instanceof Error ? cause.message : "Error al abrir el evento.");
     } finally { setAuditDetailLoading(false); }
@@ -1014,13 +1023,18 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
                     <span className="rounded-full border border-emerald-200/20 px-2 py-0.5 text-[11px] text-emerald-200">{event.outcome === "success" ? "Registro aceptado" : event.outcome}</span>
                   </div>
                   <dl className="grid gap-2 text-[11px] sm:grid-cols-2">
+                    <div><dt className="text-slate-500">Identidad Auth objetivo</dt><dd className="break-all font-mono text-slate-300">{event.target_id || "No informado"}</dd></div>
+                    <div><dt className="text-slate-500">Tipo de objetivo</dt><dd className="text-slate-300">{event.target_type || "No informado"}</dd></div>
                     <div><dt className="text-slate-500">Actor Superadministrador</dt><dd className="break-all font-mono text-slate-300">{event.actor_user_id || "No informado"}</dd></div>
-                    <div><dt className="text-slate-500">Alcance</dt><dd className="text-slate-300">{String(metadata.scope ?? "No informado")}</dd></div>
+                    <div><dt className="text-slate-500">Alcance / formato</dt><dd className="text-slate-300">{String(metadata.scope ?? "No informado")} / {String(metadata.format ?? "No informado")}</dd></div>
                     <div><dt className="text-slate-500">Request ID</dt><dd className="break-all font-mono text-slate-300">{event.request_id || "No informado"}</dd></div>
                     <div><dt className="text-slate-500">Evento auditado</dt><dd className="break-all font-mono text-slate-300">{event.id}</dd></div>
                   </dl>
                   <details className="text-xs"><summary className="cursor-pointer text-slate-300">Conteos registrados</summary><pre className="mt-2 overflow-x-auto rounded bg-black/20 p-2 text-[11px] text-slate-400">{JSON.stringify(counts, null, 2)}</pre></details>
-                  <p className="text-[11px] text-slate-500">El resultado success confirma el registro del servidor; no demuestra que el navegador haya guardado el archivo.</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] text-slate-500">El resultado success confirma el registro del servidor; no demuestra que el navegador haya guardado el archivo.</p>
+                    <button type="button" onClick={() => void openAuditDetail(event.id, selected.user_id)} className="rounded-lg border border-cyan-200/25 px-3 py-1.5 text-xs font-semibold text-cyan-100">Ver detalle completo</button>
+                  </div>
                 </article>;
               })}
             </div>
@@ -1113,7 +1127,7 @@ export default function PlatformGlobalIdentitiesPanel({ institutions }: { instit
             {activity.length > 0 && <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-xs"><thead className="text-slate-400"><tr><th className="p-2">Fecha</th><th className="p-2">Acción</th><th className="p-2">Resultado</th><th className="p-2">Objetivo registrado</th><th className="p-2">Institución</th><th className="p-2">Detalle</th></tr></thead><tbody>{activity.map(event => <tr key={event.id} className="border-t border-white/10"><td className="p-2 whitespace-nowrap text-slate-400">{dateTime(event.occurred_at)}</td><td className="p-2 text-slate-200">{event.action}</td><td className="p-2 text-slate-300">{event.outcome}</td><td className="p-2 text-slate-400">{event.target_type || "—"}{event.target_id ? <span className="block break-all font-mono text-[10px]">{event.target_id}</span> : null}</td><td className="p-2 break-all text-slate-400">{event.institution_id || "Global / no informado"}</td><td className="p-2"><button type="button" onClick={() => void openAuditDetail(event.id)} className="rounded-lg border border-cyan-200/25 px-2.5 py-1.5 font-semibold text-cyan-100">Ver evento</button></td></tr>)}</tbody></table></div>}
             {activityHasMore && <p className="text-xs text-amber-200">Hay más eventos de actor pendientes. La cobertura mostrada es parcial hasta cargar las páginas siguientes.</p>}
             {activityHasMore && activityCursor && <div className="flex justify-center"><button type="button" disabled={activityLoading} onClick={() => void loadIdentityActivity(selected.user_id, activityCursor, true)} className="rounded-lg border border-white/15 px-4 py-2 text-xs font-semibold text-slate-200 disabled:opacity-50">{activityLoading ? "Cargando…" : "Cargar más actividad"}</button></div>}
-            {(auditDetailLoading || auditDetailError || auditDetail) && <div className="space-y-2 rounded-lg border border-cyan-200/15 bg-cyan-950/20 p-3"><div className="flex items-center justify-between gap-2"><h6 className="text-sm font-semibold text-cyan-100">Detalle de evento (lectura auditada)</h6><button type="button" onClick={() => setAuditDetail(null)} className="text-xs text-slate-400">Cerrar</button></div>{auditDetailLoading && <p className="text-xs text-slate-400">Consultando detalle…</p>}{auditDetailError && <p role="alert" className="text-xs text-rose-200">{auditDetailError}</p>}{auditDetail && <dl className="grid gap-2 sm:grid-cols-2">{field("ID", auditDetail.id)}{field("Fecha", dateTime(auditDetail.occurred_at))}{field("Actor Auth", auditDetail.actor_user_id)}{field("Acción", auditDetail.action)}{field("Resultado", auditDetail.outcome)}{field("Objetivo", [auditDetail.target_type, auditDetail.target_id].filter(Boolean).join(" / "))}{field("Institución", auditDetail.institution_id)}{field("Motivo", auditDetail.reason)}{field("Request ID", auditDetail.request_id)}<div className="sm:col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Metadata redactada</dt><dd className="mt-1 overflow-x-auto rounded bg-black/20 p-2 font-mono text-xs text-slate-300"><pre className="whitespace-pre-wrap">{JSON.stringify(auditDetail.metadata_redacted ?? {}, null, 2)}</pre></dd></div></dl>}</div>}
+            {(auditDetailLoading || auditDetailError || auditDetail) && <div className="space-y-2 rounded-lg border border-cyan-200/15 bg-cyan-950/20 p-3"><div className="flex items-center justify-between gap-2"><h6 className="text-sm font-semibold text-cyan-100">Detalle de evento (lectura auditada)</h6><button type="button" onClick={() => setAuditDetail(null)} className="text-xs text-slate-400">Cerrar</button></div>{auditDetailLoading && <p className="text-xs text-slate-400">Consultando detalle…</p>}{auditDetailError && <p role="alert" className="text-xs text-rose-200">{auditDetailError}</p>}{auditDetail && <><dl className="grid gap-2 sm:grid-cols-2">{field("ID", auditDetail.id)}{field("Fecha", dateTime(auditDetail.occurred_at))}{field("Actor Auth", auditDetail.actor_user_id)}{field("Acción", auditDetail.action)}{field("Resultado", auditDetail.outcome)}{field("Objetivo", [auditDetail.target_type, auditDetail.target_id].filter(Boolean).join(" / "))}{field("Institución", auditDetail.institution_id)}{field("Motivo", auditDetail.reason)}{field("Request ID", auditDetail.request_id)}{auditDetail.action === "platform.identity.coverage.export.registered" ? <>{field("Identidad Auth objetivo exacta", auditDetail.target_type === "auth_user" ? auditDetail.target_id : "Tipo de objetivo inesperado")}{field("Alcance", String(auditDetail.metadata_redacted?.scope ?? "No informado"))}{field("Formato", String(auditDetail.metadata_redacted?.format ?? "No informado"))}<div className="sm:col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Conteos registrados</dt><dd className="mt-1 overflow-x-auto rounded bg-black/20 p-2 font-mono text-xs text-slate-300"><pre className="whitespace-pre-wrap">{JSON.stringify(auditDetail.metadata_redacted?.counts ?? {}, null, 2)}</pre></dd></div><p className="sm:col-span-2 text-xs text-amber-200">Este evento acredita el registro del manifiesto en la bitácora. No acredita ni permite inferir que el navegador haya completado o conservado la descarga CSV.</p></> : null}<div className="sm:col-span-2"><dt className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Metadata redactada</dt><dd className="mt-1 overflow-x-auto rounded bg-black/20 p-2 font-mono text-xs text-slate-300"><pre className="whitespace-pre-wrap">{JSON.stringify(auditDetail.metadata_redacted ?? {}, null, 2)}</pre></dd></div></dl></>}</div>}
             <p className="text-xs text-amber-200">La actividad se divide en dos relaciones verificables: actor_user_id exacto para acciones realizadas por la cuenta y target_type = membership + target_id exacto para eventos dirigidos a cada membresía. Eventos cuyo vínculo solo aparezca en metadata no se atribuyen. Ambas consultas son paginadas y registran su propia lectura en la bitácora.</p>
           </section>
           <p className="text-xs text-slate-500">La vista no permite modificar la cuenta Auth, el perfil personal ni ninguna membresía. Cada ámbito conserva su aislamiento institucional y requiere un contrato de escritura independiente.</p>
