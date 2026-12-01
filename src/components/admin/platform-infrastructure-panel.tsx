@@ -30,6 +30,8 @@ export default function PlatformInfrastructurePanel() {
     } finally { setLoading(false); }
   }, []);
 
+  // Initial server synchronization; refresh() updates state after its network request.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void refresh(); }, [refresh]);
 
   return <section id="platform-infrastructure" className="scroll-mt-6 space-y-4 rounded-2xl border border-cyan-200/15 bg-cyan-950/15 p-5">
