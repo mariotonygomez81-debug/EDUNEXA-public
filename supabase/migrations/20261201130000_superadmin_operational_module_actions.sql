@@ -342,16 +342,20 @@ begin
     'success',jsonb_build_object('actor_user_id',(select auth.uid()),'limit',p_limit)
   );
   return query
-  select msg.id,
-    coalesce(nullif(btrim(p.display_name),''),nullif(btrim(concat_ws(' ',p.first_name,p.last_name)),''),'Usuario escolar'),
-    msg.body,msg.sent_at
-  from public.messages msg
-  join public.memberships sender on sender.id=msg.sender_membership_id
-    and sender.institution_id=msg.institution_id
-  left join public.profiles p on p.id=sender.user_id
-  where msg.institution_id=p_institution_id and msg.conversation_id=p_conversation_id
-  order by msg.sent_at desc
-  limit p_limit;
+  select recent.id,recent.sender_name,recent.body,recent.sent_at
+  from (
+    select msg.id,
+      coalesce(nullif(btrim(p.display_name),''),nullif(btrim(concat_ws(' ',p.first_name,p.last_name)),''),'Usuario escolar') as sender_name,
+      msg.body,msg.sent_at
+    from public.messages msg
+    join public.memberships sender on sender.id=msg.sender_membership_id
+      and sender.institution_id=msg.institution_id
+    left join public.profiles p on p.id=sender.user_id
+    where msg.institution_id=p_institution_id and msg.conversation_id=p_conversation_id
+    order by msg.sent_at desc
+    limit p_limit
+  ) recent
+  order by recent.sent_at asc;
 end;
 $function$;
 
