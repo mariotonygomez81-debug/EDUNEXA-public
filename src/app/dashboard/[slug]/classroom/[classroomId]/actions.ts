@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 function field(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -14,16 +15,19 @@ async function classroomContext(slug: string) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: institution } = await supabase
-    .from("institutions").select("id").eq("slug", slug).maybeSingle();
-  if (!institution) redirect("/dashboard");
+  if (isPlatformSuperAdmin(user)) {
+    const client = supabase as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }> };
+    const resolved = await client.rpc("platform_resolve_institution_workspace_by_slug", { p_slug: slug });
+    const context = resolved.data && typeof resolved.data === "object" ? resolved.data as { status?: string; identity_mode?: string } : null;
+    if (!resolved.error && context?.status === "active" && context.identity_mode === "global_superadmin") return { supabase };
+    redirect("/dashboard/platform");
+  }
 
-  const { data: membership } = await supabase
-    .from("memberships").select("id")
-    .eq("institution_id", institution.id)
-    .eq("user_id", user.id)
-    .eq("status", "active")
-    .maybeSingle();
+  const { data: institution } = await supabase.from("institutions").select("id")
+    .eq("slug", slug).eq("status", "active").maybeSingle();
+  if (!institution) redirect("/dashboard");
+  const { data: membership } = await supabase.from("memberships").select("id")
+    .eq("institution_id", institution.id).eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (!membership) redirect("/dashboard");
 
   return { supabase };
