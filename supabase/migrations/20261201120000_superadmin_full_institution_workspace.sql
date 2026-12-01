@@ -200,6 +200,69 @@ begin
 end;
 $$;
 
+create or replace function public.platform_resolve_institution_workspace_by_slug(p_slug text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_actor uuid := private.require_platform_superadmin();
+  v_institution public.institutions%rowtype;
+  v_row private.platform_superadmin_workspaces%rowtype;
+begin
+  if p_slug is null or pg_catalog.length(p_slug) > 80 then
+    raise exception using errcode='22023', message='invalid_institution_slug';
+  end if;
+
+  select * into v_institution from public.institutions
+   where slug=p_slug and status='active';
+  if not found then
+    raise exception using errcode='P0002', message='active_institution_not_found';
+  end if;
+
+  update private.platform_superadmin_workspaces
+     set status='expired'
+   where actor_user_id=v_actor and institution_id=v_institution.id
+     and status='active' and expires_at <= pg_catalog.now()
+  returning * into v_row;
+
+  if found then
+    perform private.platform_audit_append(
+      'platform.superadmin.workspace.expire','institution_workspace',v_row.id::text,
+      v_row.institution_id,'El contexto institucional alcanzó su vencimiento',
+      'superadmin-workspace-expire-'||pg_catalog.gen_random_uuid()::text,
+      'success',jsonb_build_object('expired_at',v_row.expires_at)
+    );
+    return jsonb_build_object(
+      'workspace_id',v_row.id,'institution_id',v_row.institution_id,
+      'institution',jsonb_build_object('id',v_institution.id,'display_name',v_institution.display_name,'slug',v_institution.slug),
+      'reason',v_row.reason,'status','expired','expires_at',v_row.expires_at,
+      'identity_mode','global_superadmin'
+    );
+  end if;
+
+  select * into v_row from private.platform_superadmin_workspaces
+   where actor_user_id=v_actor and institution_id=v_institution.id
+     and status='active' and expires_at > pg_catalog.now()
+   order by created_at desc limit 1;
+
+  if not found then
+    return jsonb_build_object('status','none','identity_mode','global_superadmin');
+  end if;
+
+  return jsonb_build_object(
+    'workspace_id',v_row.id,'institution_id',v_row.institution_id,
+    'institution',jsonb_build_object('id',v_institution.id,'display_name',v_institution.display_name,'slug',v_institution.slug),
+    'reason',v_row.reason,'status','active','expires_at',v_row.expires_at,
+    'identity_mode','global_superadmin'
+  );
+end;
+$;
+
+revoke all on function public.platform_resolve_institution_workspace_by_slug(text) from public,anon;
+grant execute on function public.platform_resolve_institution_workspace_by_slug(text) to authenticated;
+
 create or replace function public.platform_revoke_institution_workspace(
   p_workspace_id uuid,
   p_reason text,
@@ -248,6 +311,9 @@ revoke all on function public.platform_revoke_institution_workspace(uuid,text,te
 grant execute on function public.platform_start_institution_workspace(uuid,text,timestamptz,text) to authenticated;
 grant execute on function public.platform_resolve_institution_workspace(uuid) to authenticated;
 grant execute on function public.platform_revoke_institution_workspace(uuid,text,text) to authenticated;
+
+comment on function public.platform_resolve_institution_workspace_by_slug(text) is
+  'Resolves an active Superadmin institutional workspace by slug without creating or impersonating a membership.';
 
 comment on table private.platform_superadmin_workspaces is
   'Time-bounded full institutional context for global Superadmins; preserves global identity and is audited on start, resolve and revoke.';
