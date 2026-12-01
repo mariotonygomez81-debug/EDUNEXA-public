@@ -48,6 +48,7 @@ const field = (label: string, value: string | null | undefined) => (
 const csvCell = (value: unknown) => {
   const raw = String(value ?? "");
     const firstCode = raw.charCodeAt(0);
+    const firstCode = raw.charCodeAt(0);
     const safe = [9, 13, 61, 43, 45, 64].includes(firstCode) ? "'" + raw : raw;
   return '"' + safe.replace(/"/g, '""') + '"';
 };
