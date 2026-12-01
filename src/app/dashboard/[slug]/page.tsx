@@ -103,7 +103,7 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
     ? ["teacher","prefect","student","guardian","director","administrative","institution_admin"]
     : (roleRows ?? []).map((row) => row.roles?.key).filter(Boolean) as string[];
   const permissions = isSuperadminWorkspace
-    ? new Set(["classroom.read","students.read","attendance.read","institution.read","reports.read","grades.read","administrative_records.read","institution.manage","memberships.manage","academic_calendar.manage","admin_documents.read","announcements.manage","support.create"])
+    ? new Set(["classroom.read","students.read","attendance.read","institution.read","reports.read","grades.read","administrative_records.read","administrative_records.manage","prefect_notes.manage","appointments.read","appointments.manage","messages.read","messages.manage","institution.manage","memberships.manage","academic_calendar.manage","admin_documents.read","announcements.manage","support.create"])
     : await getMembershipPermissions(supabase, membership!.id);
   const visibleModules = modules.filter((module) =>
     module.permissions.every((permission) => permissions.has(permission)) && roleKeys.includes(module.role)
@@ -216,6 +216,9 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
     addQuick("Alumnos", "Legajos y trayectorias institucionales", "students", "students", "quick-mint");
     addQuick("Portal Tutor", "Vinculaciones familiares de la institución", "portal", "portal", "quick-cyan");
     addQuick("Dirección", "Indicadores y supervisión institucional", "direction", "direction", "quick-violet");
+    addQuick("Preceptoría", "Divisiones y seguimiento institucional", "prefect", "prefect", "quick-blue");
+    addQuick("Citaciones", "Supervisión y seguimiento de entrevistas", "appointments", "appointments", "quick-orange");
+    addQuick("Mensajería", "Consulta auditada de conversaciones", "messages", "messages", "quick-cyan");
     addQuick("Administrativos", "Documentación y registros internos", "administrative", "administrative", "quick-blue");
   }
 
