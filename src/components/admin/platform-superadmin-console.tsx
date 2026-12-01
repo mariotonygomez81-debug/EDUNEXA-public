@@ -558,10 +558,10 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         <p className="px-2 pb-2 pt-5 text-[10px] font-bold uppercase tracking-[.18em] text-slate-500">Espacios de trabajo</p>
         <nav aria-label="Navegación de Superadministración" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-1">
           <a href="#platform-overview" className="flex items-center gap-3 rounded-xl bg-cyan-300/10 px-3 py-2.5 text-sm font-semibold text-cyan-100 ring-1 ring-cyan-200/15"><Activity size={16}/> Resumen general</a>
-          <a href="#institution-lifecycle" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Building2 size={16}/> Instituciones</a>
+          <a href="#platform-institutions" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Building2 size={16}/> Instituciones</a>
           <a href="#platform-global-identities" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Users size={16}/> Identidades</a>
           <a href="#platform-security" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ShieldCheck size={16}/> Seguridad</a>
-          <a href="#platform-governance" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ClipboardCheck size={16}/> Auditoría y gobierno</a>
+          <a href="#superadmin-governance" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ClipboardCheck size={16}/> Auditoría y gobierno</a>
           <a href="#operations-panel" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Network size={16}/> Operaciones</a>
           <a href="#platform-infrastructure" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Cloud size={16}/> Infraestructura</a>
           <a href="#platform-backups" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Database size={16}/> Backups</a>
@@ -598,7 +598,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
 
     {loadError && <div role="alert" className="flex gap-3 rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4 text-sm text-amber-100"><AlertTriangle className="mt-0.5 shrink-0" size={18}/><div><strong className="block">Inventario global no disponible</strong><span className="mt-1 block text-amber-100/80">{loadError} Para habilitar la lectura multiplataforma se necesita una política/RPC auditada para el rol global.</span></div></div>}
 
-    <section className="space-y-4">
+    <section id="platform-institutions" className="scroll-mt-6 space-y-5 rounded-3xl border border-white/10 bg-slate-900/45 p-4 shadow-lg sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><p className="text-[11px] font-bold tracking-[0.18em] text-cyan-200">GOBIERNO DE PLATAFORMAS</p><h2 className="mt-1 text-xl font-bold text-white">Instituciones educativas</h2><p className="mt-1 text-sm text-slate-400">Inventario global de colegios y estado de cada entorno.</p></div>
         <span className="rounded-full border border-white/10 px-3 py-1.5 text-xs text-slate-400">{filtered.length} resultado{filtered.length === 1 ? "" : "s"}</span>
@@ -613,7 +613,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
     </section>
 
 
-    <section id="platform-global-identities" className="scroll-mt-6 space-y-5 rounded-2xl border border-cyan-200/15 bg-cyan-950/10 p-4 md:p-5">
+    <section id="platform-global-identities" className="scroll-mt-6 space-y-6 rounded-3xl border border-white/10 bg-slate-900/55 p-4 shadow-lg sm:p-6">
       <header className="space-y-1">
         <p className="text-[11px] font-bold tracking-[0.16em] text-cyan-200">CENTRO DE GESTIÓN DE IDENTIDADES GLOBALES</p>
         <h2 className="text-xl font-bold text-white">Cuentas, membresías y privilegios</h2>
@@ -627,19 +627,19 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
       <PlatformSecurityPanel />
     </section>
 
-    <PlatformGovernancePanel />
+    <div className="scroll-mt-6"><PlatformGovernancePanel /></div>
 
     <PlatformOperationsPanel institutions={institutions} />
 
-    <PlatformVersionsPanel />
+    <div className="scroll-mt-6"><PlatformVersionsPanel /></div>
 
     <PlatformInfrastructurePanel />
 
     <PlatformBackupsPanel />
 
-    <PlatformGlobalSettingsPanel />
+    <div className="scroll-mt-6"><PlatformGlobalSettingsPanel /></div>
 
-    <section id="platform-tools" className="space-y-5">
+    <section id="platform-tools" className="scroll-mt-6 space-y-5 rounded-3xl border border-white/10 bg-slate-900/35 p-4 sm:p-6">
       <header>
         <p className="text-[11px] font-bold tracking-[0.18em] text-violet-200">CENTRO DE HERRAMIENTAS</p>
         <h2 className="mt-1 text-xl font-bold text-white">Administración avanzada</h2>
