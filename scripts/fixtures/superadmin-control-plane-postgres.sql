@@ -102,6 +102,18 @@ CREATE TABLE IF NOT EXISTS public.membership_roles (
   assigned_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY(membership_id,role_id)
 );
+CREATE TABLE IF NOT EXISTS public.staff_assignments (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  membership_id uuid NOT NULL REFERENCES public.memberships(id) ON DELETE CASCADE,
+  assignment_type text NOT NULL DEFAULT 'teacher',
+  division_id uuid,
+  course_subject_id uuid,
+  starts_on date,
+  ends_on date,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+GRANT SELECT ON public.staff_assignments TO authenticated, service_role;
 
 DO $auth_seed$
 BEGIN
