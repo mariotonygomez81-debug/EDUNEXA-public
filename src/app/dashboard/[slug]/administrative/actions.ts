@@ -20,6 +20,13 @@ async function auditRejectedAdministrativeAction(supabase: Awaited<ReturnType<ty
   return !error;
 }
 
+async function auditInvalidAdministrativeAttempt(slug: string, action: "administrative_records.create" | "administrative_records.update") {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || !isPlatformSuperAdmin(user)) return;
+  await auditRejectedAdministrativeAction(supabase, slug, action);
+}
+
 async function context(slug: string, action: "administrative_records.create" | "administrative_records.update") {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -65,6 +72,7 @@ export async function createAdministrativeRecord(formData: FormData) {
       !description || description.length>5000 || recordCode.length>50 ||
       !isValidDate(recordDate) ||
       (dueDate && (!isValidDate(dueDate) || dueDate<recordDate))) {
+    await auditInvalidAdministrativeAttempt(slug, "administrative_records.create");
     redirect(`/dashboard/${encodeURIComponent(slug)}/administrative?error=invalid`);
   }
   const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug, "administrative_records.create");
@@ -94,6 +102,7 @@ export async function updateAdministrativeRecord(formData: FormData) {
   const resolutionNotes=value(formData,"resolution_notes");
   const superadminReason=value(formData,"superadmin_reason");
   if(!slug || !id || !statuses.includes(status) || resolutionNotes.length>3000) {
+    await auditInvalidAdministrativeAttempt(slug, "administrative_records.update");
     redirect(`/dashboard/${encodeURIComponent(slug)}/administrative?error=invalid`);
   }
   const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug, "administrative_records.update");
