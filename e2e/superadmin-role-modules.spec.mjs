@@ -14,7 +14,7 @@ const profiles = [
 
 test("seven institutional identities authenticate and open only their assigned module in local Supabase", async ({ browser, baseURL, request }) => {
   expect(password, "the disposable Auth fixture must export its ephemeral password").toBeTruthy();
-  const anonymous = await request.get(`${baseURL}/dashboard/${institutionSlug}`);
+  const anonymous = await request.get(`${baseURL}/dashboard/${institutionSlug}`, { maxRedirects: 0 });
   expect([302, 307]).toContain(anonymous.status());
 
   for (const profile of profiles) {
