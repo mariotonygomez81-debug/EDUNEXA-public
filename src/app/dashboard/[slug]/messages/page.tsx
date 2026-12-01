@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, MessageCircle, MessagesSquare, Plus, ShieldCheck } from "lucide-react";
+import { ArrowLeft, MessageCircle, MessagesSquare, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { createDirectConversation } from "./actions";
