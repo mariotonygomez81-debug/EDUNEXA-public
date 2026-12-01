@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
 
 function value(formData: FormData, key: string) {
   const item = formData.get(key);
@@ -11,19 +10,7 @@ function value(formData: FormData, key: string) {
 }
 
 async function context(slug: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: institution } = await supabase.from("institutions")
-    .select("id").eq("slug",slug).eq("status","active").maybeSingle();
-  if (!institution) redirect("/dashboard");
-  const { data: membership } = await supabase.from("memberships")
-    .select("id").eq("institution_id",institution.id).eq("user_id",user.id)
-    .eq("status","active").maybeSingle();
-  if (!membership) redirect("/dashboard");
-  const permissions = await getMembershipPermissions(supabase,membership.id);
-  if (!permissions.has("administrative_records.manage")) redirect(`/dashboard/${slug}`);
-  return { supabase, institution, membership };
+  return requireInstitutionActionContext(slug, "administrative_records.manage");
 }
 
 const categories = ["documentacion","tramites","personal","compras","mantenimiento","inventario","otro"];
@@ -49,10 +36,11 @@ export async function createAdministrativeRecord(formData: FormData) {
       (dueDate && (!isValidDate(dueDate) || dueDate<recordDate))) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/administrative?error=invalid`);
   }
-  const {supabase,institution,membership}=await context(slug);
+  const {supabase,user,institution,membership,isSuperadminWorkspace}=await context(slug);
   const {error}=await supabase.from("administrative_records").insert({
     institution_id:institution.id,
-    created_by_membership_id:membership.id,
+    created_by_membership_id:isSuperadminWorkspace?null:membership!.id,
+    created_by_user_id:user.id,
     category,
     record_code:recordCode || null,
     title,
@@ -78,7 +66,8 @@ export async function updateAdministrativeRecord(formData: FormData) {
   const {error}=await supabase.from("administrative_records").update({
     status,
     resolution_notes:resolutionNotes || null,
-    updated_by_membership_id:membership.id,
+    updated_by_membership_id:isSuperadminWorkspace?null:membership!.id,
+    updated_by_user_id:user.id,
   }).eq("id",id).eq("institution_id",institution.id);
   if(error) redirect(`/dashboard/${slug}/administrative?error=update`);
   revalidatePath(`/dashboard/${slug}/administrative`);
