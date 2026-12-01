@@ -20,7 +20,7 @@ VALUES (:'ws_id', :'other_id');
 
 -- Starting the workspace must preserve the global identity and create no membership.
 DO $$
-DECLARE v_institution uuid; v_other uuid; v_result jsonb; v_workspace uuid; v_actor uuid;
+DECLARE v_institution uuid; v_other uuid; v_result jsonb; v_workspace uuid; v_actor uuid; v_student uuid; v_classroom uuid; v_division uuid;
 BEGIN
   SELECT institution_id,other_institution_id INTO v_institution,v_other FROM workspace_test_ids;
   v_result:=public.platform_start_institution_workspace(
@@ -39,6 +39,20 @@ BEGIN
   END IF;
   IF private.has_institution_permission(v_institution,'arbitrary.module.permission') IS TRUE THEN
     RAISE EXCEPTION 'workspace must not grant arbitrary unlisted permission keys';
+  END IF;
+  INSERT INTO public.students(institution_id) VALUES(v_institution) RETURNING id INTO v_student;
+  v_division:=gen_random_uuid();
+  INSERT INTO public.virtual_classrooms(institution_id,division_id) VALUES(v_institution,v_division) RETURNING id INTO v_classroom;
+  IF private.can_access_student(v_student,v_institution,'students.read') IS NOT TRUE
+    OR private.can_manage_division(v_division,v_institution,'attendance.manage') IS NOT TRUE
+    OR private.can_access_classroom(v_classroom,v_institution,'classroom.read') IS NOT TRUE
+    OR private.can_access_classroom(v_classroom,v_institution,'classroom.manage') IS NOT TRUE THEN
+    RAISE EXCEPTION 'active workspace must pass academic, division and classroom scoped guards';
+  END IF;
+  IF private.can_access_student(v_student,v_other,'students.read') IS TRUE
+    OR private.can_manage_division(v_division,v_other,'attendance.manage') IS TRUE
+    OR private.can_access_classroom(v_classroom,v_other,'classroom.read') IS TRUE THEN
+    RAISE EXCEPTION 'academic and classroom guards must preserve tenant isolation';
   END IF;
   IF private.has_active_superadmin_workspace(v_other) IS TRUE
     OR private.has_institution_permission(v_other,'institution.manage') IS TRUE THEN
