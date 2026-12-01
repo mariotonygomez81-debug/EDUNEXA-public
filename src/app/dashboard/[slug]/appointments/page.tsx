@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, CalendarClock, Check, CircleX, ClipboardCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { respondToAppointment, updateAppointmentStatus } from "./actions";
 
 type Appointment = {
@@ -44,36 +45,55 @@ export default async function AppointmentsPage({
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: institution } = await supabase.from("institutions")
-    .select("id,display_name").eq("slug", slug).eq("status", "active").maybeSingle();
+  const isGlobalSuperadmin = isPlatformSuperAdmin(user);
+  let institution: { id: string; display_name: string } | null = null;
+  let isSuperadminWorkspace = false;
+  if (isGlobalSuperadmin) {
+    const { data: workspace, error: workspaceError } = await supabase.rpc(
+      "platform_resolve_institution_workspace_by_slug", { p_slug: slug },
+    );
+    const resolved = workspace && typeof workspace === "object"
+      ? workspace as { status?: string; identity_mode?: string; institution?: { id?: string; display_name?: string } }
+      : null;
+    if (workspaceError || resolved?.status !== "active" || resolved.identity_mode !== "global_superadmin"
+      || !resolved.institution?.id || !resolved.institution.display_name) redirect("/dashboard/platform");
+    institution = { id: resolved.institution.id, display_name: resolved.institution.display_name };
+    isSuperadminWorkspace = true;
+  } else {
+    const { data } = await supabase.from("institutions")
+      .select("id,display_name").eq("slug", slug).eq("status", "active").maybeSingle();
+    institution = data;
+  }
   if (!institution) redirect("/dashboard");
 
-  const { data: membership } = await supabase.from("memberships")
+  const { data: membership } = isSuperadminWorkspace ? { data: null } : await supabase.from("memberships")
     .select("id").eq("institution_id", institution.id)
     .eq("user_id", user.id).eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
+  if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
 
-  const { data: roleRows, error: roleError } = await supabase.from("membership_roles")
-    .select("roles(key)").eq("membership_id", membership.id).eq("institution_id", institution.id);
+  const { data: roleRows, error: roleError } = isSuperadminWorkspace ? { data: [] as { roles: { key: string } | null }[], error: null } : await supabase.from("membership_roles")
+    .select("roles(key)").eq("membership_id", membership!.id).eq("institution_id", institution.id);
   if (roleError) throw new Error("No se pudieron verificar tus permisos.");
   const roles = (roleRows ?? []).map((row) => row.roles?.key);
   const isGuardian = roles.includes("guardian");
   const isTeacher = roles.includes("teacher");
   const isPrefect = roles.includes("prefect");
-  if (!isGuardian && !isTeacher && !isPrefect) redirect(`/dashboard/${slug}`);
+  if (!isSuperadminWorkspace && !isGuardian && !isTeacher && !isPrefect) redirect(`/dashboard/${slug}`);
 
-  const { data, error } = isGuardian
-    ? await supabase.rpc("list_guardian_teacher_appointments")
-    : isPrefect
-      ? await supabase.rpc("list_prefect_guardian_appointments")
-      : await supabase.rpc("list_teacher_guardian_appointments");
+  const { data, error } = isSuperadminWorkspace
+    ? await supabase.rpc("platform_list_workspace_appointments", { p_institution_id: institution.id })
+    : isGuardian
+      ? await supabase.rpc("list_guardian_teacher_appointments")
+      : isPrefect
+        ? await supabase.rpc("list_prefect_guardian_appointments")
+        : await supabase.rpc("list_teacher_guardian_appointments");
   if (error) throw new Error("No se pudieron cargar las citaciones.");
   const appointments = (data ?? []) as unknown as Appointment[];
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
       <div className="mx-auto max-w-5xl space-y-6">
-        <Link href={isGuardian ? `/dashboard/${slug}/portal` : isPrefect ? `/dashboard/${slug}/prefect` : `/dashboard/${slug}/teaching`}
+        <Link href={isSuperadminWorkspace ? `/dashboard/${slug}` : isGuardian ? `/dashboard/${slug}/portal` : isPrefect ? `/dashboard/${slug}/prefect` : `/dashboard/${slug}/teaching`}
           className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700">
           <ArrowLeft size={16} /> Volver
         </Link>
@@ -81,10 +101,10 @@ export default async function AppointmentsPage({
           <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-indigo-100">
             <CalendarClock size={14} /> COMUNICACIÓN INSTITUCIONAL
           </span>
-          <h1 className="mt-5 text-3xl font-bold tracking-tight">{isGuardian ? "Mis citaciones" : "Seguimiento de citaciones"}</h1>
+          <h1 className="mt-5 text-3xl font-bold tracking-tight">{isSuperadminWorkspace ? "Supervisión institucional de citaciones" : isGuardian ? "Mis citaciones" : "Seguimiento de citaciones"}</h1>
           <p className="mt-2 text-sm leading-6 text-indigo-100">{institution.display_name} · Solicitudes de entrevista entre responsables institucionales y familias.</p>
         </header>
-        {!isGuardian ? <div><Link href={`/dashboard/${slug}/appointments/new`} className="inline-flex items-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-800">Nueva citación</Link></div> : null}
+        {!isGuardian && !isSuperadminWorkspace ? <div><Link href={`/dashboard/${slug}/appointments/new`} className="inline-flex items-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-800">Nueva citación</Link></div> : null}
  
 
         {query.created ? <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">La citación fue enviada al tutor correctamente.</p> : null}
@@ -127,13 +147,14 @@ export default async function AppointmentsPage({
                     </form>
                   </div>
                 ) : null}
-                {(isTeacher || isPrefect) && (appointment.status === "confirmed" || appointment.status === "requested") ? (
+                {(isTeacher || isPrefect || isSuperadminWorkspace) && (appointment.status === "confirmed" || appointment.status === "requested") ? (
                   <div className="mt-4 flex flex-wrap gap-2">
                     {appointment.status === "confirmed" ? (
                       <form action={updateAppointmentStatus}>
                         <input type="hidden" name="slug" value={slug} />
                         <input type="hidden" name="appointment_id" value={appointment.appointment_id} />
                         <input type="hidden" name="status" value="completed" />
+                        {isSuperadminWorkspace ? <label className="block w-full text-xs font-medium text-slate-600">Motivo de supervisión<input name="superadmin_reason" required minLength={12} maxLength={1000} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="Explicá por qué se actualiza esta citación"/></label> : null}
                         <button className="inline-flex items-center gap-2 rounded-lg bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-violet-800"><ClipboardCheck size={16} /> Marcar realizada</button>
                       </form>
                     ) : null}
@@ -141,6 +162,7 @@ export default async function AppointmentsPage({
                       <input type="hidden" name="slug" value={slug} />
                       <input type="hidden" name="appointment_id" value={appointment.appointment_id} />
                       <input type="hidden" name="status" value="cancelled" />
+                      {isSuperadminWorkspace ? <label className="block w-full text-xs font-medium text-slate-600">Motivo de supervisión<input name="superadmin_reason" required minLength={12} maxLength={1000} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="Explicá por qué se cancela esta citación"/></label> : null}
                       <button className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar citación</button>
                     </form>
                   </div>
