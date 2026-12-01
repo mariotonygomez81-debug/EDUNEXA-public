@@ -248,6 +248,7 @@ for (const token of [
   "audit delete unexpectedly succeeded",
 ]) assert.ok(workspaceAssertions.includes(token), "Missing workspace lifecycle assertion: " + token);
 assert.ok(workspaceRunner.includes("20261201120000_superadmin_full_institution_workspace.sql"));
+assert.ok(workspaceWorkflow.includes("20261201120000_superadmin_full_institution_workspace.sql"), "Authenticated local Supabase E2E must apply the institutional workspace migration before browser tests");
 assert.ok(workspaceRunner.includes("superadmin-institution-workspace.assertions.sql"));
 assert.ok(importEdge.includes(validEmailPattern), "Edge invitation validation must use a correctly escaped email pattern");
 assert.ok(api.includes(validEmailPattern), "Platform invitation API must use a correctly escaped email pattern");
@@ -271,6 +272,7 @@ const workspaceClassroomList = read("../src/app/dashboard/[slug]/classroom/page.
 const workspaceClassroomDetail = read("../src/app/dashboard/[slug]/classroom/[classroomId]/page.tsx");
 const workspaceClassroomActions = read("../src/app/dashboard/[slug]/classroom/[classroomId]/actions.ts");
 const workspaceFixture = read("../scripts/fixtures/superadmin-control-plane-postgres.sql");
+const workspaceWorkflow = read("../.github/workflows/ci.yml");
 
 assert.ok(workspaceMigration.includes("platform_resolve_institution_workspace_by_slug"));
 assert.ok(workspaceMigration.includes("p_permission_key = any (array["), "Superadmin workspace permissions must use an explicit allowlist");
