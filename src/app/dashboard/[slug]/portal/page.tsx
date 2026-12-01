@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, Bell, BookOpen, CalendarCheck, CheckCheck, FileText, GraduationCap, MessageCircle, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 type PublishedReportCard = {
   workflow_id: string;
@@ -215,6 +216,44 @@ export default async function StudentFamilyPortal({ params }: { params: Promise<
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  if (isPlatformSuperAdmin(user)) {
+    const platformRpc = supabase as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }> };
+    const resolved = await platformRpc.rpc("platform_resolve_institution_workspace_by_slug", { p_slug: slug });
+    const context = resolved.data && typeof resolved.data === "object" ? resolved.data as { status?: string; identity_mode?: string; institution?: { id?: string; display_name?: string } } : null;
+    if (resolved.error || context?.status !== "active" || context.identity_mode !== "global_superadmin" || !context.institution?.id || !context.institution.display_name) redirect("/dashboard/platform");
+    const institutionId = context.institution.id;
+    const [{ data: studentRows, error: studentError }, { data: linkRows, error: linkError }] = await Promise.all([
+      supabase.from("students").select("id,first_name,last_name,student_number").eq("institution_id", institutionId).order("last_name").order("first_name").limit(200),
+      supabase.from("student_guardians").select("student_id").eq("institution_id", institutionId),
+    ]);
+    const links = new Map<string, number>();
+    for (const link of linkRows ?? []) links.set(link.student_id, (links.get(link.student_id) ?? 0) + 1);
+    return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
+      <div className="mx-auto max-w-6xl space-y-6">
+        <Link href={`/dashboard/${slug}`} className="text-sm font-medium text-slate-500 hover:text-violet-700">← Volver al escritorio institucional</Link>
+        <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-violet-900 p-7 text-white shadow-sm">
+          <span className="text-xs font-bold tracking-[.18em] text-indigo-200">SUPERVISIÓN GLOBAL · PORTAL TUTOR</span>
+          <h1 className="mt-4 text-3xl font-bold">Vinculaciones familiares</h1>
+          <p className="mt-2 text-sm text-indigo-100">{context.institution.display_name} · Vista institucional de relaciones alumno–tutor, sin suplantar cuentas familiares.</p>
+        </header>
+        {(studentError || linkError) && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">La política de datos no permitió cargar toda la información. No se intentó eludir RLS.</p>}
+        <section className="grid gap-3 sm:grid-cols-3">
+          <article className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs font-semibold uppercase text-slate-500">Alumnos consultados</p><p className="mt-2 text-3xl font-bold">{studentRows?.length ?? 0}</p></article>
+          <article className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs font-semibold uppercase text-slate-500">Vínculos familiares</p><p className="mt-2 text-3xl font-bold">{linkRows?.length ?? 0}</p></article>
+          <article className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs font-semibold uppercase text-slate-500">Alumnos vinculados</p><p className="mt-2 text-3xl font-bold">{links.size}</p></article>
+        </section>
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="border-b border-slate-200 p-5"><h2 className="font-bold">Estado de vinculación por alumno</h2><p className="mt-1 text-sm text-slate-500">Vista de supervisión; no expone sesiones ni datos de acceso de tutores.</p></div>
+          <div className="divide-y divide-slate-100">{(studentRows ?? []).map(student => <div key={student.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+            <div><p className="font-semibold">{student.last_name}, {student.first_name}</p><p className="text-xs text-slate-500">Matrícula: {student.student_number || "Sin número"}</p></div>
+            <span className="rounded-full border border-slate-200 px-3 py-1 text-xs font-semibold">{links.get(student.id) ?? 0} vínculo(s)</span>
+          </div>)}</div>
+        </section>
+        <div className="flex flex-wrap gap-3"><Link href={`/dashboard/${slug}/students`} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold">Abrir legajos de alumnos</Link><Link href={`/dashboard/${slug}/appointments`} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold">Ver citaciones</Link></div>
+      </div>
+    </main>;
+  }
 
   const { data: institution } = await supabase.from("institutions")
     .select("id,display_name").eq("slug", slug).eq("status", "active").maybeSingle();
