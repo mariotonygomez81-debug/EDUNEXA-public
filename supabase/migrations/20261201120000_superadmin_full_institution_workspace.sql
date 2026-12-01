@@ -157,6 +157,24 @@ begin
    order by created_at desc limit 1;
 
   if not found then
+    select * into v_row
+      from private.platform_superadmin_workspaces
+     where actor_user_id=v_actor and institution_id=p_institution_id
+       and status='expired'
+     order by expires_at desc limit 1;
+    if found then
+      perform private.platform_audit_append(
+        'platform.superadmin.workspace.expire','institution_workspace',v_row.id::text,
+        v_row.institution_id,'El contexto institucional alcanzó su vencimiento',
+        'superadmin-workspace-expire-'||pg_catalog.gen_random_uuid()::text,
+        'success',jsonb_build_object('expired_at',v_row.expires_at)
+      );
+      return jsonb_build_object(
+        'workspace_id',v_row.id,'institution_id',v_row.institution_id,
+        'reason',v_row.reason,'status','expired','expires_at',v_row.expires_at,
+        'identity_mode','global_superadmin'
+      );
+    end if;
     raise exception using errcode='42501', message='superadmin_workspace_expired_or_missing';
   end if;
 
