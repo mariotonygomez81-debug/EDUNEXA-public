@@ -11,13 +11,13 @@ VALUES ('00000000-0000-4000-8000-000000000001','{"platform_role":"superadmin"}':
 ON CONFLICT(id) DO UPDATE SET raw_app_meta_data=auth.users.raw_app_meta_data || EXCLUDED.raw_app_meta_data;
 SELECT set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
 SELECT set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000001","app_metadata":{"platform_role":"superadmin"}}',false);
-DO $
+DO $$
 BEGIN
   IF auth.uid() IS DISTINCT FROM '00000000-0000-4000-8000-000000000001'::uuid
     OR (SELECT raw_app_meta_data->>'platform_role' FROM auth.users WHERE id=auth.uid()) IS DISTINCT FROM 'superadmin' THEN
     RAISE EXCEPTION 'synthetic Superadmin Auth identity was not seeded correctly';
   END IF;
-END $;
+END $$;
 
 INSERT INTO public.institutions(display_name,legal_name,slug,status)
 VALUES ('Workspace sintético','Workspace sintético S.A.','workspace-sintetico','active')
