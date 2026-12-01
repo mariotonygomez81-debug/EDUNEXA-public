@@ -241,26 +241,6 @@ export async function GET(request: Request, route: RouteContext) {
     if (result.error) return rpcErrorResponse(result.error);
     return json({ administrators: result.data ?? [] });
   }
-  if (segments.length === 1 && segments[0] === "workspaces") {
-    const action = text(body.action);
-    if (action !== "start") return json({ error: "Acción de contexto institucional no válida." }, 400);
-    const institutionId = text(body.institutionId);
-    const reason = text(body.reason);
-    const durationMinutes = Number(body.durationMinutes);
-    if (!validUuid(institutionId) || !requiredReason(reason)
-      || !Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 240) {
-      return json({ error: "Institución, motivo y duración entre 5 y 240 minutos son obligatorios." }, 400);
-    }
-    const result = await platformRpc(auth.supabase, "platform_start_institution_workspace", {
-      p_institution_id: institutionId,
-      p_reason: reason,
-      p_expires_at: new Date(Date.now() + durationMinutes * 60_000).toISOString(),
-      p_request_id: requestIdValue,
-    });
-    if (result.error) return rpcErrorResponse(result.error);
-    return json({ workspace: result.data });
-  }
-
   if (segments.length === 3 && segments[0] === "identities" && validUuid(segments[1])
     && segments[2] === "coverage-exports") {
     const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit") ?? "20") || 20));
@@ -352,6 +332,26 @@ export async function POST(request: Request, route: RouteContext) {
   const requestIdValue = requestId();
   const key = idempotencyKey(request);
   let result: Awaited<ReturnType<typeof platformRpc>>;
+
+  if (segments.length === 1 && segments[0] === "workspaces") {
+    const action = text(body.action);
+    if (action !== "start") return json({ error: "Acción de contexto institucional no válida." }, 400);
+    const institutionId = text(body.institutionId);
+    const reason = text(body.reason);
+    const durationMinutes = Number(body.durationMinutes);
+    if (!validUuid(institutionId) || !requiredReason(reason)
+      || !Number.isInteger(durationMinutes) || durationMinutes < 5 || durationMinutes > 240) {
+      return json({ error: "Institución, motivo y duración entre 5 y 240 minutos son obligatorios." }, 400);
+    }
+    const workspace = await platformRpc(auth.supabase, "platform_start_institution_workspace", {
+      p_institution_id: institutionId,
+      p_reason: reason,
+      p_expires_at: new Date(Date.now() + durationMinutes * 60_000).toISOString(),
+      p_request_id: requestIdValue,
+    });
+    if (workspace.error) return rpcErrorResponse(workspace.error);
+    return json({ workspace: workspace.data });
+  }
 
   if (segments.length === 3 && segments[0] === "identities" && validUuid(segments[1])
     && segments[2] === "coverage-exports") {
