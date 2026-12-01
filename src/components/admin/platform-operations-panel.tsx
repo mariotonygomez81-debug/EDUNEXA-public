@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, Loader2, Play, RefreshCw, ShieldCheck } from "lucide-react";
 
+const leaseHasExpired = (value: string) => new Date(value).getTime() <= Date.now();
+
 type Institution = { id: string; display_name: string; legal_name: string; slug: string };
 type CloneJob = {
   id: string; source_institution_id: string; target_institution_id: string;
