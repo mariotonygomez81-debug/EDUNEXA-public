@@ -3999,6 +3999,31 @@ export type Database = {
         }
         Returns: boolean
       }
+      platform_create_administrative_record: {
+        Args: {
+          p_institution_id: string
+          p_category: string
+          p_record_code: string | null
+          p_title: string
+          p_description: string
+          p_record_date: string
+          p_due_date: string | null
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: string
+      }
+      platform_update_administrative_record: {
+        Args: {
+          p_institution_id: string
+          p_record_id: string
+          p_status: string
+          p_resolution_notes: string | null
+          p_reason: string
+          p_request_id: string
+        }
+        Returns: boolean
+      }
       platform_list_workspace_conversations: {
         Args: { p_institution_id: string }
         Returns: {
