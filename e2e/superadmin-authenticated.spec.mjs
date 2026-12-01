@@ -181,7 +181,6 @@ test("two independent authenticated Superadmins govern privileges, invitations a
   // Audit evidence is read through the authenticated platform endpoint.
   const audit = await api(a.page, "/api/platform/audit?limit=100");
   assertStatus(audit, 200, "global audit endpoint");
-  const actions = new Set(audit.payload.events.map((event) => event.action));
   for (const action of [
     "platform.superadmin.change.request",
     "platform.superadmin.change.approve",
@@ -189,7 +188,9 @@ test("two independent authenticated Superadmins govern privileges, invitations a
     "platform.institution.admin.invite",
     "platform.institution.admin.approve",
   ]) {
-    expect(actions.has(action), `audit event ${action} must be visible`).toBe(true);
+    const matching = await api(a.page, `/api/platform/audit?limit=100&action=${encodeURIComponent(action)}`);
+    assertStatus(matching, 200, `audit filter for ${action}`);
+    expect(matching.payload.events.length, `audit event ${action} must be visible`).toBeGreaterThan(0);
   }
 
   await targetRevoked.context.close();
