@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
 
 function field(formData: FormData, key: string) {
@@ -9,7 +11,26 @@ function field(formData: FormData, key: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-async function getContext(slug: string) {
+async function getContext(slug: string, action: "prefect_novelties.create" | "prefect_novelties.update") {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  if (isPlatformSuperAdmin(user)) {
+    const { data: workspace, error: workspaceError } = await supabase.rpc(
+      "platform_resolve_institution_workspace_by_slug", { p_slug: slug },
+    );
+    const resolved = workspace && typeof workspace === "object"
+      ? workspace as { status?: string; identity_mode?: string }
+      : null;
+    if (workspaceError || resolved?.status !== "active" || resolved.identity_mode !== "global_superadmin") {
+      const { error: auditError } = await supabase.rpc("platform_audit_rejected_module_action", {
+        p_module_key: "prefect_novelties", p_action_key: action,
+        p_institution_slug: slug.slice(0, 80),
+        p_request_id: `superadmin-prefect-${crypto.randomUUID()}`,
+      });
+      redirect(`/dashboard/${encodeURIComponent(slug)}/prefect/novelties?error=${auditError ? "audit" : "read_only"}`);
+    }
+  }
   return requireInstitutionActionContext(slug, "prefect_notes.manage");
 }
 
@@ -30,7 +51,7 @@ export async function createPrefectNovelty(formData: FormData) {
       (eventDate && !/^\d{4}-\d{2}-\d{2}$/.test(eventDate))) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/prefect/novelties?error=invalid`);
   }
-  const { supabase, user, institution, isSuperadminWorkspace } = await getContext(slug);
+  const { supabase, user, institution, isSuperadminWorkspace } = await getContext(slug, "prefect_novelties.create");
   if (isSuperadminWorkspace) {
     if (superadminReason.length < 12 || superadminReason.length > 1000) {
       redirect(`/dashboard/${slug}/prefect/novelties?error=reason`);
@@ -72,7 +93,7 @@ export async function updatePrefectNovelty(formData: FormData) {
   if (!slug || !id || !["open","in_progress","resolved"].includes(status) || followUp.length > 3000) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/prefect/novelties?error=invalid`);
   }
-  const { supabase, institution, isSuperadminWorkspace } = await getContext(slug);
+  const { supabase, institution, isSuperadminWorkspace } = await getContext(slug, "prefect_novelties.update");
   if (isSuperadminWorkspace) {
     if (superadminReason.length < 12 || superadminReason.length > 1000) {
       redirect(`/dashboard/${slug}/prefect/novelties?error=reason`);
