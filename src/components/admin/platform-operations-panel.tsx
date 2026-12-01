@@ -99,7 +99,7 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
   ), [delegations, reconciliationInstitution, reconciliationStatus, matchesReconciliation]);
 
   const expiredCloneLeases = reconciledClones.filter((job) =>
-    job.status === "running" && !!job.lease_expires_at && new Date(job.lease_expires_at).getTime() <= Date.now() && job.attempt_count < 3
+    job.status === "running" && !!job.lease_expires_at && leaseHasExpired(job.lease_expires_at) && job.attempt_count < 3
   );
   const exhaustedCloneJobs = reconciledClones.filter((job) => job.status === "failed");
   const failedCopilotPlans = reconciledPlans.filter((item) => item.status === "failed");
