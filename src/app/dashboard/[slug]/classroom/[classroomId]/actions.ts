@@ -19,7 +19,7 @@ async function classroomContext(slug: string) {
     const client = supabase as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }> };
     const resolved = await client.rpc("platform_resolve_institution_workspace_by_slug", { p_slug: slug });
     const context = resolved.data && typeof resolved.data === "object" ? resolved.data as { status?: string; identity_mode?: string } : null;
-    if (!resolved.error && context?.status === "active" && context.identity_mode === "global_superadmin") return { supabase };
+    if (!resolved.error && context?.status === "active" && context.identity_mode === "global_superadmin") return { supabase, isSuperadminWorkspace: true };
     redirect("/dashboard/platform");
   }
 
@@ -30,14 +30,16 @@ async function classroomContext(slug: string) {
     .eq("institution_id", institution.id).eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (!membership) redirect("/dashboard");
 
-  return { supabase };
+  return { supabase, isSuperadminWorkspace: false };
 }
 
 export async function createClassroomMaterial(formData: FormData): Promise<{ok:boolean;message:string}> {
  const slug=field(formData,"slug"), classroomId=field(formData,"classroom_id"), title=field(formData,"title"), body=field(formData,"body"), publish=field(formData,"publish")==="on";
  if(!slug||!/^[0-9a-f-]{36}$/i.test(classroomId)||title.length<3||title.length>160||body.length>20000) return {ok:false,message:"Revisá el título y el contenido del material."};
- const {supabase}=await classroomContext(slug);
- const {error}=await supabase.rpc("create_classroom_material",{p_classroom_id:classroomId,p_title:title,p_body:body||null,p_publish:publish});
+ const {supabase,isSuperadminWorkspace}=await classroomContext(slug);
+ const reason=field(formData,"superadmin_reason");
+ if(isSuperadminWorkspace&&(reason.length<12||reason.length>1000))return {ok:false,message:"El motivo de supervisión debe tener entre 12 y 1000 caracteres."};
+ const {error}=await supabase.rpc("create_classroom_material",{p_classroom_id:classroomId,p_title:title,p_body:body||null,p_publish:publish,p_reason:isSuperadminWorkspace?reason:null,p_request_id:isSuperadminWorkspace?`superadmin-classroom-material-create-${crypto.randomUUID()}`:null});
  if(error) return {ok:false,message:"No se pudo publicar el material. Verificá tus permisos e intentá nuevamente."};
  revalidatePath(`/dashboard/${slug}/classroom`); revalidatePath(`/dashboard/${slug}/classroom/${classroomId}`);
  return {ok:true,message:"Material guardado correctamente."};
@@ -46,8 +48,10 @@ export async function createClassroomAssignment(formData: FormData): Promise<{ok
  const slug=field(formData,"slug"), classroomId=field(formData,"classroom_id"), title=field(formData,"title"), instructions=field(formData,"instructions"), dueRaw=field(formData,"due_at"), gradingMode=field(formData,"grading_mode"), publish=field(formData,"publish")==="on";
  const maxScore=gradingMode==="graded"?100:gradingMode==="ungraded"?null:NaN, dueAt=dueRaw?new Date(dueRaw):null;
  if(!slug||!/^[0-9a-f-]{36}$/i.test(classroomId)||title.length<3||title.length>160||instructions.length>20000||(maxScore!==100&&maxScore!==null)||(dueRaw&&(!dueAt||Number.isNaN(dueAt.getTime())))) return {ok:false,message:"Revisá el título, la fecha límite y el puntaje máximo."};
- const {supabase}=await classroomContext(slug);
- const {error}=await supabase.rpc("create_classroom_assignment",{p_classroom_id:classroomId,p_title:title,p_instructions:instructions||null,p_due_at:dueAt?.toISOString()??null,p_max_score:maxScore,p_publish:publish});
+ const {supabase,isSuperadminWorkspace}=await classroomContext(slug);
+ const reason=field(formData,"superadmin_reason");
+ if(isSuperadminWorkspace&&(reason.length<12||reason.length>1000))return {ok:false,message:"El motivo de supervisión debe tener entre 12 y 1000 caracteres."};
+ const {error}=await supabase.rpc("create_classroom_assignment",{p_classroom_id:classroomId,p_title:title,p_instructions:instructions||null,p_due_at:dueAt?.toISOString()??null,p_max_score:maxScore,p_publish:publish,p_reason:isSuperadminWorkspace?reason:null,p_request_id:isSuperadminWorkspace?`superadmin-classroom-assignment-create-${crypto.randomUUID()}`:null});
  if(error) return {ok:false,message:"No se pudo crear la actividad. Verificá tus permisos e intentá nuevamente."};
  revalidatePath(`/dashboard/${slug}/classroom`); revalidatePath(`/dashboard/${slug}/classroom/${classroomId}`);
  return {ok:true,message:"Actividad creada correctamente."};
@@ -91,8 +95,10 @@ export async function rotateClassroomInvite(formData: FormData): Promise<{ok:boo
 export async function updateClassroomMaterial(formData: FormData): Promise<{ok:boolean;message:string}> {
  const slug=field(formData,"slug"), classroomId=field(formData,"classroom_id"), materialId=field(formData,"material_id"), title=field(formData,"title"), body=field(formData,"body"), publish=field(formData,"publish")==="on";
  if(!slug||!/^[0-9a-f-]{36}$/i.test(classroomId)||!/^[0-9a-f-]{36}$/i.test(materialId)||title.length<3||title.length>160||body.length>20000) return {ok:false,message:"Revisá el título y el contenido del material."};
- const {supabase}=await classroomContext(slug);
- const {error}=await supabase.rpc("update_classroom_material",{p_classroom_id:classroomId,p_material_id:materialId,p_title:title,p_body:body||null,p_publish:publish});
+ const {supabase,isSuperadminWorkspace}=await classroomContext(slug);
+ const reason=field(formData,"superadmin_reason");
+ if(isSuperadminWorkspace&&(reason.length<12||reason.length>1000))return {ok:false,message:"El motivo de supervisión debe tener entre 12 y 1000 caracteres."};
+ const {error}=await supabase.rpc("update_classroom_material",{p_classroom_id:classroomId,p_material_id:materialId,p_title:title,p_body:body||null,p_publish:publish,p_reason:isSuperadminWorkspace?reason:null,p_request_id:isSuperadminWorkspace?`superadmin-classroom-material-update-${crypto.randomUUID()}`:null});
  if(error) return {ok:false,message:"No se pudo actualizar el material. Puede que no tengas permisos."};
  revalidatePath(`/dashboard/${slug}/classroom/${classroomId}`);
  return {ok:true,message:"Material actualizado correctamente."};
@@ -101,8 +107,10 @@ export async function updateClassroomAssignment(formData: FormData): Promise<{ok
  const slug=field(formData,"slug"), classroomId=field(formData,"classroom_id"), assignmentId=field(formData,"assignment_id"), title=field(formData,"title"), instructions=field(formData,"instructions"), dueRaw=field(formData,"due_at"), gradingMode=field(formData,"grading_mode"), publish=field(formData,"publish")==="on";
  const maxScore=gradingMode==="graded"?100:gradingMode==="ungraded"?null:NaN, dueAt=dueRaw?new Date(dueRaw):null;
  if(!slug||!/^[0-9a-f-]{36}$/i.test(classroomId)||!/^[0-9a-f-]{36}$/i.test(assignmentId)||title.length<3||title.length>160||instructions.length>20000||(maxScore!==100&&maxScore!==null)||(dueRaw&&(!dueAt||Number.isNaN(dueAt.getTime())))) return {ok:false,message:"Revisá los datos de la actividad."};
- const {supabase}=await classroomContext(slug);
- const {error}=await supabase.rpc("update_classroom_assignment",{p_classroom_id:classroomId,p_assignment_id:assignmentId,p_title:title,p_instructions:instructions||null,p_due_at:dueAt?.toISOString()??null,p_max_score:maxScore,p_publish:publish});
+ const {supabase,isSuperadminWorkspace}=await classroomContext(slug);
+ const reason=field(formData,"superadmin_reason");
+ if(isSuperadminWorkspace&&(reason.length<12||reason.length>1000))return {ok:false,message:"El motivo de supervisión debe tener entre 12 y 1000 caracteres."};
+ const {error}=await supabase.rpc("update_classroom_assignment",{p_classroom_id:classroomId,p_assignment_id:assignmentId,p_title:title,p_instructions:instructions||null,p_due_at:dueAt?.toISOString()??null,p_max_score:maxScore,p_publish:publish,p_reason:isSuperadminWorkspace?reason:null,p_request_id:isSuperadminWorkspace?`superadmin-classroom-assignment-update-${crypto.randomUUID()}`:null});
  if(error) return {ok:false,message:"No se pudo actualizar la actividad. Verificá las calificaciones y permisos."};
  revalidatePath(`/dashboard/${slug}/classroom/${classroomId}`);
  return {ok:true,message:"Actividad actualizada correctamente."};
