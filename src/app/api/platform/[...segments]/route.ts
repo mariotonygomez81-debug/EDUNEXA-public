@@ -830,7 +830,7 @@ export async function POST(request: Request, route: RouteContext) {
       p_plan_id: segments[2], p_request_id: requestIdValue, p_idempotency_key: key,
     });
     if (result.error) return rpcErrorResponse(result.error);
-    return json({ approval: result.data, executionEnabled: true, executionScope: "GitHub only: repository inspection and CI dispatch on feature/EDUNEXA-MODELES; no branches, PRs, Supabase, Render or deployments" });
+    return json({ approval: result.data, executionEnabled: true, executionScope: "GitHub inspection/CI, approved versioned migrations to the configured Supabase project, and deployment of the configured EDUNEXA Render service after verifying its branch" });
   }
 
   if (segments.length === 2 && segments[0] === "copilot" && segments[1] === "plans") {
