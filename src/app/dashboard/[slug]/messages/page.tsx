@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, MessageCircle, MessagesSquare, Plus, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { createDirectConversation } from "./actions";
 
 type Contact = {
@@ -13,9 +14,11 @@ type Contact = {
 type Conversation = {
   conversation_id: string;
   subject: string | null;
-  counterpart_membership_id: string;
-  counterpart_name: string;
-  counterpart_role_keys: string[];
+  counterpart_membership_id?: string;
+  counterpart_name?: string;
+  counterpart_role_keys?: string[];
+  participants?: string[];
+  message_count?: number;
   last_message_body: string | null;
   last_message_at: string | null;
   unread_count: number;
@@ -57,19 +60,37 @@ export default async function MessagesPage({
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: institution } = await supabase.from("institutions")
-    .select("id,display_name").eq("slug", slug).maybeSingle();
+  const isGlobalSuperadmin = isPlatformSuperAdmin(user);
+  let institution: { id: string; display_name: string } | null = null;
+  let isSuperadminWorkspace = false;
+  if (isGlobalSuperadmin) {
+    const { data: workspace, error: workspaceError } = await supabase.rpc(
+      "platform_resolve_institution_workspace_by_slug", { p_slug: slug },
+    );
+    const resolved = workspace && typeof workspace === "object"
+      ? workspace as { status?: string; identity_mode?: string; institution?: { id?: string; display_name?: string } }
+      : null;
+    if (workspaceError || resolved?.status !== "active" || resolved.identity_mode !== "global_superadmin"
+      || !resolved.institution?.id || !resolved.institution.display_name) redirect("/dashboard/platform");
+    institution = { id: resolved.institution.id, display_name: resolved.institution.display_name };
+    isSuperadminWorkspace = true;
+  } else {
+    const { data } = await supabase.from("institutions")
+      .select("id,display_name").eq("slug", slug).eq("status", "active").maybeSingle();
+    institution = data;
+  }
   if (!institution) redirect("/dashboard");
-
-  const { data: membership } = await supabase.from("memberships")
+  const { data: membership } = isSuperadminWorkspace ? { data: null } : await supabase.from("memberships")
     .select("id").eq("institution_id", institution.id)
     .eq("user_id", user.id).eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
+  if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
 
-  const [contactsResult, conversationsResult] = await Promise.all([
-    supabase.rpc("list_messageable_contacts", { p_institution_id: institution.id }),
-    supabase.rpc("list_my_conversations", { p_institution_id: institution.id }),
-  ]);
+  const contactsResult = isSuperadminWorkspace
+    ? { data: [] as Contact[], error: null }
+    : await supabase.rpc("list_messageable_contacts", { p_institution_id: institution.id });
+  const conversationsResult = isSuperadminWorkspace
+    ? await supabase.rpc("platform_list_workspace_conversations", { p_institution_id: institution.id })
+    : await supabase.rpc("list_my_conversations", { p_institution_id: institution.id });
 
   const contacts = (contactsResult.data ?? []) as Contact[];
   const initialSubject = query.subject === "citation" ? "Solicitud de citación" : "";
@@ -88,7 +109,7 @@ export default async function MessagesPage({
           </span>
           <h1 className="mt-5 text-3xl font-bold tracking-tight">Mensajes</h1>
           <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">
-            Conversaciones privadas dentro de {institution.display_name}, limitadas a los vínculos y permisos de tu perfil.
+            {isSuperadminWorkspace ? "Supervisión de conversaciones institucionales con acceso de solo lectura y registro de auditoría." : `Conversaciones privadas dentro de ${institution.display_name}, limitadas a los vínculos y permisos de tu perfil.`}
           </p>
         </header>
 
@@ -102,7 +123,7 @@ export default async function MessagesPage({
           </div>
         ) : null}
 
-        <section className="student-panel rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        {!isSuperadminWorkspace ? <section className="student-panel rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="mb-5 flex items-center gap-3">
             <div className="rounded-xl bg-violet-100 p-3 text-violet-700"><Plus size={21} /></div>
             <div>
@@ -145,11 +166,11 @@ export default async function MessagesPage({
               No hay contactos disponibles dentro del alcance de tu perfil.
             </p>
           )}
-        </section>
+        </section> : <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900"><strong>Modo de supervisión · Solo lectura</strong><p className="mt-1">El Superadministrador puede consultar conversaciones dentro del contexto temporal. No se incorpora como participante ni envía mensajes en nombre de otra persona.</p></section>}
 
         <section className="student-stagger space-y-4">
           <div>
-            <h2 className="text-xl font-semibold text-slate-900">Tus conversaciones</h2>
+            <h2 className="text-xl font-semibold text-slate-900">{isSuperadminWorkspace ? "Conversaciones institucionales" : "Tus conversaciones"}</h2>
             <p className="text-sm text-slate-500">Los mensajes y las confirmaciones de lectura son privados para sus participantes.</p>
           </div>
 
@@ -166,8 +187,8 @@ export default async function MessagesPage({
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="rounded-full bg-indigo-100 p-3 text-indigo-700"><MessageCircle size={20} /></div>
                     <div className="min-w-0">
-                      <p className="font-semibold text-slate-900">{conversation.counterpart_name}</p>
-                      <p className="text-xs text-slate-500">{roleText(conversation.counterpart_role_keys)}</p>
+                      <p className="font-semibold text-slate-900">{isSuperadminWorkspace ? (conversation.participants ?? []).join(" · ") : conversation.counterpart_name}</p>
+                      {isSuperadminWorkspace ? <p className="text-xs text-slate-500">{conversation.message_count ?? 0} mensajes · supervisión auditada</p> : <p className="text-xs text-slate-500">{roleText(conversation.counterpart_role_keys ?? [])}</p>}
                       <p className="mt-1 truncate text-sm text-slate-600">
                         {conversation.subject || "Conversación"}{conversation.last_message_body ? ` · ${conversation.last_message_body}` : ""}
                       </p>
@@ -175,9 +196,9 @@ export default async function MessagesPage({
                   </div>
                   <div className="ml-auto flex items-center gap-3">
                     <time className="text-xs text-slate-500">{formatDate(conversation.last_message_at)}</time>
-                    {conversation.unread_count > 0 ? (
+                    {!isSuperadminWorkspace && (conversation.unread_count ?? 0) > 0 ? (
                       <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-violet-700 px-2 py-1 text-xs font-bold text-white">
-                        {conversation.unread_count}
+                        {conversation.unread_count ?? 0}
                       </span>
                     ) : null}
                   </div>
@@ -187,7 +208,7 @@ export default async function MessagesPage({
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
               <ShieldCheck className="mx-auto text-slate-300" size={30} />
-              <p className="mt-3 text-sm text-slate-500">Todavía no tenés conversaciones.</p>
+              <p className="mt-3 text-sm text-slate-500">{isSuperadminWorkspace ? "Todavía no hay conversaciones institucionales." : "Todavía no tenés conversaciones."}</p>
             </div>
           )}
         </section>
