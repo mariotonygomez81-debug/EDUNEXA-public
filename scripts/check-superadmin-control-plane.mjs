@@ -179,7 +179,7 @@ assert.ok(superadminTestRunner.includes("20261125203000_expand_institution_profi
 assert.ok(postgresFixture.includes("CREATE SCHEMA IF NOT EXISTS storage") && postgresFixture.includes("c.relname = 'buckets'"), "Ephemeral fixture must provide the isolated storage bucket catalog");
 assert.ok(postgresAssertions.includes("institution profile update did not persist the complete synthetic profile"), "Ephemeral suite must test profile persistence");
 assert.ok(postgresAssertions.includes("institution inventory did not return the complete profile to the console"), "Ephemeral suite must test profile inventory fields");
-assert.ok(!api.includes("supabase: [") && !api.includes("render: ["), "Copilot must not generate hosted Supabase or Render execution steps");
+assert.ok(api.includes('supabase: ["apply_repository_migration"]') && api.includes('render: ["deploy_integration_branch"]'), "Copilot must generate only the approved versioned-migration and configured-service deployment steps");
 assert.ok(!api.includes("create_pull_request"), "Copilot prompt and allowlist must prohibit pull requests");
 assert.ok(adminInviteMigration.includes("private.require_platform_superadmin()") && adminInviteMigration.includes("'invited'"), "Global administrator invitation must create a pending membership under trusted Superadmin authority");
 assert.ok(adminInviteMigration.includes("private.platform_idempotency_claim") && adminInviteMigration.includes("platform_audit_append("), "Administrator invitation must be idempotent and audited");
