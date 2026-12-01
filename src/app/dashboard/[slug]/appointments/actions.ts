@@ -25,6 +25,7 @@ export async function respondToAppointment(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  if (isPlatformSuperAdmin(user)) redirect("/dashboard/platform");
   const { data, error } = await supabase.rpc("respond_teacher_guardian_appointment", {
     p_appointment_id: appointmentId,
     p_response: response,
@@ -106,6 +107,7 @@ export async function createAppointment(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+  if (isPlatformSuperAdmin(user)) redirect("/dashboard/platform");
   const { data: institution } = await supabase.from("institutions")
     .select("id").eq("slug", slug).eq("status", "active").maybeSingle();
   if (!institution) redirect("/dashboard");
