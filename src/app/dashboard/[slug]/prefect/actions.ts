@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
 
 function field(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -11,19 +10,7 @@ function field(formData: FormData, key: string) {
 }
 
 async function getContext(slug: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: institution } = await supabase.from("institutions")
-    .select("id").eq("slug", slug).eq("status", "active").maybeSingle();
-  if (!institution) redirect("/dashboard");
-  const { data: membership } = await supabase.from("memberships")
-    .select("id").eq("institution_id", institution.id)
-    .eq("user_id", user.id).eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
-  const permissions = await getMembershipPermissions(supabase, membership.id);
-  if (!permissions.has("prefect_notes.manage")) redirect(`/dashboard/${slug}`);
-  return { supabase, user, institution, membership };
+  return requireInstitutionActionContext(slug, "prefect_notes.manage");
 }
 
 export async function createPrefectNovelty(formData: FormData) {
