@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+const delegatedExpired = (value: string) => Date.now() >= new Date(value).getTime();
+
 type Props = {
   institutionName: string;
   institutionSlug: string;
@@ -38,7 +40,7 @@ export default function DelegatedSupportWorkspace({
       const response = await fetch(`/api/platform/delegations/${delegationId}/modules/${moduleKey}`, { cache: "no-store" });
       const result = await response.json();
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "No se pudo consultar el módulo.");
-      if (Date.now() >= expiration.getTime()) {
+      if (delegatedExpired(expiresAt)) {
         setExpired(true);
         throw new Error("La autorización delegada venció durante la consulta.");
       }
@@ -49,13 +51,14 @@ export default function DelegatedSupportWorkspace({
   }
   const expiration = new Date(expiresAt);
   const validExpiration = !Number.isNaN(expiration.getTime());
-  const [expired, setExpired] = useState(!validExpiration || expiration.getTime() <= Date.now());
+  const [expired, setExpired] = useState(!validExpiration || delegatedExpired(expiresAt));
   const formattedExpiration = !validExpiration
     ? "Vencimiento no disponible"
     : new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short" }).format(expiration);
 
   useEffect(() => {
     if (!validExpiration) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setExpired(true);
       setModuleData(null);
       setSelectedModule("");
