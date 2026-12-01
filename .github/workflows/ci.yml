@@ -138,7 +138,15 @@ jobs:
             20261129210000_superadmin_audit_events_by_membership.sql \
             20261129220000_superadmin_identity_coverage_export_audit.sql \
             20261201050000_superadmin_change_approval_idempotency.sql \
-            20261201120000_superadmin_full_institution_workspace.sql; do
+            20261201120000_superadmin_full_institution_workspace.sql \
+            20261201130000_superadmin_operational_module_actions.sql \
+            20261201140000_superadmin_prefect_novelty_audited_actions.sql \
+            20261201150000_superadmin_administrative_record_audited_actions.sql \
+            20261201160000_superadmin_classroom_workspace_access.sql \
+            20261201170000_superadmin_classroom_content_audit.sql \
+            20261201171000_remove_unreasoned_classroom_rpc_overloads.sql \
+            20261201180000_superadmin_classroom_assignment_resources_audit.sql \
+            20261201190000_superadmin_module_read_audit.sql; do
             psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f "supabase/migrations/$migration"
           done
           psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -c "NOTIFY pgrst, 'reload schema';"
