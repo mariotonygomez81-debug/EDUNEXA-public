@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { ArrowUpRight, Globe2, Languages, LockKeyhole, Network, RefreshCw, Settings2, ShieldCheck } from "lucide-react";
 
 type SettingRow = {
@@ -195,7 +196,7 @@ export default function PlatformGlobalSettingsPanel() {
 
     <div className="grid gap-3 md:grid-cols-2">
       <article className="rounded-xl border border-white/10 bg-slate-950/45 p-4"><div className="flex items-center gap-2 text-violet-200"><Globe2 size={17}/><h3 className="text-sm font-semibold text-white">Ámbito global</h3></div><p className="mt-2 text-xs leading-5 text-slate-400">Estos valores son defaults de EDUNEXA. No alteran automáticamente los datos regionales ni las preferencias explícitas de cada institución.</p></article>
-      <article className="rounded-xl border border-white/10 bg-slate-950/45 p-4"><div className="flex items-center gap-2 text-violet-200"><Network size={17}/><h3 className="text-sm font-semibold text-white">Configuración institucional y clonación</h3></div><p className="mt-2 text-xs leading-5 text-slate-400">El perfil regional de cada colegio y los parámetros configuration-only mantienen su ámbito independiente.</p><a href="/dashboard/platform/institutions" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-violet-200">Abrir instituciones <ArrowUpRight size={13}/></a></article>
+      <article className="rounded-xl border border-white/10 bg-slate-950/45 p-4"><div className="flex items-center gap-2 text-violet-200"><Network size={17}/><h3 className="text-sm font-semibold text-white">Configuración institucional y clonación</h3></div><p className="mt-2 text-xs leading-5 text-slate-400">El perfil regional de cada colegio y los parámetros configuration-only mantienen su ámbito independiente.</p><Link href="/dashboard/platform/institutions" className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-violet-200">Abrir instituciones <ArrowUpRight size={13}/></Link></article>
     </div>
     <p className="text-[11px] leading-5 text-slate-500">Solo Superadministradores autenticados pueden acceder a estos contratos. Las operaciones se ejecutan en transacciones de base de datos y se registran en la bitácora append-only. Esta migración todavía debe aplicarse en un entorno autorizado antes de que la pantalla pueda leer o guardar valores.</p>
   </section>;
