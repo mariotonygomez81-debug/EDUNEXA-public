@@ -152,7 +152,7 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
     let subjects: string[] = [];
     if (roleKeys.includes("teacher")) {
       const { data: assignments } = await supabase.from("staff_assignments").select("course_subject_id")
-        .eq("institution_id", institution.id).eq("membership_id", membership.id).eq("assignment_type", "teacher")
+        .eq("institution_id", institution.id).eq("membership_id", membership!.id).eq("assignment_type", "teacher")
         .or(`starts_on.is.null,starts_on.lte.${today}`).or(`ends_on.is.null,ends_on.gte.${today}`);
       const subjectIds = [...new Set((assignments ?? []).map((item) => item.course_subject_id).filter((id): id is string => Boolean(id)))];
       if (subjectIds.length) {
