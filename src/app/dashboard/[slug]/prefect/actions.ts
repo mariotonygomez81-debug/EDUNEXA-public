@@ -11,6 +11,15 @@ function field(formData: FormData, key: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+async function auditRejectedPrefectAction(supabase: Awaited<ReturnType<typeof createClient>>, slug: string, action: "prefect_novelties.create" | "prefect_novelties.update") {
+  const { error } = await supabase.rpc("platform_audit_rejected_module_action", {
+    p_module_key: "prefect_novelties", p_action_key: action,
+    p_institution_slug: slug.slice(0, 80),
+    p_request_id: `superadmin-prefect-${crypto.randomUUID()}`,
+  });
+  return !error;
+}
+
 async function getContext(slug: string, action: "prefect_novelties.create" | "prefect_novelties.update") {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -54,7 +63,8 @@ export async function createPrefectNovelty(formData: FormData) {
   const { supabase, user, institution, isSuperadminWorkspace } = await getContext(slug, "prefect_novelties.create");
   if (isSuperadminWorkspace) {
     if (superadminReason.length < 12 || superadminReason.length > 1000) {
-      redirect(`/dashboard/${slug}/prefect/novelties?error=reason`);
+      const audited = await auditRejectedPrefectAction(supabase, slug, "prefect_novelties.create");
+      redirect(`/dashboard/${slug}/prefect/novelties?error=${audited ? "reason" : "audit"}`);
     }
     const platformRpc = supabase as unknown as {
       rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
@@ -65,7 +75,10 @@ export async function createPrefectNovelty(formData: FormData) {
       p_event_date: eventDate || new Date().toISOString().slice(0,10), p_reason: superadminReason,
       p_request_id: `superadmin-prefect-create-${crypto.randomUUID()}`,
     });
-    if (error || !data) redirect(`/dashboard/${slug}/prefect/novelties?error=save`);
+    if (error || !data) {
+      const audited = await auditRejectedPrefectAction(supabase, slug, "prefect_novelties.create");
+      redirect(`/dashboard/${slug}/prefect/novelties?error=${audited ? "save" : "audit"}`);
+    }
     revalidatePath(`/dashboard/${slug}/prefect/novelties`);
     redirect(`/dashboard/${slug}/prefect/novelties?saved=1`);
   }
@@ -96,7 +109,8 @@ export async function updatePrefectNovelty(formData: FormData) {
   const { supabase, institution, isSuperadminWorkspace } = await getContext(slug, "prefect_novelties.update");
   if (isSuperadminWorkspace) {
     if (superadminReason.length < 12 || superadminReason.length > 1000) {
-      redirect(`/dashboard/${slug}/prefect/novelties?error=reason`);
+      const audited = await auditRejectedPrefectAction(supabase, slug, "prefect_novelties.update");
+      redirect(`/dashboard/${slug}/prefect/novelties?error=${audited ? "reason" : "audit"}`);
     }
     const platformRpc = supabase as unknown as {
       rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
@@ -106,7 +120,10 @@ export async function updatePrefectNovelty(formData: FormData) {
       p_follow_up: followUp || null, p_reason: superadminReason,
       p_request_id: `superadmin-prefect-update-${crypto.randomUUID()}`,
     });
-    if (error || !data) redirect(`/dashboard/${slug}/prefect/novelties?error=save`);
+    if (error || !data) {
+      const audited = await auditRejectedPrefectAction(supabase, slug, "prefect_novelties.update");
+      redirect(`/dashboard/${slug}/prefect/novelties?error=${audited ? "save" : "audit"}`);
+    }
     revalidatePath(`/dashboard/${slug}/prefect/novelties`);
     redirect(`/dashboard/${slug}/prefect/novelties?updated=1`);
   }
