@@ -41,6 +41,8 @@ export default function PlatformVersionsPanel() {
     }
   }, []);
 
+  // Initial server synchronization; refresh() updates state after its network request.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void refresh(); }, [refresh]);
 
   return <section id="platform-versions" className="scroll-mt-6 space-y-4 rounded-2xl border border-violet-200/15 bg-violet-950/15 p-5">
