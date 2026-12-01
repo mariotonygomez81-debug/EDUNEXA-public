@@ -20,6 +20,13 @@ async function auditRejectedPrefectAction(supabase: Awaited<ReturnType<typeof cr
   return !error;
 }
 
+async function auditInvalidPrefectAttempt(slug: string, action: "prefect_novelties.create" | "prefect_novelties.update") {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || !isPlatformSuperAdmin(user)) return;
+  await auditRejectedPrefectAction(supabase, slug, action);
+}
+
 async function getContext(slug: string, action: "prefect_novelties.create" | "prefect_novelties.update") {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -58,6 +65,7 @@ export async function createPrefectNovelty(formData: FormData) {
       title.length < 3 || title.length > 120 ||
       !description || description.length > 5000 ||
       (eventDate && !/^\d{4}-\d{2}-\d{2}$/.test(eventDate))) {
+    await auditInvalidPrefectAttempt(slug, "prefect_novelties.create");
     redirect(`/dashboard/${encodeURIComponent(slug)}/prefect/novelties?error=invalid`);
   }
   const { supabase, user, institution, isSuperadminWorkspace } = await getContext(slug, "prefect_novelties.create");
@@ -104,6 +112,7 @@ export async function updatePrefectNovelty(formData: FormData) {
   const followUp = field(formData, "follow_up");
   const superadminReason = field(formData, "superadmin_reason");
   if (!slug || !id || !["open","in_progress","resolved"].includes(status) || followUp.length > 3000) {
+    await auditInvalidPrefectAttempt(slug, "prefect_novelties.update");
     redirect(`/dashboard/${encodeURIComponent(slug)}/prefect/novelties?error=invalid`);
   }
   const { supabase, institution, isSuperadminWorkspace } = await getContext(slug, "prefect_novelties.update");
