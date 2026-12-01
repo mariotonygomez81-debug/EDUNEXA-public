@@ -3349,6 +3349,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      platform_audit_workspace_prefect_novelties_read: { Args: { p_institution_id: string }; Returns: boolean }
+      platform_audit_workspace_administrative_records_read: { Args: { p_institution_id: string }; Returns: boolean }
       create_teacher_virtual_classroom: { Args: { p_institution_id: string; p_division_id: string; p_course_subject_id: string | null; p_title: string; p_description: string | null }; Returns: string }
       update_teacher_owned_classroom: { Args: { p_classroom_id: string; p_title: string; p_description: string | null }; Returns: undefined }
       get_teacher_classroom_preferences: { Args: { p_classroom_id: string }; Returns: Json }
