@@ -19,7 +19,7 @@ async function auditRejectedSuperadminAction(
   const { error } = await supabase.rpc("platform_audit_rejected_module_action", {
     p_module_key: "appointments",
     p_action_key: action,
-    p_institution_slug: slug,
+    p_institution_slug: slug.slice(0, 80),
     p_request_id: `superadmin-appointments-${crypto.randomUUID()}`,
   });
   return !error;
