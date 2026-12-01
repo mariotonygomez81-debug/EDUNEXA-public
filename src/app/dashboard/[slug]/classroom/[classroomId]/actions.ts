@@ -86,7 +86,8 @@ export async function updateClassroomSubmissionReviewStatus(formData: FormData):
 export async function rotateClassroomInvite(formData: FormData): Promise<{ok:boolean;message:string}> {
  const slug=field(formData,"slug"), classroomId=field(formData,"classroom_id");
  if(!slug||!/^[0-9a-f-]{36}$/i.test(classroomId)) return {ok:false,message:"No se pudo identificar el aula."};
- const {supabase}=await classroomContext(slug);
+ const {supabase,isSuperadminWorkspace}=await classroomContext(slug);
+ if(isSuperadminWorkspace)return {ok:false,message:"La supervisión global no modifica invitaciones ni administra membresías del aula."};
  const {error}=await supabase.rpc("rotate_classroom_invite",{p_classroom_id:classroomId});
  if(error) return {ok:false,message:"No se pudo renovar la invitación."};
  revalidatePath(`/dashboard/${slug}/classroom/${classroomId}`);
