@@ -22,6 +22,7 @@ export async function createPrefectNovelty(formData: FormData) {
   const title = field(formData, "title");
   const description = field(formData, "description");
   const eventDate = field(formData, "event_date");
+  const superadminReason = field(formData, "superadmin_reason");
   const categories = ["convivencia","asistencia","academica","familia","salud","otra"];
   if (!slug || !divisionId || (studentId && selectedDivisionId !== divisionId) || !categories.includes(category) ||
       title.length < 3 || title.length > 120 ||
@@ -29,7 +30,24 @@ export async function createPrefectNovelty(formData: FormData) {
       (eventDate && !/^\d{4}-\d{2}-\d{2}$/.test(eventDate))) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/prefect/novelties?error=invalid`);
   }
-  const { supabase, user, institution } = await getContext(slug);
+  const { supabase, user, institution, isSuperadminWorkspace } = await getContext(slug);
+  if (isSuperadminWorkspace) {
+    if (superadminReason.length < 12 || superadminReason.length > 1000) {
+      redirect(`/dashboard/${slug}/prefect/novelties?error=reason`);
+    }
+    const platformRpc = supabase as unknown as {
+      rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+    };
+    const { data, error } = await platformRpc.rpc("platform_create_prefect_novelty", {
+      p_institution_id: institution.id, p_division_id: divisionId, p_student_id: studentId || null,
+      p_category: category, p_title: title, p_description: description,
+      p_event_date: eventDate || new Date().toISOString().slice(0,10), p_reason: superadminReason,
+      p_request_id: `superadmin-prefect-create-${crypto.randomUUID()}`,
+    });
+    if (error || !data) redirect(`/dashboard/${slug}/prefect/novelties?error=save`);
+    revalidatePath(`/dashboard/${slug}/prefect/novelties`);
+    redirect(`/dashboard/${slug}/prefect/novelties?saved=1`);
+  }
   const { error } = await supabase.from("prefect_novelties").insert({
     institution_id: institution.id,
     division_id: divisionId,
@@ -50,10 +68,27 @@ export async function updatePrefectNovelty(formData: FormData) {
   const id = field(formData, "novelty_id");
   const status = field(formData, "status");
   const followUp = field(formData, "follow_up");
+  const superadminReason = field(formData, "superadmin_reason");
   if (!slug || !id || !["open","in_progress","resolved"].includes(status) || followUp.length > 3000) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/prefect/novelties?error=invalid`);
   }
-  const { supabase, institution } = await getContext(slug);
+  const { supabase, institution, isSuperadminWorkspace } = await getContext(slug);
+  if (isSuperadminWorkspace) {
+    if (superadminReason.length < 12 || superadminReason.length > 1000) {
+      redirect(`/dashboard/${slug}/prefect/novelties?error=reason`);
+    }
+    const platformRpc = supabase as unknown as {
+      rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+    };
+    const { data, error } = await platformRpc.rpc("platform_update_prefect_novelty", {
+      p_institution_id: institution.id, p_novelty_id: id, p_status: status,
+      p_follow_up: followUp || null, p_reason: superadminReason,
+      p_request_id: `superadmin-prefect-update-${crypto.randomUUID()}`,
+    });
+    if (error || !data) redirect(`/dashboard/${slug}/prefect/novelties?error=save`);
+    revalidatePath(`/dashboard/${slug}/prefect/novelties`);
+    redirect(`/dashboard/${slug}/prefect/novelties?updated=1`);
+  }
   const { error } = await supabase.from("prefect_novelties")
     .update({ status, follow_up: followUp || null })
     .eq("id", id).eq("institution_id", institution.id);
