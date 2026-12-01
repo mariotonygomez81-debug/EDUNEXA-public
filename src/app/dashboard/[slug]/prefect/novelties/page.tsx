@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, ClipboardList, PlusCircle } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { createPrefectNovelty, updatePrefectNovelty } from "../actions";
 import PrefectNoveltiesPdf from "./novelties-pdf";
 
@@ -33,36 +34,66 @@ export default async function PrefectNoveltiesPage({
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { data: institution } = await supabase.from("institutions")
-    .select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();
+  const isGlobalSuperadmin = isPlatformSuperAdmin(user);
+  let institution: { id: string; display_name: string } | null = null;
+  let isSuperadminWorkspace = false;
+  if (isGlobalSuperadmin) {
+    const { data: workspace, error: workspaceError } = await supabase.rpc(
+      "platform_resolve_institution_workspace_by_slug", { p_slug: slug },
+    );
+    const resolved = workspace && typeof workspace === "object"
+      ? workspace as { status?: string; identity_mode?: string; institution?: { id?: string; display_name?: string } }
+      : null;
+    if (workspaceError || resolved?.status !== "active" || resolved.identity_mode !== "global_superadmin"
+      || !resolved.institution?.id || !resolved.institution.display_name) redirect("/dashboard/platform");
+    institution = { id: resolved.institution.id, display_name: resolved.institution.display_name };
+    isSuperadminWorkspace = true;
+  } else {
+    const { data } = await supabase.from("institutions")
+      .select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();
+    institution = data;
+  }
   if (!institution) redirect("/dashboard");
-  const { data: membership } = await supabase.from("memberships")
+  const { data: membership } = isSuperadminWorkspace ? { data: null } : await supabase.from("memberships")
     .select("id").eq("institution_id",institution.id).eq("user_id",user.id)
     .eq("status","active").maybeSingle();
-  if (!membership) redirect("/dashboard");
-  const permissions = await getMembershipPermissions(supabase,membership.id);
-  if (!permissions.has("prefect_notes.manage")) redirect(`/dashboard/${slug}`);
+  if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
+  if (!isSuperadminWorkspace) {
+    const permissions = await getMembershipPermissions(supabase,membership!.id);
+    if (!permissions.has("prefect_notes.manage")) redirect(`/dashboard/${slug}`);
+  }
 
   const today = new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date());
-  const { data: assignments, error: assignmentError } = await supabase.from("staff_assignments")
-    .select("division_id,starts_on,ends_on").eq("institution_id",institution.id)
-    .eq("membership_id",membership.id).eq("assignment_type","prefect").not("division_id","is",null);
+  const { data: assignments, error: assignmentError } = isSuperadminWorkspace
+    ? { data: [] as Assignment[], error: null }
+    : await supabase.from("staff_assignments")
+      .select("division_id,starts_on,ends_on").eq("institution_id",institution.id)
+      .eq("membership_id",membership!.id).eq("assignment_type","prefect").not("division_id","is",null);
   if (assignmentError) throw new Error("No se pudieron cargar tus asignaciones.");
-  const divisionIds = [...new Set(((assignments ?? []) as Assignment[])
-    .filter(a => (!a.starts_on || a.starts_on <= today) && (!a.ends_on || a.ends_on >= today))
-    .map(a => a.division_id))];
-  const { data: divisions, error: divisionError } = divisionIds.length
+  const divisionIds = isSuperadminWorkspace
+    ? []
+    : [...new Set(((assignments ?? []) as Assignment[])
+      .filter(a => (!a.starts_on || a.starts_on <= today) && (!a.ends_on || a.ends_on >= today))
+      .map(a => a.division_id))];
+  const { data: allDivisions, error: allDivisionsError } = isSuperadminWorkspace
+    ? await supabase.from("divisions").select("id,name,course_id").eq("institution_id",institution.id).order("name")
+    : { data: [] as Division[], error: null };
+  if (allDivisionsError) throw new Error("No se pudieron cargar las divisiones.");
+  const { data: assignedDivisions, error: divisionError } = !isSuperadminWorkspace && divisionIds.length
     ? await supabase.from("divisions").select("id,name,course_id").eq("institution_id",institution.id).in("id",divisionIds).order("name")
     : { data: [] as Division[], error: null };
+  if (divisionError) throw new Error("No se pudieron cargar las divisiones.");
+  const divisions = isSuperadminWorkspace ? allDivisions : assignedDivisions;
+  const effectiveDivisionIds = (divisions ?? []).map(d => d.id);
   if (divisionError) throw new Error("No se pudieron cargar las divisiones.");
   const courseIds = [...new Set((divisions ?? []).map(d => d.course_id))];
   const { data: courses } = courseIds.length
     ? await supabase.from("courses").select("id,name").eq("institution_id",institution.id).in("id",courseIds)
     : { data: [] as Course[] };
   const courseNames = new Map(((courses ?? []) as Course[]).map(c => [c.id,c.name]));
-  const { data: students, error: studentError } = divisionIds.length
+  const { data: students, error: studentError } = effectiveDivisionIds.length
     ? await supabase.from("enrollments").select("division_id,students(id,first_name,last_name,student_number)")
-      .eq("institution_id",institution.id).in("division_id",divisionIds).eq("status","active")
+      .eq("institution_id",institution.id).in("division_id",effectiveDivisionIds).eq("status","active")
     : { data: [], error: null };
   if (studentError) throw new Error("No se pudieron cargar las nóminas.");
   const studentsByDivision = new Map<string,Student[]>();
@@ -71,9 +102,9 @@ export default async function PrefectNoveltiesPage({
     if (!student) continue;
     studentsByDivision.set(row.division_id,[...(studentsByDivision.get(row.division_id) ?? []),student]);
   }
-  const { data: novelties, error: noveltyError } = divisionIds.length
+  const { data: novelties, error: noveltyError } = effectiveDivisionIds.length
     ? await supabase.from("prefect_novelties").select("*").eq("institution_id",institution.id)
-      .in("division_id",divisionIds).order("event_date",{ascending:false}).order("created_at",{ascending:false}).limit(200)
+      .in("division_id",effectiveDivisionIds).order("event_date",{ascending:false}).order("created_at",{ascending:false}).limit(200)
     : { data: [] as Novelty[], error: null };
   if (noveltyError) throw new Error("No se pudieron cargar las novedades.");
   const studentNames = new Map<string,string>();
@@ -91,7 +122,7 @@ export default async function PrefectNoveltiesPage({
         <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-violet-900 p-7 text-white shadow-sm">
           <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-indigo-100"><ClipboardList size={15}/> SEGUIMIENTO ESCOLAR</span>
           <h1 className="mt-4 text-3xl font-bold">Novedades de preceptoría</h1>
-          <p className="mt-2 text-sm text-indigo-100">{institution.display_name} · Registro y seguimiento de situaciones de las divisiones asignadas.</p>
+          <p className="mt-2 text-sm text-indigo-100">{institution.display_name} · {isSuperadminWorkspace ? "Supervisión global de novedades institucionales; identidad Superadministrador conservada." : "Registro y seguimiento de situaciones de las divisiones asignadas."}</p>
         </header>
         {query.error && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{query.error === "forbidden" ? "No tenés permisos para esa operación." : query.error === "invalid" ? "Revisá los datos ingresados." : "No se pudo guardar. Verificá la división y el alumno seleccionado."}</p>}
         {query.saved && <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">La novedad se registró correctamente.</p>}
