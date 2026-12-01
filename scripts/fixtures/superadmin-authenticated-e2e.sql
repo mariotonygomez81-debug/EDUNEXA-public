@@ -46,6 +46,52 @@ $$;
 SELECT 'PASS: local-only Superadmin HTTP E2E tenant fixtures seeded' AS result;
 
 
+-- Local-only role and permission catalog for the seven institutional login fixtures.
+INSERT INTO public.roles(key, name) VALUES
+  ('teacher','Docente'),
+  ('prefect','Preceptor'),
+  ('student','Alumno'),
+  ('guardian','Tutor'),
+  ('director','Directivo'),
+  ('administrative','Administrativo'),
+  ('institution_admin','Administrador')
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO public.permissions(key, description) VALUES
+  ('institution.read','Consultar el espacio institucional'),
+  ('classroom.read','Consultar aulas virtuales'),
+  ('students.read','Consultar estudiantes autorizados'),
+  ('attendance.read','Consultar asistencia autorizada'),
+  ('grades.read','Consultar calificaciones autorizadas'),
+  ('reports.read','Consultar informes institucionales'),
+  ('administrative_records.read','Consultar registros administrativos'),
+  ('institution.manage','Administrar la institución')
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO public.role_permissions(role_id, permission_id)
+SELECT r.id, p.id
+FROM (VALUES
+  ('teacher','institution.read'),
+  ('teacher','classroom.read'),
+  ('prefect','institution.read'),
+  ('prefect','students.read'),
+  ('prefect','attendance.read'),
+  ('student','institution.read'),
+  ('guardian','institution.read'),
+  ('director','institution.read'),
+  ('director','reports.read'),
+  ('director','students.read'),
+  ('director','attendance.read'),
+  ('director','grades.read'),
+  ('administrative','institution.read'),
+  ('administrative','administrative_records.read'),
+  ('institution_admin','institution.read'),
+  ('institution_admin','institution.manage')
+) AS grants(role_key, permission_key)
+JOIN public.roles r ON r.key = grants.role_key
+JOIN public.permissions p ON p.key = grants.permission_key
+ON CONFLICT DO NOTHING;
+
 -- Seven independent synthetic institutional identities for authenticated module access.
 DO $$
 DECLARE
