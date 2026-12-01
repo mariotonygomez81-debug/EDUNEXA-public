@@ -17,7 +17,9 @@ declare
   v_actor uuid := private.require_platform_superadmin();
   v_institution_id uuid;
 begin
-  if p_module_key not in ('appointments','messages')
+  if p_module_key is null
+    or p_action_key is null
+    or p_module_key not in ('appointments','messages')
     or p_action_key not in (
       'appointments.respond',
       'appointments.create',
