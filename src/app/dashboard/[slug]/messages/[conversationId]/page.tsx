@@ -2,14 +2,16 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, CheckCheck, MessageCircle, Send } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { markConversationRead, sendConversationMessage } from "../actions";
 
 type Conversation = {
   conversation_id: string;
   subject: string | null;
-  counterpart_membership_id: string;
-  counterpart_name: string;
-  counterpart_role_keys: string[];
+  counterpart_membership_id?: string;
+  counterpart_name?: string;
+  counterpart_role_keys?: string[];
+  participants?: string[];
   last_message_body: string | null;
   last_message_at: string | null;
   unread_count: number;
@@ -17,12 +19,12 @@ type Conversation = {
 
 type ConversationMessage = {
   id: string;
-  sender_membership_id: string;
+  sender_membership_id?: string;
   sender_name: string;
   body: string;
   sent_at: string;
-  read_at: string | null;
-  is_mine: boolean;
+  read_at?: string | null;
+  is_mine?: boolean;
 };
 
 function formatDate(value: string) {
@@ -45,19 +47,34 @@ export default async function ConversationPage({
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: institution } = await supabase.from("institutions")
-    .select("id,display_name").eq("slug", slug).maybeSingle();
+  const isGlobalSuperadmin = isPlatformSuperAdmin(user);
+  let institution: { id: string; display_name: string } | null = null;
+  let isSuperadminWorkspace = false;
+  if (isGlobalSuperadmin) {
+    const { data: workspace, error: workspaceError } = await supabase.rpc(
+      "platform_resolve_institution_workspace_by_slug", { p_slug: slug },
+    );
+    const resolved = workspace && typeof workspace === "object"
+      ? workspace as { status?: string; identity_mode?: string; institution?: { id?: string; display_name?: string } }
+      : null;
+    if (workspaceError || resolved?.status !== "active" || resolved.identity_mode !== "global_superadmin"
+      || !resolved.institution?.id || !resolved.institution.display_name) redirect("/dashboard/platform");
+    institution = { id: resolved.institution.id, display_name: resolved.institution.display_name };
+    isSuperadminWorkspace = true;
+  } else {
+    const { data } = await supabase.from("institutions")
+      .select("id,display_name").eq("slug", slug).eq("status", "active").maybeSingle();
+    institution = data;
+  }
   if (!institution) redirect("/dashboard");
-
-  const { data: membership } = await supabase.from("memberships")
+  const { data: membership } = isSuperadminWorkspace ? { data: null } : await supabase.from("memberships")
     .select("id").eq("institution_id", institution.id)
     .eq("user_id", user.id).eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
+  if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
 
-  const { data: conversations, error: conversationsError } = await supabase.rpc(
-    "list_my_conversations",
-    { p_institution_id: institution.id },
-  );
+  const { data: conversations, error: conversationsError } = isSuperadminWorkspace
+    ? await supabase.rpc("platform_list_workspace_conversations", { p_institution_id: institution.id })
+    : await supabase.rpc("list_my_conversations", { p_institution_id: institution.id });
   if (conversationsError) {
     return <main className="min-h-screen bg-slate-50 p-8 text-sm text-amber-900">No fue posible cargar esta conversación.</main>;
   }
@@ -66,10 +83,13 @@ export default async function ConversationPage({
     .find((item) => item.conversation_id === conversationId);
   if (!conversation) notFound();
 
-  const { data: messageRows, error: messagesError } = await supabase.rpc(
-    "list_conversation_messages",
-    { p_institution_id: institution.id, p_conversation_id: conversationId, p_limit: 100 },
-  );
+  const { data: messageRows, error: messagesError } = isSuperadminWorkspace
+    ? await supabase.rpc("platform_list_workspace_conversation_messages", {
+        p_institution_id: institution.id, p_conversation_id: conversationId, p_limit: 100,
+      })
+    : await supabase.rpc("list_conversation_messages", {
+        p_institution_id: institution.id, p_conversation_id: conversationId, p_limit: 100,
+      });
   const messages = (messageRows ?? []) as ConversationMessage[];
 
   return (
@@ -83,11 +103,11 @@ export default async function ConversationPage({
           <div className="flex items-center gap-3">
             <div className="rounded-full bg-indigo-100 p-3 text-indigo-700"><MessageCircle size={22} /></div>
             <div>
-              <h1 className="text-xl font-semibold text-slate-900">{conversation.counterpart_name}</h1>
+              <h1 className="text-xl font-semibold text-slate-900">{isSuperadminWorkspace ? (conversation.participants ?? []).join(" · ") : conversation.counterpart_name}</h1>
               <p className="text-sm text-slate-500">{conversation.subject || "Conversación privada"} · {institution.display_name}</p>
             </div>
           </div>
-          {conversation.unread_count > 0 ? (
+          {!isSuperadminWorkspace && conversation.unread_count > 0 ? (
             <form action={markConversationRead}>
               <input type="hidden" name="slug" value={slug} />
               <input type="hidden" name="conversation_id" value={conversationId} />
@@ -120,26 +140,26 @@ export default async function ConversationPage({
           ) : messages.length ? (
             messages.map((message) => (
               <div key={message.id} className={`flex ${message.is_mine ? "justify-end" : "justify-start"}`}>
-                <article className={`student-chat-bubble max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[75%] ${message.is_mine ? "bg-violet-700 text-white" : "bg-slate-100 text-slate-800"}`}>
-                  <p className={`mb-1 text-xs font-semibold ${message.is_mine ? "text-violet-100" : "text-slate-500"}`}>
-                    {message.is_mine ? "Vos" : message.sender_name}
+                <article className={`student-chat-bubble max-w-[85%] rounded-2xl px-4 py-3 sm:max-w-[75%] ${message.is_mine && !isSuperadminWorkspace ? "bg-violet-700 text-white" : "bg-slate-100 text-slate-800"}`}>
+                  <p className={`mb-1 text-xs font-semibold ${message.is_mine && !isSuperadminWorkspace ? "text-violet-100" : "text-slate-500"}`}>
+                    {message.is_mine && !isSuperadminWorkspace ? "Vos" : message.sender_name}
                   </p>
                   <p className="whitespace-pre-wrap text-sm leading-6">{message.body}</p>
-                  <div className={`mt-2 flex items-center justify-end gap-1.5 text-[11px] ${message.is_mine ? "text-violet-100" : "text-slate-400"}`}>
+                  <div className={`mt-2 flex items-center justify-end gap-1.5 text-[11px] ${message.is_mine && !isSuperadminWorkspace ? "text-violet-100" : "text-slate-400"}`}>
                     <time>{formatDate(message.sent_at)}</time>
-                    {message.is_mine && message.read_at ? <CheckCheck size={13} aria-label="Leído" /> : null}
+                    {!isSuperadminWorkspace && message.is_mine && message.read_at ? <CheckCheck size={13} aria-label="Leído" /> : null}
                   </div>
                 </article>
               </div>
             ))
           ) : (
             <div className="py-10 text-center text-sm text-slate-500">
-              Esta conversación todavía no tiene mensajes. Escribí el primero.
+              {isSuperadminWorkspace ? "Esta conversación todavía no tiene mensajes." : "Esta conversación todavía no tiene mensajes. Escribí el primero."}
             </div>
           )}
         </section>
 
-        <form action={sendConversationMessage} className="student-interactive-form rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        {!isSuperadminWorkspace ? <form action={sendConversationMessage} className="student-interactive-form rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <input type="hidden" name="slug" value={slug} />
           <input type="hidden" name="conversation_id" value={conversationId} />
           <label className="block text-sm font-medium text-slate-700">
@@ -154,7 +174,7 @@ export default async function ConversationPage({
               <Send size={16} /> Enviar
             </button>
           </div>
-        </form>
+        </form> : <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Supervisión de solo lectura. No se envían mensajes ni se modifica la confirmación de lectura de los participantes.</div>}
       </div>
     </main>
   );
