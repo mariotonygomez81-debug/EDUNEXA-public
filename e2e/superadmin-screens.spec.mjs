@@ -6,19 +6,22 @@ const institutionTwo = "10000000-0000-4000-8000-000000000002";
 const targetUserId = process.env.E2E_TARGET_USER_ID;
 const password = process.env.E2E_SYNTHETIC_PASSWORD;
 
-async function api(page, path, method = "GET", body = null) {
-  return page.evaluate(async ({ path, method, body }) => {
+async function api(page, path, method = "GET", body = null, extraHeaders = {}) {
+  return page.evaluate(async ({ path, method, body, extraHeaders }) => {
+    const headers = new Headers(extraHeaders);
+    if (body !== null) headers.set("Content-Type", "application/json");
+    if (method !== "GET" && !headers.has("Idempotency-Key")) headers.set("Idempotency-Key", crypto.randomUUID());
     const response = await fetch(path, {
       method,
       credentials: "same-origin",
-      headers: body === null ? {} : { "Content-Type": "application/json" },
+      headers,
       ...(body === null ? {} : { body: JSON.stringify(body) }),
     });
     return {
       status: response.status,
       payload: await response.json().catch(() => ({})),
     };
-  }, { path, method, body });
+  }, { path, method, body, extraHeaders });
 }
 
 async function signIn(browser, email, expectedStatus = 200) {
