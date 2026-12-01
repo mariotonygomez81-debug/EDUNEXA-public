@@ -223,3 +223,33 @@ assert.ok(postgresAssertions.includes("expected invitee self-approval denial"));
 assert.ok(postgresAssertions.includes("expected cross-tenant invitation approval denial"));
 assert.ok(postgresAssertions.includes("independently approved Superadmin revocation did not complete"));
 assert.ok(postgresAssertions.includes("second Superadmin revocation failed or changed the remaining global operators"));
+
+
+const workspaceMigration = read("../supabase/migrations/20261201120000_superadmin_full_institution_workspace.sql");
+const workspaceAssertions = read("../scripts/fixtures/superadmin-institution-workspace.assertions.sql");
+const workspaceRunner = read("../scripts/test-superadmin-control-plane-postgres.sh");
+const importEdge = read("../supabase/functions/manage-institution-users/index.ts");
+const validEmailPattern = String.raw`/^[^\s@]+@[^\s@]+\.[^\s@]+$/`;
+const invalidDoubleEscapedEmailPattern = String.raw`/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/`;
+for (const token of [
+  "private.platform_superadmin_workspaces", "private.has_active_superadmin_workspace",
+  "platform_start_institution_workspace", "platform_resolve_institution_workspace",
+  "platform_revoke_institution_workspace", "identity_mode','global_superadmin",
+  "platform.superadmin.workspace.start", "platform.superadmin.workspace.resolve",
+  "platform.superadmin.workspace.revoke",
+]) assert.ok(workspaceMigration.includes(token), "Missing institutional workspace control: " + token);
+for (const token of [
+  "workspace must not create a synthetic institution membership",
+  "workspace permissions must not cross institution boundaries",
+  "expired workspace must no longer authorize access",
+  "revoked workspace must immediately remove authorization",
+  "workspace start and resolve must be audited",
+  "audit update unexpectedly succeeded",
+  "audit delete unexpectedly succeeded",
+]) assert.ok(workspaceAssertions.includes(token), "Missing workspace lifecycle assertion: " + token);
+assert.ok(workspaceRunner.includes("20261201120000_superadmin_full_institution_workspace.sql"));
+assert.ok(workspaceRunner.includes("superadmin-institution-workspace.assertions.sql"));
+assert.ok(importEdge.includes(validEmailPattern), "Edge invitation validation must use a correctly escaped email pattern");
+assert.ok(api.includes(validEmailPattern), "Platform invitation API must use a correctly escaped email pattern");
+assert.ok(!importEdge.includes(invalidDoubleEscapedEmailPattern), "Edge invitation validation must not double-escape whitespace and dot tokens");
+assert.ok(!api.includes(invalidDoubleEscapedEmailPattern), "Platform invitation API must not double-escape whitespace and dot tokens");
