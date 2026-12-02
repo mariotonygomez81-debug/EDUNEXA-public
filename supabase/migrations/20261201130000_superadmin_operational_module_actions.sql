@@ -71,7 +71,7 @@ as $function$
         ))
       )
   );
-$$;
+$function$;
 
 revoke all on function private.has_institution_permission(uuid,text) from public,anon;
 grant execute on function private.has_institution_permission(uuid,text) to authenticated;
