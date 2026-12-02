@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { signOut } from "../../actions";
-import PlatformGovernancePanel from "@/components/admin/platform-governance-panel";
 import PlatformSecurityPanel from "@/components/admin/platform-security-panel";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +32,6 @@ export default async function Page() {
           <p className="text-sm leading-6 text-slate-400">Panel independiente para revisar privilegios globales, solicitudes de alta y revocación, delegaciones temporales y señales recientes de auditoría. Las capacidades no disponibles en el backend se muestran como tales; no se simulan sesiones ni factores MFA.</p>
         </div>
         <PlatformSecurityPanel />
-        <PlatformGovernancePanel mode="security" />
       </div>
     </main>
   );
