@@ -40,8 +40,23 @@ export default async function ClassroomPage({ params }: { params: Promise<{ slug
   const { data: membership } = isSuperadminWorkspace ? { data: null } : await supabase.from("memberships").select("id")
     .eq("institution_id", institution.id).eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
-  const permissions = isSuperadminWorkspace ? new Set(["classroom.read","institution.manage","students.read","grades.read"])
-    : await getMembershipPermissions(supabase, membership!.id);
+  let permissions: Set<string>;
+  if (isSuperadminWorkspace) {
+    const { data: permissionData, error: permissionError } = await supabase.rpc(
+      "platform_list_workspace_permissions",
+      { p_institution_id: institution.id },
+    );
+    if (permissionError || !Array.isArray(permissionData)) redirect("/dashboard/platform");
+    permissions = new Set(permissionData.filter((permission): permission is string => typeof permission === "string"));
+    if (!permissions.has("classroom.read")) redirect("/dashboard/platform");
+    const { data: auditResult, error: auditError } = await supabase.rpc(
+      "platform_audit_workspace_classroom_read",
+      { p_institution_id: institution.id, p_classroom_id: null },
+    );
+    if (auditError || auditResult !== true) redirect("/dashboard/platform");
+  } else {
+    permissions = await getMembershipPermissions(supabase, membership!.id);
+  }
   if (!permissions.has("classroom.read")) redirect(`/dashboard/${slug}`);
 
   const [{ data: profile }, { data: roleRows }] = await Promise.all([
