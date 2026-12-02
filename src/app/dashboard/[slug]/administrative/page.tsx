@@ -10,6 +10,8 @@ type RecordItem = {
   id:string; category:string; record_code:string|null; title:string; description:string;
   status:string; record_date:string; due_date:string|null; resolution_notes:string|null;
   created_at:string;
+  created_by_user_id:string|null;
+  updated_by_user_id:string|null;
 };
 
 const categoryLabels:Record<string,string> = {
@@ -50,7 +52,7 @@ export default async function AdministrativeWorkspace({
     .eq("membership_id",membership!.id).eq("institution_id",institution.id);
   if(roleError) redirect(`/dashboard/${slug}`);
   const roleKeys=isSuperadminWorkspace?[]:(roleRows ?? []).map(row=>row.roles?.key);
-  if(!isSuperadminWorkspace&&!roleKeys.some(role=>role==="administrative" || role==="institution_admin")) redirect(`/dashboard/${slug}`);
+  if(!isSuperadminWorkspace&&!roleKeys.some(role=>role==="administrative" || role==="director" || role==="institution_admin")) redirect(`/dashboard/${slug}`);
   let permissions: Set<string>;
   if(isSuperadminWorkspace){
     const {data:effectivePermissions,error:permissionsError}=await supabase.rpc("platform_list_workspace_permissions",{p_institution_id:institution.id});
@@ -61,8 +63,8 @@ export default async function AdministrativeWorkspace({
   }
   if(!permissions.has("administrative_records.read")) redirect(isSuperadminWorkspace?"/dashboard/platform":`/dashboard/${slug}`);
   const canManage=permissions.has("administrative_records.manage");
-  const workspaceReturnHref=isSuperadminWorkspace?"/dashboard/platform":roleKeys.includes("institution_admin")&&permissions.has("institution.manage")?`/dashboard/${slug}/admin-center`:roleKeys.includes("administrative")?`/dashboard/${slug}/administrative-office`:`/dashboard/${slug}`;
-  const workspaceReturnLabel=isSuperadminWorkspace?"Volver al control global":roleKeys.includes("institution_admin")&&permissions.has("institution.manage")?"Volver al centro de control":roleKeys.includes("administrative")?"Volver al panel administrativo":"Volver al espacio institucional";
+  const workspaceReturnHref=isSuperadminWorkspace?"/dashboard/platform":roleKeys.includes("institution_admin")&&permissions.has("institution.manage")?`/dashboard/${slug}/admin-center`:roleKeys.includes("administrative")?`/dashboard/${slug}/administrative-office`:roleKeys.includes("director")?`/dashboard/${slug}/direction`:`/dashboard/${slug}`;
+  const workspaceReturnLabel=isSuperadminWorkspace?"Volver al control global":roleKeys.includes("institution_admin")&&permissions.has("institution.manage")?"Volver al centro de control":roleKeys.includes("administrative")?"Volver al panel administrativo":roleKeys.includes("director")?"Volver a Directivos":"Volver al espacio institucional";
   if(isSuperadminWorkspace){
     const {data:auditResult,error:auditError}=await supabase.rpc("platform_audit_workspace_administrative_records_read",{p_institution_id:institution.id});
     if(auditError||auditResult!==true) redirect("/dashboard/platform");
@@ -158,6 +160,11 @@ export default async function AdministrativeWorkspace({
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{statusLabels[record.status] ?? record.status}</span>
               </div>
               <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{record.description}</p>
+              <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+                <span>Alta registrada: {new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Argentina/Buenos_Aires" }).format(new Date(record.created_at))}</span>
+                {record.created_by_user_id && <span>Creado por cuenta: <span className="font-mono">{record.created_by_user_id}</span></span>}
+                {record.updated_by_user_id && <span>Última modificación atribuida a: <span className="font-mono">{record.updated_by_user_id}</span></span>}
+              </div>
               {record.due_date && <p className={`mt-2 text-xs font-medium ${record.due_date<today && record.status!=="closed"?"text-rose-700":"text-slate-500"}`}>Fecha límite: {record.due_date}</p>}
               {record.resolution_notes && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">Seguimiento: {record.resolution_notes}</p>}
               {canManage && <form action={updateAdministrativeRecord} className="mt-4 grid gap-3 border-t border-slate-100 pt-4 md:grid-cols-[1fr_2fr_auto] md:items-end">
