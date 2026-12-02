@@ -145,6 +145,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
    const batch=rows.slice(0,20);
    for(let i=0;i<batch.length;i++){const r=batch[i],role=dataset==="tutores"?"guardian":clean(r.role_key),email=clean(r.email).toLowerCase(),first=clean(r.first_name),last=clean(r.last_name);
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||first.length<2||last.length<2){fail(i,"Correo, nombre o apellido inválido.");continue;}
+    if(email.endsWith(".test")){fail(i,"Dominio .test reservado para datos ficticios; no se envían invitaciones.");continue;}
     const subprofile=role==="director"?(subprofiles[clean(r.subprofile)]??""):"";
     if(role==="director"&&!subprofile){fail(i,"Subperfil de Directivos no reconocido.");continue;}
     const {data,error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"invite",slug,email,first_name:first,last_name:last,role_key:role,director_subprofile:subprofile,relationship_label:dataset==="tutores"?clean(r.relationship_label):undefined}});
