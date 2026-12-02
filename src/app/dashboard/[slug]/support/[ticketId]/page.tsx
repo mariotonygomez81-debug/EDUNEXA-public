@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, FileText, MessageCircle, Paperclip, Ticket } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { getMembershipPermissions } from "@/lib/auth/permissions";
 import { addTicketMessage, updateTicketStatus } from "../actions";
 import SupportTicketAttachmentUploader from "../support-ticket-attachment-uploader";
 
@@ -51,11 +52,8 @@ export default async function TicketDetailPage({
     .maybeSingle();
   if (!membership) redirect("/dashboard");
 
-  const { data: roleRows } = await supabase
-    .from("membership_roles")
-    .select("roles(key)")
-    .eq("membership_id", membership.id);
-  const isInstitutionAdmin = (roleRows ?? []).some((row) => row.roles?.key === "institution_admin");
+  const permissions = await getMembershipPermissions(supabase, membership.id);
+  const canManageTickets = permissions.has("support.manage");
 
   const { data: ticket } = await supabase
     .from("support_tickets")
@@ -155,7 +153,7 @@ export default async function TicketDetailPage({
           )}
         </section>
 
-        {isInstitutionAdmin && (
+        {canManageTickets && (
           <section className="rounded-2xl border border-violet-200 bg-violet-50 p-5">
             <h2 className="font-semibold text-violet-950">Gestión institucional</h2>
             <p className="mt-1 text-sm text-violet-800">Actualizá el estado y la prioridad de esta solicitud.</p>
