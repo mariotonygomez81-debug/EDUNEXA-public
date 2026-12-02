@@ -153,7 +153,7 @@ async function persistImportTrace(
    if(!assignment)continue;
    const today=new Date().toISOString().slice(0,10);
    const status=assignment.starts_on&&assignment.starts_on>today?"scheduled":assignment.ends_on&&assignment.ends_on<today?"ended":"active";
-   mappings.push({source_external_id:[staffExternal,type,divisionExternal,courseExternal,subjectExternal].join(":"),source_staff_external_id:staffExternal,source_division_external_id:divisionExternal||null,source_course_external_id:courseExternal||null,source_subject_external_id:subjectExternal||null,target_type:"staff_assignment",target_id:assignment.id,target_membership_id:membershipId,target_division_id:divisionId,target_course_subject_id:courseSubjectId,target_status:status,starts_on:assignment.starts_on,ends_on:assignment.ends_on});
+   mappings.push({source_external_id:[staffExternal,type,divisionExternal,courseExternal,subjectExternal].join(":"),source_staff_external_id:staffExternal,source_division_external_id:divisionExternal||null,source_course_external_id:courseExternal||null,source_subject_external_id:subjectExternal||null,target_type:"staff_assignment",target_id:assignment.id,assignment_type:type,target_membership_id:membershipId,target_membership_status:"active",target_division_id:divisionId,target_course_subject_id:courseSubjectId,target_status:status,starts_on:assignment.starts_on,ends_on:assignment.ends_on});
   }
  } else if (dataset === "personal_institucional" || dataset === "tutores") {
   const {data}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
