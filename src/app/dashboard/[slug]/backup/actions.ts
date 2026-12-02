@@ -128,6 +128,25 @@ function validateArchive(value: unknown, institutionId: string) {
       return { ok: false as const, message: "El backup contiene filas fuera de la institución de destino." };
     }
   }
+  const membershipIds = new Set<string>();
+  const membershipUsers = new Set<string>();
+  for (const row of value.memberships) {
+    if (!isObject(row) || row.institution_id !== institutionId ||
+        typeof row.id !== "string" || typeof row.user_id !== "string") {
+      return { ok: false as const, message: "El backup contiene una membresía fuera de alcance o incompleta." };
+    }
+    membershipIds.add(row.id);
+    membershipUsers.add(row.user_id);
+  }
+  if (value.membership_roles.some((row) => !isObject(row) ||
+      typeof row.membership_id !== "string" || !membershipIds.has(row.membership_id) ||
+      typeof row.role_id !== "string")) {
+    return { ok: false as const, message: "El backup contiene perfiles sin una membresía institucional correspondiente." };
+  }
+  if (value.profile_snapshots.some((row) => !isObject(row) ||
+      typeof row.id !== "string" || !membershipUsers.has(row.id))) {
+    return { ok: false as const, message: "El backup contiene perfiles personales no vinculados a esta institución." };
+  }
   const payload = archivePayload(value as unknown as Archive);
   const checksum = digest(payload);
   if (checksum !== manifest.checksum_sha256) return { ok: false as const, message: "El checksum SHA-256 no coincide. El archivo pudo modificarse o dañarse." };
