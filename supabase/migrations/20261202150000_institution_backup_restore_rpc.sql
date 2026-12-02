@@ -68,6 +68,10 @@ begin
   end if;
   for v_membership in select value from jsonb_array_elements(p_archive->'memberships')
   loop
+    if exists (select 1 from auth.users au where au.id=(v_membership->>'user_id')::uuid
+      and au.raw_app_meta_data->>'platform_role'='superadmin') then
+      raise exception using errcode='42501', message='global_superadmin_membership_restore_blocked';
+    end if;
     if (v_membership->>'institution_id')::uuid is distinct from p_institution_id
       or not exists (
         select 1 from public.memberships m
@@ -300,19 +304,26 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object(
     'id',m.id,'institution_id',m.institution_id,'user_id',m.user_id,'status',m.status
   )),'[]'::jsonb) into v_memberships
-  from public.memberships m where m.institution_id=p_institution_id;
+  from public.memberships m
+  join auth.users au on au.id=m.user_id
+  where m.institution_id=p_institution_id
+    and coalesce(au.raw_app_meta_data->>'platform_role','')<>'superadmin';
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'membership_id',mr.membership_id,'role_id',mr.role_id
   )),'[]'::jsonb) into v_roles
   from public.membership_roles mr
-  join public.memberships m on m.id=mr.membership_id and m.institution_id=p_institution_id;
+  join public.memberships m on m.id=mr.membership_id and m.institution_id=p_institution_id
+  join auth.users au on au.id=m.user_id
+  where coalesce(au.raw_app_meta_data->>'platform_role','')<>'superadmin';
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'id',p.id,'first_name',p.first_name,'last_name',p.last_name,'display_name',p.display_name
   )),'[]'::jsonb) into v_profiles
   from public.profiles p
-  join public.memberships m on m.user_id=p.id and m.institution_id=p_institution_id;
+  join public.memberships m on m.user_id=p.id and m.institution_id=p_institution_id
+  join auth.users au on au.id=p.id
+  where coalesce(au.raw_app_meta_data->>'platform_role','')<>'superadmin';
 
   return jsonb_build_object(
     'format','EDUNEXA_INSTITUTION_BACKUP',
