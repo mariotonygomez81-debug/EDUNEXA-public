@@ -50,7 +50,7 @@ export default async function AdministrativeWorkspace({
     .eq("membership_id",membership!.id).eq("institution_id",institution.id);
   if(roleError) redirect(`/dashboard/${slug}`);
   const roleKeys=isSuperadminWorkspace?[]:(roleRows ?? []).map(row=>row.roles?.key);
-  if(!isSuperadminWorkspace&&!roleKeys.includes("administrative")) redirect(`/dashboard/${slug}`);
+  if(!isSuperadminWorkspace&&!roleKeys.some(role=>role==="administrative" || role==="institution_admin")) redirect(`/dashboard/${slug}`);
   const permissions=isSuperadminWorkspace?new Set(["administrative_records.read","administrative_records.manage"])
     :await getMembershipPermissions(supabase,membership!.id);
   if(!permissions.has("administrative_records.read")) redirect(`/dashboard/${slug}`);
