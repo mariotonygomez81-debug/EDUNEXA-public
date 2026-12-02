@@ -14,7 +14,7 @@ export default async function InstitutionalProfilePage({params,searchParams}:{pa
   if(!membership) redirect("/dashboard");
   const {data:roles}=await supabase.from("membership_roles").select("roles(key)").eq("membership_id",membership.id).eq("institution_id",institution.id);
   const roleKeys=(roles??[]).map(row=>row.roles?.key).filter(Boolean) as string[];
-  const allowed=roleKeys.some(role=>["institution_admin","administrative","director","prefect"].includes(role));
+  const allowed=roleKeys.some(role=>["institution_admin","administrative","director","prefect","guardian"].includes(role));
   if(!allowed) redirect(roleKeys.includes("teacher")?"/dashboard/"+slug+"/teaching/profile":roleKeys.includes("student")?"/dashboard/"+slug+"/student/profile":"/dashboard/"+slug);
   const {data:profile}=await supabase.from("profiles").select("first_name,last_name,display_name,phone,address,avatar_path,avatar_style").eq("id",user.id).maybeSingle();
   let avatarUrl:string|null=null;
