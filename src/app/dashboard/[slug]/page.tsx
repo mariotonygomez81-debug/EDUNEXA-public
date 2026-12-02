@@ -99,14 +99,18 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
     : await supabase.from("membership_roles").select("roles(key,name)").eq("membership_id", membership!.id);
   const roleNames = isSuperadminWorkspace ? ["Superadministrador global"]
     : (roleRows ?? []).map((row) => row.roles?.name).filter(Boolean) as string[];
+  // Superadmin is a global identity, not a synthetic institutional membership.
+  // Module visibility is handled by an explicit workspace allowlist below.
   const roleKeys = isSuperadminWorkspace
-    ? ["teacher","prefect","student","guardian","director","administrative","institution_admin"]
+    ? []
     : (roleRows ?? []).map((row) => row.roles?.key).filter(Boolean) as string[];
   const permissions = isSuperadminWorkspace
     ? new Set(["classroom.read","students.read","attendance.read","institution.read","reports.read","grades.read","administrative_records.read","administrative_records.manage","prefect_notes.manage","appointments.read","appointments.manage","messages.read","messages.manage","institution.manage","memberships.manage","academic_calendar.manage","admin_documents.read","announcements.manage","support.create"])
     : await getMembershipPermissions(supabase, membership!.id);
+  const superadminModuleHrefs = new Set(["teaching", "prefect", "student", "portal", "direction", "administrative", "admin-center"]);
   const visibleModules = modules.filter((module) =>
-    module.permissions.every((permission) => permissions.has(permission)) && roleKeys.includes(module.role)
+    module.permissions.every((permission) => permissions.has(permission)) &&
+    (isSuperadminWorkspace ? superadminModuleHrefs.has(module.href) : roleKeys.includes(module.role))
   ).map((module) => ({
     name: module.name, detail: module.detail, icon: module.icon,
     href: `/dashboard/${slug}/${isSuperadminWorkspace && module.href === "student" ? "students" : module.href}`, category: module.category,
@@ -122,7 +126,7 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
   const assignmentQuery = supabase.from("staff_assignments").select("starts_on,ends_on")
     .eq("institution_id", institution.id);
   const { data: assignmentRows } = isSuperadminWorkspace
-    ? await assignmentQuery
+    ? { data: [] as { starts_on: string | null; ends_on: string | null }[] }
     : await assignmentQuery.eq("membership_id", membership!.id);
   const currentAssignmentCount = (assignmentRows ?? []).filter((assignment) =>
     (!assignment.starts_on || assignment.starts_on <= today) && (!assignment.ends_on || assignment.ends_on >= today)
