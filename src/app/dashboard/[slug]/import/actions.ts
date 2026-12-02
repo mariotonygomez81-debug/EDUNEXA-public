@@ -148,7 +148,7 @@ async function persistImportTrace(
    const staff=staffMap.get(staffExternal),division=divisionExternal?divisionMap.get(divisionExternal):undefined;
    const courseSubject=courseExternal&&subjectExternal?subjectMap.get(courseExternal+":"+subjectExternal):undefined;
    const membershipId=staff?.target_id??"",divisionId=division?.target_id??null,courseSubjectId=courseSubject?.target_id??null;
-   if(!staffExternal||staffExternal.includes("@")||staffExternal.length>128||divisionExternal.includes("@")||courseExternal.includes("@")||subjectExternal.includes("@")||!membershipId||!type)continue;
+   if(!staffExternal||staffExternal.includes("@")||staffExternal.length>128||divisionExternal.includes("@")||divisionExternal.length>128||courseExternal.includes("@")||courseExternal.length>128||subjectExternal.includes("@")||subjectExternal.length>128||!membershipId||!["teacher","prefect"].includes(type)||(type==="prefect"&&!divisionId)||(type==="teacher"&&!courseSubjectId))continue;
    const assignmentMatches=(assignments??[]).filter(item=>item.membership_id===membershipId&&item.assignment_type===type&&(type==="prefect"?item.division_id===divisionId:item.course_subject_id===courseSubjectId));
    if(assignmentMatches.length!==1)continue;
    const assignment=assignmentMatches[0];
