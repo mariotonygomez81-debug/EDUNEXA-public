@@ -75,7 +75,12 @@ export default function InstitutionalImporter({slug,permissions}:{slug:string;pe
      if(rowErrorIndexes.has(index)){
       const sourceError=rowErrors.find(e=>e.row===indexes.indexOf(index)+2),message=sourceError?.message??"Registro rechazado.";
       errors.push({row:index+2,message});
-      if(d.key==="alumnos"&&message.includes("Legajo creado; matrícula pendiente")){nextFailed.delete(index);nextUncertain.add(index);}else nextFailed.add(index);
+      const retryIsSafe=
+       (d.key==="personal_institucional"||d.key==="tutores")?/(rate|l[ií]mite|429|too many)/i.test(message):
+       d.key==="vinculos_tutor_alumno"?message.includes("Vínculo pendiente"):
+       d.key==="asignaciones_personal_propuesta"?false:
+       d.key==="alumnos"?!message.includes("Legajo creado; matrícula pendiente"):true;
+      if(retryIsSafe)nextFailed.add(index);else{nextFailed.delete(index);nextUncertain.add(index);}
      }else{nextFailed.delete(index);nextUncertain.delete(index);}
     }
     const batchLevelError=result.errors.find(e=>e.row===0);
