@@ -7,7 +7,9 @@ import PlatformGovernancePanel from "@/components/admin/platform-governance-pane
 
 export const dynamic = "force-dynamic";
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ search?: string }> }) {
+  const query = await searchParams;
+  const initialAuditSearch = (query.search ?? "").trim().slice(0, 120);
   const supabase = await createClient();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) redirect("/login");
@@ -31,7 +33,7 @@ export default async function Page() {
         <div className="max-w-4xl">
           <p className="text-sm leading-6 text-slate-400">Bitácora global append-only con filtros por institución, acción, actor y resultado; detalle con metadata redactada, paginación y exportación CSV de los eventos cargados.</p>
         </div>
-        <PlatformGovernancePanel mode="audit" />
+        <PlatformGovernancePanel mode="audit" initialAuditSearch={initialAuditSearch} />
       </div>
     </main>
   );
