@@ -369,9 +369,18 @@ Deno.serve(async (req: Request) => {
           });
           reset += 1;
         } catch (auditError) {
-          // Keep the audit failure visible; never report an unaudited reset as successful.
+          // Compensate the membership status if the required audit record cannot be written.
+          const { error: rollbackError } = await admin.from("memberships")
+            .update({ status: membership.status })
+            .eq("id", membership.id)
+            .eq("institution_id", institution.id)
+            .eq("status", "ended");
           failures.push(membership.id);
-          console.error("[institution-user-reset] audit failed", auditError);
+          if (rollbackError) {
+            console.error("[institution-user-reset] audit and rollback failed", { auditError, rollbackError, membershipId: membership.id });
+          } else {
+            console.error("[institution-user-reset] audit failed; membership status restored", auditError);
+          }
         }
       }
       return response({
