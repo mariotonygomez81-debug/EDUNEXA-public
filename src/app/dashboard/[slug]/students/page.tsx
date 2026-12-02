@@ -36,9 +36,20 @@ export default async function StudentsPage({
   const {data:membership}=isSuperadminWorkspace?{data:null}:await supabase.from("memberships")
     .select("id").eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle();
   if(!membership&&!isSuperadminWorkspace) redirect("/dashboard");
-  const permissions=isSuperadminWorkspace?new Set(["students.read","students.manage"]):await getMembershipPermissions(supabase,membership!.id);
+  let permissions:Set<string>;
+  if(isSuperadminWorkspace){
+    const permissionResult=await platformRpc.rpc("platform_list_workspace_permissions",{p_institution_id:institution.id});
+    if(permissionResult.error||!Array.isArray(permissionResult.data)||!permissionResult.data.every((item)=>typeof item==="string")) redirect("/dashboard/platform");
+    permissions=new Set(permissionResult.data as string[]);
+  }else{
+    permissions=await getMembershipPermissions(supabase,membership!.id);
+  }
   if(!permissions.has("students.read")) redirect(`/dashboard/${slug}`);
-  const canManageStudents=isSuperadminWorkspace?false:permissions.has("students.manage");
+  if(isSuperadminWorkspace){
+    const audit=await platformRpc.rpc("platform_audit_workspace_student_read",{p_institution_id:institution.id,p_student_id:null});
+    if(audit.error||audit.data!==true) redirect("/dashboard/platform");
+  }
+  const canManageStudents=!isSuperadminWorkspace&&permissions.has("students.manage");
 
   let studentsQuery = supabase
     .from("students")
