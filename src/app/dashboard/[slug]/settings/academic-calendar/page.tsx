@@ -33,6 +33,7 @@ export default async function AcademicCalendarPage({
   const { data: roles } = await supabase.from("membership_roles")
     .select("roles(key)").eq("membership_id", membership.id);
   if (!(roles ?? []).some((row) => row.roles?.key === "institution_admin")) redirect(`/dashboard/${slug}`);
+  const canReturnToAdminCenter = permissions.has("institution.manage");
 
   const [{ data: yearsRaw }, { data: periodsRaw }] = await Promise.all([
     supabase.from("academic_years").select("id,name,starts_on,ends_on,status")
@@ -46,7 +47,7 @@ export default async function AcademicCalendarPage({
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        <Link href={`/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700"><ArrowLeft size={16} /> Volver al espacio institucional</Link>
+        <nav className="flex flex-wrap items-center gap-3"><Link href={`/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700"><ArrowLeft size={16} /> Volver al espacio institucional</Link>{canReturnToAdminCenter && <Link href={`/dashboard/${slug}/admin-center`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-violet-300 hover:text-violet-800">Centro de control institucional</Link>}</nav>
         <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="flex items-center gap-3"><div className="rounded-xl bg-violet-100 p-3 text-violet-700"><CalendarDays size={24} /></div><div>
             <p className="text-xs font-semibold uppercase tracking-wider text-violet-700">Configuración institucional</p><h1 className="text-2xl font-bold">Calendario académico</h1>
