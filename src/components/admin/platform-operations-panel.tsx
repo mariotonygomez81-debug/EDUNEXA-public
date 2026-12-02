@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Copy, Loader2, Play, RefreshCw, ShieldCheck } from "lucide-react";
 
 const leaseHasExpired = (value: string) => new Date(value).getTime() <= Date.now();
@@ -287,7 +288,7 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
             {reconciledPlans.length ? reconciledPlans.map((item) => <div key={item.id} className="rounded-xl border border-white/10 p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wide text-cyan-200">{item.plan.category ?? "Plan"} · {label(item.status)}</p>
-                <span className="font-mono text-[10px] text-slate-500">{item.id}</span>
+                <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-[10px] text-slate-500">{item.id}</span><Link href={`/dashboard/platform/audit?search=${encodeURIComponent(item.id)}`} className="rounded-md border border-cyan-200/20 px-2 py-1 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/10">Ver trazabilidad</Link></div>
               </div>
               <p className="mt-2 text-sm text-white">{item.plan.summary ?? item.instruction}</p>
               <p className="mt-1 text-xs text-slate-400">Groq · Riesgo: {item.plan.risk ?? "alto"} · Acciones: {item.plan.steps?.length ?? 0} · {item.plan.executionMode ?? "review_only"}</p>
@@ -466,7 +467,7 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
           <h3 className="font-semibold text-white">Accesos delegados</h3>
           <div className="mt-3 space-y-2">
             {reconciledDelegations.length ? reconciledDelegations.map((item) => <div key={item.id} className="rounded-xl border border-white/10 p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-semibold text-white">{item.institution_name}</p><p className="mt-1 text-xs text-slate-400">{item.status === "active" && Number.isFinite(new Date(item.expires_at).getTime()) && new Date(item.expires_at).getTime() <= Date.now() ? "Vencido · expiración alcanzada" : label(item.status)} · vence {new Date(item.expires_at).toLocaleString("es-AR")}</p>{item.status === "active" && Number.isFinite(new Date(item.expires_at).getTime()) && new Date(item.expires_at).getTime() > Date.now() && <p className="mt-1 text-[10px] text-emerald-200">Tiempo restante: {Math.max(1, Math.ceil((new Date(item.expires_at).getTime() - Date.now()) / 60000))} min</p>}</div><span className="font-mono text-[10px] text-slate-500">{item.id.slice(0, 8)}</span></div>
+              <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-semibold text-white">{item.institution_name}</p><p className="mt-1 text-xs text-slate-400">{item.status === "active" && Number.isFinite(new Date(item.expires_at).getTime()) && new Date(item.expires_at).getTime() <= Date.now() ? "Vencido · expiración alcanzada" : label(item.status)} · vence {new Date(item.expires_at).toLocaleString("es-AR")}</p>{item.status === "active" && Number.isFinite(new Date(item.expires_at).getTime()) && new Date(item.expires_at).getTime() > Date.now() && <p className="mt-1 text-[10px] text-emerald-200">Tiempo restante: {Math.max(1, Math.ceil((new Date(item.expires_at).getTime() - Date.now()) / 60000))} min</p>}</div><div className="flex items-center gap-2"><span className="font-mono text-[10px] text-slate-500">{item.id.slice(0, 8)}</span><Link href={`/dashboard/platform/audit?search=${encodeURIComponent(item.id)}`} className="rounded-md border border-cyan-200/20 px-2 py-1 text-[10px] font-semibold text-cyan-100 hover:bg-cyan-200/10">Ver trazabilidad</Link></div></div>
               <p className="mt-2 text-xs text-slate-300">{item.reason}</p>
               <p className="mt-2 text-xs text-slate-400">Módulos autorizados: {item.module_scope.map((key) => moduleOptions.find(([k]) => k === key)?.[1] ?? key).join(", ")}</p>
               <div className="mt-3 grid gap-1 rounded-lg bg-slate-950/50 p-3 text-[10px] text-slate-500 sm:grid-cols-2">
