@@ -260,13 +260,13 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   const roleKeys = new Set(["teacher","prefect","student","guardian","director","administrative","institution_admin"]);
   const summaries: PreflightDataset[] = [];
   const planned = (key:string) => input[key] ?? [];
+  const inviteEmailOwner = new Map<string,string>();
   const plannedCourse = new Map(planned("cursos").map(r=>[r.course_code,r]));
   const plannedYear = new Set(planned("ciclos_lectivos").map(r=>r.academic_year));
   const plannedLevel = new Set(planned("niveles").map(r=>r.level_code));
   const plannedSubject = new Set(planned("materias").map(r=>r.subject_code));
   const plannedCampus = new Set(planned("sedes").map(r=>r.campus_code));
-  const plannedDivision = new Set(planned("divisiones").map(r=>r.division_code));
-  const plannedStaff = new Map(planned("personal_institucional").map(r=>[r.external_id,r]));
+    const plannedStaff = new Map(planned("personal_institucional").map(r=>[r.external_id,r]));
   const plannedTutors = new Map(planned("tutores").map(r=>[r.external_id,r]));
   const plannedStudents = new Map(planned("alumnos").map(r=>[r.external_id,r]));
   const yearByName = new Map(years.map(y=>[y.name,y]));
@@ -345,8 +345,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         else put("importable",index,"Período nuevo; depende del ciclo lectivo.");
       } else if(key==="alumnos"){
         if(studentNumbers.has(r.student_number))put("skipped",index,"El número de legajo ya existe en esta institución.");
-        else if(!plannedDivision.has(r.division_code))put("blocked",index,"La división no está incluida en divisiones.csv.");
-        else if(!courseRowForStudent(r,plannedCourse))put("blocked",index,"Curso asociado a la división no encontrado en cursos.csv.");
+        else if(!plannedCourse.has(r.course_code) || !planned("divisiones").some(d=>d.division_code===r.division_code&&d.course_code===r.course_code))put("blocked",index,"Curso o división no encontrados o no relacionados en los CSV.");
         else if(r.birth_date && !dateOK(r.birth_date))put("blocked",index,"Fecha de nacimiento inválida.");
         else put("importable",index,"Legajo nuevo; matrícula posterior a la creación de la división.");
       } else if(key==="personal_institucional"||key==="tutores"){
@@ -354,9 +353,11 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))put("blocked",index,"Correo inválido.");
         else if(email.endsWith(".test"))put("blocked",index,"Dominio .test ficticio: las invitaciones se bloquean.");
         else if(key==="personal_institucional"&&!roleKeys.has(role))put("blocked",index,"Perfil institucional no reconocido.");
+        else if(inviteEmailOwner.has(email) && inviteEmailOwner.get(email)!==key)put("blocked",index,"El correo está repetido entre personal y tutores.");
+        else if(existingEmails.has(email) && memberByEmail.get(email)?.status==="ended")put("deferred",index,"La membresía anterior está finalizada; requiere revisar/reactivar la cuenta existente en vez de crear otra invitación.");
         else if(existingEmails.has(email))put("skipped",index,"La cuenta ya tiene una membresía en esta institución.");
         else if(!userLookupAvailable)put("deferred",index,"No se pudo consultar el padrón de cuentas institucionales; verificar duplicados antes de invitar.");
-        else put("importable",index,"Invitación posible; la cuenta deberá confirmar correo y aprobación.");
+        else { inviteEmailOwner.set(email,key); put("importable",index,"Invitación posible; la cuenta deberá confirmar correo y aprobación."); }
       } else if(key==="vinculos_tutor_alumno"){
         const tutor=plannedTutors.get(r.guardian_external_id),student=plannedStudents.get(r.student_external_id);
         if(!tutor||!student)put("blocked",index,"Referencia externa de tutor o alumno inexistente en los CSV seleccionados.");
@@ -374,7 +375,6 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
     });
     summaries.push(summary);
   };
-  const courseRowForStudent = (r:PreflightRow, map:Map<string,PreflightRow>) => map.has(r.course_code);
   for (const def of preflightDefs) if(selected.has(def.key)) addSummary(def.key,input[def.key]??[]);
 
   const membershipCounts = memberships.reduce((acc,m)=>{
@@ -391,7 +391,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   }),{files:0,rows:0,importable:0,skipped:0,deferred:0,blocked:0});
   return {
     ok:true, institution:institution.display_name, generated_at:new Date().toISOString(),
-    expected_files:14, loaded_files:selected.size, missing_files:preflightDefs.filter(d=>!selected.has(d.key)).map(d=>d.key),
+    expected_files:14, loaded_files:selected.size, missing_files:preflightDefs.filter(d=>!selected.has(d.key)).map(d=>d.key+".csv"),
     permissions:{institution_manage:perms.has("institution.manage"),students_manage:perms.has("students.manage"),memberships_manage:perms.has("memberships.manage")},
     totals, datasets:summaries,
     user_reset_context:{...membershipCounts, note:"El reseteo solo finaliza membresías institucionales. No elimina alumnos, estructura académica ni historiales; el informe vuelve a detectar duplicados aunque se hayan reseteado usuarios."},
