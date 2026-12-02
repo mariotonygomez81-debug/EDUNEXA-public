@@ -380,7 +380,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   };
   for (const def of preflightDefs) if(selected.has(def.key)) addSummary(def.key,input[def.key]??[]);
 
-  const membershipCounts = memberships.reduce((acc,m)=>{
+  const membershipCounts = memberships.filter(m=>m.user_id!==user.id).reduce((acc,m)=>{
     const status=m.status as string;
     if(status==="active")acc.active++;
     else if(status==="invited")acc.invited++;
