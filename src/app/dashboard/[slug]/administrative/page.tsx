@@ -79,6 +79,7 @@ export default async function AdministrativeWorkspace({
     .select("id",{count:"exact",head:true}).eq("institution_id",institution.id).eq("status","in_progress");
 
   const today=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Argentina/Buenos_Aires"}).format(new Date());
+  const overdueVisibleCount=rows.filter(record=>record.due_date && record.due_date<today && record.status!=="closed").length;
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
@@ -91,9 +92,10 @@ export default async function AdministrativeWorkspace({
           {isSuperadminWorkspace ? <p className="mt-3 inline-flex rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold">Contexto global Superadministrador · Permisos efectivos y auditoría obligatoria</p> : null}
         </header>
 
-        <section className="grid gap-3 sm:grid-cols-3">
+        <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pendientes</p><p className="mt-2 text-3xl font-bold">{openCount ?? 0}</p></div>
           <div className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">En proceso</p><p className="mt-2 text-3xl font-bold">{progressCount ?? 0}</p></div>
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5"><p className="text-xs font-semibold uppercase tracking-wide text-rose-700">Vencidos visibles</p><p className="mt-2 text-3xl font-bold text-rose-800">{overdueVisibleCount}</p><p className="mt-1 text-[11px] text-rose-700">Entre los últimos 100 registros cargados</p></div>
           <div className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Registros visibles</p><p className="mt-2 text-3xl font-bold">{rows.length}</p></div>
         </section>
 
