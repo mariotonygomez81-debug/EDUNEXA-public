@@ -54,31 +54,33 @@ export default async function InstitutionAdminCenter({ params }: { params: Promi
   const isAdmin = isSuperadminWorkspace || (roleRows ?? []).some((row) => row.roles?.key === "institution_admin");
   if (!isAdmin || !permissions.has("institution.manage")) redirect(`/dashboard/${slug}`);
 
+  const canReadStudents = !isSuperadminWorkspace && permissions.has("students.read");
+  const canReadStaff = !isSuperadminWorkspace && permissions.has("memberships.manage");
+  const canReadStructure = !isSuperadminWorkspace && permissions.has("institution.manage");
+  const canReadAnnouncements = !isSuperadminWorkspace && permissions.has("institution.read");
   const [students, staff, courses, divisions, years, announcements] = await Promise.all([
-    supabase.from("students").select("id", { count: "exact", head: true }).eq("institution_id", institution.id),
-    supabase.from("memberships").select("id", { count: "exact", head: true }).eq("institution_id", institution.id),
-    supabase.from("courses").select("id", { count: "exact", head: true }).eq("institution_id", institution.id),
-    supabase.from("divisions").select("id", { count: "exact", head: true }).eq("institution_id", institution.id),
-    supabase.from("academic_years").select("id", { count: "exact", head: true }).eq("institution_id", institution.id),
-    supabase.from("announcements").select("id", { count: "exact", head: true }).eq("institution_id", institution.id),
+    canReadStudents ? supabase.from("students").select("id", { count: "exact", head: true }).eq("institution_id", institution.id) : Promise.resolve({ count: null }),
+    canReadStaff ? supabase.from("memberships").select("id", { count: "exact", head: true }).eq("institution_id", institution.id) : Promise.resolve({ count: null }),
+    canReadStructure ? supabase.from("courses").select("id", { count: "exact", head: true }).eq("institution_id", institution.id) : Promise.resolve({ count: null }),
+    canReadStructure ? supabase.from("divisions").select("id", { count: "exact", head: true }).eq("institution_id", institution.id) : Promise.resolve({ count: null }),
+    canReadStructure ? supabase.from("academic_years").select("id", { count: "exact", head: true }).eq("institution_id", institution.id) : Promise.resolve({ count: null }),
+    canReadAnnouncements ? supabase.from("announcements").select("id", { count: "exact", head: true }).eq("institution_id", institution.id) : Promise.resolve({ count: null }),
   ]);
   const metrics = [
-    ["Alumnos", students.count ?? 0, GraduationCap],
-    ["Cuentas institucionales", staff.count ?? 0, Users],
-    ["Cursos", courses.count ?? 0, BookOpen],
-    ["Divisiones", divisions.count ?? 0, Building2],
-    ["Ciclos lectivos", years.count ?? 0, CalendarDays],
-    ["Comunicados", announcements.count ?? 0, FileText],
-  ] as const;
+    ...(canReadStudents ? [["Alumnos", students.count ?? 0, GraduationCap] as const] : []),
+    ...(canReadStaff ? [["Cuentas institucionales", staff.count ?? 0, Users] as const] : []),
+    ...(canReadStructure ? [["Cursos", courses.count ?? 0, BookOpen] as const, ["Divisiones", divisions.count ?? 0, Building2] as const, ["Ciclos lectivos", years.count ?? 0, CalendarDays] as const] : []),
+    ...(canReadAnnouncements ? [["Comunicados", announcements.count ?? 0, FileText] as const] : []),
+  ];
   const visibleCards = cards.filter((card) => {
-    if (card.href === "users") return permissions.has("memberships.manage");
-    if (card.href === "settings/academic-structure" || card.href === "settings/academic-calendar") return permissions.has("institution.manage");
-    if (card.href === "students") return permissions.has("students.read");
-    if (card.href === "grades" || card.href === "report-cards") return permissions.has("grades.read");
-    if (card.href === "classroom") return permissions.has("classroom.read");
+    if (card.href === "users") return !isSuperadminWorkspace && permissions.has("memberships.manage");
+    if (card.href === "settings/academic-structure" || card.href === "settings/academic-calendar") return !isSuperadminWorkspace && permissions.has("institution.manage");
+    if (card.href === "students") return !isSuperadminWorkspace && permissions.has("students.read");
+    if (card.href === "grades" || card.href === "report-cards") return !isSuperadminWorkspace && permissions.has("grades.read");
+    if (card.href === "classroom") return !isSuperadminWorkspace && permissions.has("classroom.read");
     if (card.href === "administrative") return permissions.has("administrative_records.read");
-    if (card.href === "announcements") return permissions.has("announcements.manage") || permissions.has("institution.read");
-    return permissions.has("admin_documents.read");
+    if (card.href === "announcements") return isSuperadminWorkspace ? permissions.has("announcements.manage") : permissions.has("announcements.manage") || permissions.has("institution.read");
+    return !isSuperadminWorkspace && permissions.has("admin_documents.read");
   });
 
   return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
@@ -93,12 +95,12 @@ export default async function InstitutionAdminCenter({ params }: { params: Promi
           {isSuperadminWorkspace ? <p className="mt-4 inline-flex rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold">Contexto global Superadministrador · Permisos efectivos del espacio institucional</p> : <p className="mt-4 inline-flex rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">Administración limitada a esta institución</p>}
         </div>
       </header>
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      {metrics.length > 0 && <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {metrics.map(([label, value, Icon]) => <article key={label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center justify-between text-slate-500"><span className="text-xs font-semibold">{label}</span><Icon size={18}/></div>
           <p className="mt-3 text-3xl font-bold tracking-tight text-slate-950">{value}</p>
         </article>)}
-      </section>
+      </section>}
       <section>
         <div className="mb-4"><p className="text-xs font-bold tracking-widest text-violet-700">HERRAMIENTAS DE GESTIÓN</p><h2 className="mt-1 text-xl font-bold text-slate-950">Administración de EDUNEXA</h2><p className="mt-1 text-sm text-slate-500">Cada acceso respeta los permisos efectivos de tu cuenta.</p></div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
