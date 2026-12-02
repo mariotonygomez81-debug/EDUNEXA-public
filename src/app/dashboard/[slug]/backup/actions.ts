@@ -292,6 +292,168 @@ export async function exportInstitutionBackup(slug: string) {
   }
 }
 
+
+type CorrespondenceItem = {
+  source_external_id: string;
+  source_related_external_ids?: { tutor?: string; alumno?: string; personal?: string; division?: string; curso?: string; materia?: string };
+  target_type: string;
+  target_id: string;
+  target_membership_id?: string | null;
+  target_student_id?: string | null;
+  target_guardian_id?: string | null;
+  target_status?: string | null;
+  target_membership_status?: string | null;
+  target_roles?: string[];
+  assignment_type?: string | null;
+  target_division_id?: string | null;
+  target_course_subject_id?: string | null;
+  starts_on?: string | null;
+  ends_on?: string | null;
+  is_primary?: boolean;
+  can_view_grades?: boolean;
+  can_view_attendance?: boolean;
+  can_view_report_cards?: boolean;
+  relationship_created_at?: string | null;
+};
+type CorrespondenceReport = {
+  groups: Record<string, Array<Record<string, unknown>>>;
+  totals: { total: number; current: number; missing: number; conflicts: number };
+};
+async function buildCorrespondenceReport(supabase: Awaited<ReturnType<typeof createClient>>, institutionId: string, trace: JsonRow[]): Promise<CorrespondenceReport> {
+  const [membershipsResult, studentsResult, guardiansResult, linksResult, assignmentsResult, rolesResult] = await Promise.all([
+    supabase.from("memberships").select("id,status").eq("institution_id", institutionId),
+    supabase.from("students").select("id,status").eq("institution_id", institutionId),
+    supabase.from("guardians").select("id,membership_id").eq("institution_id", institutionId),
+    supabase.from("student_guardians").select("student_id,guardian_id,is_primary,can_view_grades,can_view_attendance,can_view_report_cards").eq("institution_id", institutionId),
+    supabase.from("staff_assignments").select("id,membership_id,assignment_type,division_id,course_subject_id,starts_on,ends_on").eq("institution_id", institutionId),
+    supabase.from("membership_roles").select("membership_id,roles(key)").eq("institution_id", institutionId),
+  ]);
+  if (membershipsResult.error || studentsResult.error || guardiansResult.error || linksResult.error || assignmentsResult.error || rolesResult.error) {
+    throw new Error("No se pudieron contrastar todas las correspondencias con los registros actuales de la institución.");
+  }
+  const memberships = new Map((membershipsResult.data ?? []).map(row => [row.id, row]));
+  const students = new Map((studentsResult.data ?? []).map(row => [row.id, row]));
+  const guardians = new Map((guardiansResult.data ?? []).map(row => [row.id, row]));
+  const links = new Map((linksResult.data ?? []).map(row => [row.student_id + ":" + row.guardian_id, row]));
+  const assignments = new Map((assignmentsResult.data ?? []).map(row => [row.id, row]));
+  const rolesByMembership = new Map<string, string[]>();
+  for (const row of rolesResult.data ?? []) {
+    const role = Array.isArray(row.roles) ? row.roles[0] : row.roles;
+    if (role?.key) rolesByMembership.set(row.membership_id, [...(rolesByMembership.get(row.membership_id) ?? []), role.key]);
+  }
+  const groups: CorrespondenceReport["groups"] = {
+    alumnos: [], tutores: [], vinculos_tutor_alumno: [], asignaciones_personal: [],
+  };
+  const totals = { total: 0, current: 0, missing: 0, conflicts: 0 };
+  const safeId = (value: unknown) => typeof value === "string" && value.length <= 128 && !value.includes("@") ? value : "";
+  const add = (group: keyof typeof groups, mapping: CorrespondenceItem, batchId: string) => {
+    const external = safeId(mapping.source_external_id);
+    if (!external) return;
+    let status: "vigente" | "referencia_faltante" | "conflicto" = "vigente";
+    let detail = "Correspondencia encontrada en la institución.";
+    const membershipId = safeId(mapping.target_membership_id);
+    const studentId = safeId(mapping.target_student_id);
+    const guardianId = safeId(mapping.target_guardian_id);
+    const targetId = safeId(mapping.target_id);
+    let profile: string[] = [];
+    let membershipStatus: string | null = null;
+    let studentStatus: string | null = null;
+    if (group === "alumnos") {
+      const target = students.get(targetId);
+      if (!target) { status = "referencia_faltante"; detail = "No existe el alumno interno indicado."; }
+      else studentStatus = target.status ?? null;
+    } else if (group === "tutores" || group === "asignaciones_personal") {
+      const membership = memberships.get(group === "tutores" ? targetId : membershipId);
+      if (!membership) { status = "referencia_faltante"; detail = "No existe la membresía institucional indicada."; }
+      else {
+        membershipStatus = membership.status ?? null;
+        profile = rolesByMembership.get(membership.id) ?? [];
+        if (group === "asignaciones_personal") {
+          const assignment = assignments.get(targetId);
+          if (!assignment) { status = "referencia_faltante"; detail = "No existe la asignación interna indicada."; }
+          else if (assignment.membership_id !== membershipId || assignment.assignment_type !== mapping.assignment_type ||
+            (assignment.division_id ?? null) !== (mapping.target_division_id ?? null) ||
+            (assignment.course_subject_id ?? null) !== (mapping.target_course_subject_id ?? null)) {
+            status = "conflicto"; detail = "La asignación existe, pero sus referencias o perfil no coinciden con el manifiesto.";
+          }
+        }
+      }
+    } else {
+      const membership = memberships.get(membershipId);
+      const student = students.get(studentId);
+      const guardian = guardians.get(guardianId);
+      const link = links.get(studentId + ":" + guardianId);
+      if (!membership || !student || !guardian || !link) {
+        status = "referencia_faltante";
+        detail = "Falta la membresía del tutor, el alumno, el tutor institucional o la relación.";
+      } else if (guardian.membership_id !== membershipId) {
+        status = "conflicto"; detail = "El tutor interno pertenece a otra membresía.";
+      } else {
+        membershipStatus = membership.status ?? null;
+        studentStatus = student.status ?? null;
+        profile = rolesByMembership.get(membershipId) ?? [];
+      }
+    }
+    totals.total++;
+    if (status === "vigente") totals.current++;
+    else if (status === "referencia_faltante") totals.missing++;
+    else totals.conflicts++;
+    groups[group].push({
+      lote: batchId,
+      identificador_externo: external,
+      ...(mapping.source_related_external_ids ? { referencias_externas: mapping.source_related_external_ids } : {}),
+      tipo_destino: mapping.target_type,
+      id_destino: targetId,
+      id_membresia: membershipId || null,
+      id_alumno: studentId || (group === "alumnos" ? targetId : null),
+      id_tutor_relacion: guardianId || null,
+      id_asignacion: group === "asignaciones_personal" ? targetId : null,
+      perfil: profile,
+      estado_membresia: membershipStatus ?? mapping.target_membership_status ?? null,
+      estado_alumno: studentStatus ?? mapping.target_status ?? null,
+      estado_relacion: group === "vinculos_tutor_alumno" ? (status === "vigente" ? "linked" : status) : null,
+      estado_asignacion: group === "asignaciones_personal" ? (mapping.target_status ?? null) : null,
+      tipo_asignacion: mapping.assignment_type ?? null,
+      division_id: mapping.target_division_id ?? null,
+      materia_curso_id: mapping.target_course_subject_id ?? null,
+      inicio: mapping.starts_on ?? null,
+      fin: mapping.ends_on ?? null,
+      permisos_relacion: group === "vinculos_tutor_alumno" ? {
+        principal: mapping.is_primary ?? false,
+        ver_calificaciones: mapping.can_view_grades ?? false,
+        ver_asistencia: mapping.can_view_attendance ?? false,
+        ver_boletines: mapping.can_view_report_cards ?? false,
+      } : null,
+      estado_revision: status,
+      detalle_revision: detail,
+    });
+  };
+  for (const entry of trace) {
+    if (!isObject(entry) || !isObject(entry.trace) || !Array.isArray(entry.trace.external_to_internal)) continue;
+    const dataset = String(entry.trace.dataset ?? "");
+    const batchId = String(entry.batch_id ?? "");
+    for (const raw of entry.trace.external_to_internal) {
+      if (!isObject(raw)) continue;
+      const mapping = raw as CorrespondenceItem;
+      if (dataset === "alumnos" && mapping.target_type === "student") add("alumnos", mapping, batchId);
+      else if (dataset === "tutores" && mapping.target_type === "guardian_membership") add("tutores", mapping, batchId);
+      else if (dataset === "personal_institucional" && mapping.target_type === "staff_membership") {
+        add("asignaciones_personal", { ...mapping, source_external_id: mapping.source_external_id, target_id: "" }, batchId);
+      } else if (dataset === "vinculos_tutor_alumno" && mapping.target_type === "student_guardian") {
+        add("vinculos_tutor_alumno", { ...mapping, source_related_external_ids: {
+          tutor: safeId(mapping.source_guardian_external_id), alumno: safeId(mapping.source_student_external_id),
+        } }, batchId);
+      } else if (dataset === "asignaciones_personal_propuesta" && mapping.target_type === "staff_assignment") {
+        add("asignaciones_personal", { ...mapping, source_related_external_ids: {
+          personal: safeId(mapping.source_staff_external_id), division: safeId(mapping.source_division_external_id),
+          curso: safeId(mapping.source_course_external_id), materia: safeId(mapping.source_subject_external_id),
+        } }, batchId);
+      }
+    }
+  }
+  return { groups, totals };
+}
+
 export async function previewInstitutionRestore(slug: string, value: unknown) {
   const ctx = await context(slug);
   if (!ctx) return fail("Solo un Administrador institucional activo puede revisar una restauración.");
@@ -315,6 +477,7 @@ export async function previewInstitutionRestore(slug: string, value: unknown) {
   const counts = Object.fromEntries(TABLES.map((table) => [table, archive.data[table].length]));
   const { data: existingCounts } = await supabase.from("students").select("id", { count: "exact", head: true })
     .eq("institution_id", institution.id);
+  const correspondenceReport = await buildCorrespondenceReport(supabase, institution.id, archive.import_trace ?? []);
   return {
     ok: true as const,
     checksum: checked.checksum,
@@ -328,7 +491,8 @@ export async function previewInstitutionRestore(slug: string, value: unknown) {
     profile_snapshots: archive.profile_snapshots.length,
     import_trace_batches: archive.import_trace?.length ?? 0,
     import_summary: archive.import_summary ?? null,
-    can_restore: identityConflicts === 0,
+    correspondence_report: correspondenceReport,
+    can_restore: identityConflicts === 0 && correspondenceReport.totals.conflicts === 0,
     policy: "Recupera membresías faltantes solo para identidades Auth existentes; las recuperadas quedan finalizadas y requieren habilitación manual. Recupera perfiles ausentes sin sobrescribir existentes. No crea cuentas Auth ni modifica otras instituciones.",
   };
 }
