@@ -274,6 +274,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
     const def=preflightDefs.find(d=>d.key===key)!;
     const summary:PreflightDataset={key,label:def.label,total:rows.length,importable:0,skipped:0,deferred:0,blocked:0,issues:[]};
     const seen=new Set<string>();
+    const seenExternalIds=new Set<string>();
     const put=(status:PreflightBucket,index:number,message:string)=>{
       summary[status]++;
       if(summary.issues.length<12)summary.issues.push({row:index+2,status,message});
@@ -284,6 +285,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
       if(requiredMissing.length){put("blocked",index,"Faltan campos: "+requiredMissing.join(", "));return;}
       if(seen.has(unique)){put("blocked",index,"Clave duplicada dentro del CSV: "+def.unique);return;}
       seen.add(unique);
+      if(["personal_institucional","tutores"].includes(key)){const externalId=clean(r.external_id);if(seenExternalIds.has(externalId)){put("blocked",index,"Identificador externo duplicado dentro del CSV.");return;}seenExternalIds.add(externalId);}
       if(!can(key)){put("blocked",index,"Falta permiso efectivo para "+(def.permission==="none"?"consultar este archivo":"ejecutar esta etapa ("+def.permission+")")+".");return;}
       if(key==="personas_resumen"){put("skipped",index,"Archivo consolidado de referencia; no se importa para evitar duplicar entidades.");return;}
       if(key==="ciclos_lectivos"){
@@ -318,7 +320,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         const subjectExists=subjectByCode.has(r.subject_code)||plannedSubject.has(r.subject_code);
         const hours=Number(r.weekly_hours);
         if(!courseExists||!subjectExists||!Number.isFinite(hours)||hours<=0||hours>60)put("blocked",index,"Curso, materia u horas semanales inválidos/no disponibles.");
-        else put("importable",index,"Asignación académica preparada; depende del curso y la materia.");
+        else { const course=courseForRow({course_code:r.course_code,course_level_code:courseRow?.level_code??"",course_grade_number:courseRow?.grade_number??""}); const subjectId=subjectByCode.get(r.subject_code)?.id; const existingPair=course&&subjectId?courseSubjects.some(cs=>cs.course_id===course.id&&cs.subject_id===subjectId):false; if(existingPair)put("skipped",index,"La materia ya está asignada al curso."); else put("importable",index,"Asignación académica preparada; depende del curso y la materia."); }
       } else if(key==="periodos_calificacion_propuesta"){
         if(!yearByName.has(r.academic_year)&&!plannedYear.has(r.academic_year))put("blocked",index,"Ciclo lectivo no encontrado.");
         else if(!dateOK(r.starts_on)||!dateOK(r.ends_on)||r.ends_on<r.starts_on)put("blocked",index,"Fechas del trimestre inválidas.");
@@ -347,8 +349,10 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         const staff=plannedStaff.get(r.staff_external_id);
         if(!staff)put("blocked",index,"Personal externo no encontrado en personal_institucional.csv.");
         else if(!["teacher","prefect"].includes(r.assignment_type))put("blocked",index,"Tipo de asignación no admitido por el flujo actual.");
-        else if(!existingEmails.has(clean(staff.email).toLowerCase()))put("deferred",index,"Pendiente: el personal debe tener cuenta invitada, confirmada y membresía activa.");
-        else put("deferred",index,"Personal activo detectado; requiere resolver curso, división y materia antes de asignar.");
+        else if(!plannedCourse.has(r.course_code))put("blocked",index,"Curso externo no encontrado en cursos.csv.");
+        else if(r.assignment_type==="teacher"&&!plannedSubject.has(r.subject_code))put("blocked",index,"Materia externa no encontrada en materias.csv.");
+        else if(r.assignment_type==="prefect"&&!planned("divisiones").some(d=>d.division_code===r.division_code&&d.course_code===r.course_code))put("blocked",index,"División externa no encontrada o no corresponde al curso.");
+        else { const member=memberByEmail.get(clean(staff.email).toLowerCase()); if(!member||member.status!=="active"||!member.role_keys.includes(r.assignment_type))put("deferred",index,"Pendiente: el personal debe tener membresía activa y el perfil requerido."); else { const course=courseForRow({course_code:r.course_code,course_level_code:plannedCourse.get(r.course_code)?.level_code??"",course_grade_number:plannedCourse.get(r.course_code)?.grade_number??""}); const divisionName=clean(r.division_code).slice(-1); const division=course?divisions.find(d=>d.course_id===course.id&&d.name===divisionName):undefined; const subjectId=subjectByCode.get(r.subject_code)?.id; const courseSubject=course&&subjectId?courseSubjects.find(cs=>cs.course_id===course.id&&cs.subject_id===subjectId):undefined; if(r.assignment_type==="prefect"&&!division)put("deferred",index,"La división debe existir antes de asignar al preceptor."); else if(r.assignment_type==="teacher"&&!courseSubject)put("deferred",index,"La materia del curso debe existir antes de asignar al docente."); else put("importable",index,"Membresía activa y estructura requerida disponible."); } }
       } else put("blocked",index,"Etapa no reconocida por el preinforme.");
     });
     summaries.push(summary);
