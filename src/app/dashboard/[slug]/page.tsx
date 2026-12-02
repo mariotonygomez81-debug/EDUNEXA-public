@@ -72,7 +72,7 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
 
   const { data: membership } = isSuperadminWorkspace
     ? { data: null }
-    : await supabase.from("memberships").select("id,status")
+    : await supabase.from("memberships").select("id,status,director_subprofile")
       .eq("institution_id", institution.id).eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (!membership && !isSuperadminWorkspace) {
     const delegated = await platformRpc.rpc("platform_resolve_delegated_context", {
@@ -152,9 +152,10 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
     }
     const name = [personalProfile?.first_name, personalProfile?.last_name].filter(Boolean).join(" ").trim()
       || personalProfile?.display_name || "Usuario";
+    const directorSubprofileLabels: Record<string, string> = { rector: "Rector", vicerrector: "Vicerrector", secretaria: "Secretaría", director_proyectos: "Director de Proyectos", director_deportes: "Director de Deportes", representante_legal: "Representante Legal", pedagoga: "Pedagoga" };
     const roleLabel = roleKeys.includes("teacher") ? "Docente"
       : roleKeys.includes("prefect") ? "Preceptor"
-      : roleKeys.includes("director") ? "Directivo"
+      : roleKeys.includes("director") ? directorSubprofileLabels[membership!.director_subprofile ?? ""] ?? "Directivo"
       : roleKeys.includes("administrative") ? "Administrativo"
       : roleKeys.includes("institution_admin") ? "Administrador" : roleKeys.includes("guardian") ? "Tutor" : "Alumno";
     const profileHref = roleKeys.includes("teacher") ? "teaching/profile"
