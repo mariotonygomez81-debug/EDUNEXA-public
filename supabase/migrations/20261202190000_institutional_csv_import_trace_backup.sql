@@ -168,46 +168,24 @@ begin
     raise exception using errcode='42501', message='invalid_import_mapping_scope';
   end if;
 
-  select exists(
-    select 1
-    from public.memberships m
-    join public.membership_roles mr on mr.membership_id=m.id
-    join public.role_permissions rp on rp.role_id=mr.role_id
-    join public.permissions p on p.id=rp.permission_id
-    where m.institution_id=p_institution_id and m.user_id=v_actor and m.status='active'
-    group by m.id
-    having bool_and(
-      case
-        when d.dataset in ('alumnos','tutores') then p.key='students.manage'
-        when d.dataset='personal_institucional' then p.key='memberships.manage'
-        when d.dataset in ('divisiones','materias_por_curso') then p.key='institution.manage'
-        else false
-      end
+  if exists(
+    select 1 from unnest(p_datasets) as requested(dataset)
+    where not exists(
+      select 1
+      from public.memberships m
+      join public.membership_roles mr on mr.membership_id=m.id
+      join public.role_permissions rp on rp.role_id=mr.role_id
+      join public.permissions p on p.id=rp.permission_id
+      where m.institution_id=p_institution_id and m.user_id=v_actor and m.status='active'
+        and p.key=case
+          when requested.dataset in ('alumnos','tutores') then 'students.manage'
+          when requested.dataset='personal_institucional' then 'memberships.manage'
+          when requested.dataset in ('divisiones','materias_por_curso') then 'institution.manage'
+          else null
+        end
     )
-  ) into v_allowed
-  from unnest(p_datasets) as d(dataset)
-  where v_allowed is not true;
-
-  if not coalesce(v_allowed,false) then
-    -- Require each requested dataset's permission, not merely one permission.
-    if exists(
-      select 1 from unnest(p_datasets) as requested(dataset)
-      where not exists(
-        select 1
-        from public.memberships m
-        join public.membership_roles mr on mr.membership_id=m.id
-        join public.role_permissions rp on rp.role_id=mr.role_id
-        join public.permissions p on p.id=rp.permission_id
-        where m.institution_id=p_institution_id and m.user_id=v_actor and m.status='active'
-          and p.key=case
-            when requested.dataset in ('alumnos','tutores') then 'students.manage'
-            when requested.dataset='personal_institucional' then 'memberships.manage'
-            when requested.dataset in ('divisiones','materias_por_curso') then 'institution.manage'
-          end
-      )
-    ) then
-      raise exception using errcode='42501', message='import_mapping_permission_required';
-    end if;
+  ) then
+    raise exception using errcode='42501', message='import_mapping_permission_required';
   end if;
 
   select coalesce(jsonb_agg(jsonb_build_object(
