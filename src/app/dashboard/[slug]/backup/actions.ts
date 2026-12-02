@@ -187,10 +187,6 @@ export async function exportInstitutionBackup(slug: string) {
     counts.membership_roles = payload.membership_roles.length;
     counts.profile_snapshots = payload.profile_snapshots.length;
     const checksum = digest(payload);
-    const { error: auditError } = await rpcClient.rpc("audit_institution_backup_export", {
-      p_institution_id: institution.id, p_checksum: checksum, p_counts: counts,
-    });
-    if (auditError) throw new Error("No se pudo registrar el checksum del backup en la auditoría.");
     const archive: Archive = {
       ...payload,
       manifest: {
@@ -201,6 +197,10 @@ export async function exportInstitutionBackup(slug: string) {
     };
     const bytes = Buffer.byteLength(JSON.stringify(archive), "utf8");
     if (bytes > MAX_ARCHIVE_BYTES) throw new Error("El backup supera el límite de 12 MB. Dividí la exportación antes de continuar.");
+    const { error: auditError } = await rpcClient.rpc("audit_institution_backup_export", {
+      p_institution_id: institution.id, p_checksum: checksum, p_counts: counts,
+    });
+    if (auditError) throw new Error("No se pudo registrar el checksum del backup en la auditoría.");
     return { ok: true as const, archive };
   } catch (error) {
     return fail(error instanceof Error ? error.message : "No se pudo generar el backup institucional.");
