@@ -356,6 +356,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         else {
           inviteEmailOwner.set(email,key);
           if(key==="personal_institucional"&&!roleKeys.has(role))put("blocked",index,"Perfil institucional no reconocido.");
+          else if(key==="personal_institucional"&&role==="director"&&!subprofiles[clean(r.subprofile)])put("blocked",index,"Subperfil de Directivos no reconocido.");
           else if(existingEmails.has(email) && memberByEmail.get(email)?.status==="ended")put("deferred",index,"La membresía anterior está finalizada; requiere revisar/reactivar la cuenta existente en vez de crear otra invitación.");
           else if(existingEmails.has(email))put("skipped",index,"La cuenta ya tiene una membresía en esta institución.");
           else if(!userLookupAvailable)put("deferred",index,"No se pudo consultar el padrón de cuentas institucionales; verificar duplicados antes de invitar.");
