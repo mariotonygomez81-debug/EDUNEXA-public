@@ -15,6 +15,9 @@ as $function$
   ) or exists (
     select 1
     from public.memberships m
+    join public.institutions i
+      on i.id = m.institution_id
+     and i.status = 'active'
     join public.membership_roles mr
       on mr.membership_id = m.id
      and mr.institution_id = m.institution_id
