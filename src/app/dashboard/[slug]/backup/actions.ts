@@ -242,6 +242,10 @@ export async function previewInstitutionRestore(slug: string, value: unknown) {
     const current = currentById.get(String(row.id));
     return !current || current.user_id !== row.user_id;
   }).length;
+  const identityConflicts = archivedMemberships.filter((row) => {
+    const current = currentById.get(String(row.id));
+    return Boolean(current && current.user_id !== row.user_id);
+  }).length;
   const counts = Object.fromEntries(TABLES.map((table) => [table, archive.data[table].length]));
   const { data: existingCounts } = await supabase.from("students").select("id", { count: "exact", head: true })
     .eq("institution_id", institution.id);
@@ -256,8 +260,8 @@ export async function previewInstitutionRestore(slug: string, value: unknown) {
     existing_membership_count: existingMemberships?.length ?? 0,
     existing_student_count: existingCounts.count ?? 0,
     profile_snapshots: archive.profile_snapshots.length,
-    can_restore: missingMemberships === 0,
-    policy: "Solo agrega registros faltantes en esta misma institución. No elimina ni sobrescribe datos existentes, no crea cuentas Auth y no modifica estados de membresías ni perfiles globales.",
+    can_restore: identityConflicts === 0,
+    policy: "Recupera membresías faltantes solo para identidades Auth existentes; las recuperadas quedan finalizadas y requieren habilitación manual. Recupera perfiles ausentes sin sobrescribir existentes. No crea cuentas Auth ni modifica otras instituciones.",
   };
 }
 
@@ -269,15 +273,8 @@ export async function restoreInstitutionBackup(slug: string, value: unknown, con
   if (!checked.ok) return fail(checked.message);
   const { supabase, institution } = ctx;
   const archive = checked.archive;
-  const { data: currentMemberships, error: membershipsError } = await supabase.from("memberships")
-    .select("id,user_id").eq("institution_id", institution.id);
-  if (membershipsError) return fail("No se pudieron verificar las identidades institucionales.");
-  const currentById = new Map((currentMemberships ?? []).map((row) => [row.id, row.user_id]));
-  for (const membership of archive.memberships) {
-    if (currentById.get(String(membership.id)) !== membership.user_id) {
-      return fail("Restauración bloqueada: falta una membresía original o no coincide su identidad Auth. No se crearán ni reasignarán cuentas.");
-    }
-  }
+  // La RPC comprueba que las identidades Auth existan y recrea membresías ausentes
+  // como ended; nunca crea usuarios Auth ni reactiva accesos.
   const rpcClient = supabase as unknown as {
     rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
   };
