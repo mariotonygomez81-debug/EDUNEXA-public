@@ -46,7 +46,6 @@ const TABLES = [
   "public_site_pages",
 ] as const;
 type TableName = typeof TABLES[number];
-const ORDER: TableName[] = [...TABLES];
 
 function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
@@ -79,30 +78,6 @@ async function context(slug: string) {
   if (!isInstitutionAdmin || !permissions.has("institution.manage") || !permissions.has("memberships.manage") || !permissions.has("students.read")) return null;
   return { supabase, institution, actorId: user.id };
 }
-async function audit(db: Awaited<ReturnType<typeof createClient>>, institutionId: string, actorId: string, action: string, checksum: string, metadata: Record<string, unknown>) {
-  const { error } = await db.from("audit_logs").insert({
-    institution_id: institutionId,
-    actor_user_id: actorId,
-    action,
-    entity_type: "institution_backup",
-    entity_id: checksum,
-    metadata,
-  });
-  if (error) throw new Error("No se pudo registrar la operación en la auditoría institucional.");
-}
-async function readAll(db: Awaited<ReturnType<typeof createClient>>, table: string, institutionId: string) {
-  const client = db as unknown as { from: (name: string) => any };
-  const result: JsonRow[] = [];
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await client.from(table).select("*")
-      .eq("institution_id", institutionId).range(offset, offset + 999);
-    if (error) throw new Error("No se pudo exportar la tabla institucional: " + table);
-    result.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
-    if (result.length > 50000) throw new Error("El backup supera el límite de 50.000 registros por tabla.");
-  }
-  return result;
-}
 type Archive = {
   format: "EDUNEXA_INSTITUTION_BACKUP";
   schema_version: string;
@@ -130,12 +105,15 @@ function archivePayload(archive: Archive) {
   };
 }
 function validateArchive(value: unknown, institutionId: string) {
-  if (!isObject(value) || value.format !== "EDUNEXA_INSTITUTION_BACKUP" || value.schema_version !== VERSION ||
-      !isObject(value.institution) || value.institution.id !== institutionId || !isObject(value.data) ||
-      !isObject(value.manifest) || typeof value.manifest.checksum_sha256 !== "string" ||
+  if (!isObject(value)) return { ok: false as const, message: "El archivo de backup no tiene un formato válido." };
+  const manifest = isObject(value.manifest) ? value.manifest : null;
+  const institution = isObject(value.institution) ? value.institution : null;
+  const data = isObject(value.data) ? value.data : null;
+  if (value.format !== "EDUNEXA_INSTITUTION_BACKUP" || value.schema_version !== VERSION ||
+      !institution || institution.id !== institutionId || !data || !manifest ||
+      typeof manifest.checksum_sha256 !== "string" ||
       !Array.isArray(value.memberships) || !Array.isArray(value.membership_roles) ||
       !Array.isArray(value.profile_snapshots)) return { ok: false as const, message: "El archivo no corresponde a esta institución o a esta versión de EDUNEXA." };
-  const data = value.data as Record<string, unknown>;
   for (const table of TABLES) {
     if (!Array.isArray(data[table])) return { ok: false as const, message: "El backup está incompleto: falta " + table + "." };
     if ((data[table] as unknown[]).some((row) => !isObject(row) || row.institution_id !== institutionId)) {
@@ -144,11 +122,11 @@ function validateArchive(value: unknown, institutionId: string) {
   }
   const payload = archivePayload(value as unknown as Archive);
   const checksum = digest(payload);
-  if (checksum !== value.manifest.checksum_sha256) return { ok: false as const, message: "El checksum SHA-256 no coincide. El archivo pudo modificarse o dañarse." };
-  if (!isObject(value.manifest.counts) || !Array.isArray(value.manifest.excluded)) {
+  if (checksum !== manifest.checksum_sha256) return { ok: false as const, message: "El checksum SHA-256 no coincide. El archivo pudo modificarse o dañarse." };
+  if (!isObject(manifest.counts) || !Array.isArray(manifest.excluded)) {
     return { ok: false as const, message: "El manifiesto del backup está incompleto." };
   }
-  const manifestCounts = value.manifest.counts as Record<string, unknown>;
+  const manifestCounts = manifest.counts as Record<string, unknown>;
   for (const table of TABLES) {
     if (manifestCounts[table] !== (data[table] as unknown[]).length) {
       return { ok: false as const, message: "El manifiesto no coincide con el contenido de " + table + "." };
@@ -171,49 +149,50 @@ export async function exportInstitutionBackup(slug: string) {
   const ctx = await context(slug);
   if (!ctx) return fail("Solo un Administrador institucional activo puede generar el backup.");
   try {
-    const { supabase, institution, actorId } = ctx;
-    const data = {} as Record<TableName, JsonRow[]>;
-    for (const table of ORDER) data[table] = await readAll(supabase, table, institution.id);
-
-    const { data: membershipRows, error: membershipError } = await supabase.from("memberships")
-      .select("id,institution_id,user_id,status").eq("institution_id", institution.id);
-    if (membershipError) throw new Error("No se pudieron exportar las membresías institucionales.");
-    const memberships = membershipRows ?? [];
-    const membershipIds = memberships.map((row) => row.id);
-    const userIds = [...new Set(memberships.map((row) => row.user_id).filter(Boolean))];
-    const [roleResult, profileResult] = await Promise.all([
-      membershipIds.length ? supabase.from("membership_roles").select("membership_id,role_id").in("membership_id", membershipIds)
-        : Promise.resolve({ data: [], error: null }),
-      userIds.length ? supabase.from("profiles").select("id,first_name,last_name,display_name").in("id", userIds)
-        : Promise.resolve({ data: [], error: null }),
-    ]);
-    if (roleResult.error || profileResult.error) throw new Error("No se pudieron exportar los perfiles y vínculos de usuarios.");
-    const payload = {
-      format: "EDUNEXA_INSTITUTION_BACKUP" as const,
-      schema_version: VERSION,
-      institution: { id: institution.id, slug: institution.slug, display_name: institution.display_name },
-      created_at: new Date().toISOString(),
-      created_by: actorId,
-      data,
-      memberships: memberships as JsonRow[],
-      membership_roles: (roleResult.data ?? []) as JsonRow[],
-      profile_snapshots: (profileResult.data ?? []) as JsonRow[],
+    const { supabase, institution } = ctx;
+    const rpcClient = supabase as unknown as {
+      rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
     };
-    const checksum = digest(payload);
+    const { data, error } = await rpcClient.rpc("export_institution_backup", { p_institution_id: institution.id });
+    if (error || !isObject(data) || !isObject(data.data) ||
+        !Array.isArray(data.memberships) || !Array.isArray(data.membership_roles) ||
+        !Array.isArray(data.profile_snapshots)) {
+      throw new Error("No se pudo generar el archivo mediante el exportador institucional seguro.");
+    }
+    const payload = {
+      format: data.format as "EDUNEXA_INSTITUTION_BACKUP",
+      schema_version: String(data.schema_version),
+      institution: data.institution as Archive["institution"],
+      created_at: String(data.created_at),
+      created_by: String(data.created_by),
+      data: data.data as Record<TableName, JsonRow[]>,
+      memberships: data.memberships as JsonRow[],
+      membership_roles: data.membership_roles as JsonRow[],
+      profile_snapshots: data.profile_snapshots as JsonRow[],
+    };
     const counts: Record<string, number> = {};
-    for (const table of TABLES) counts[table] = data[table].length;
-    counts.memberships = memberships.length;
-    counts.membership_roles = roleResult.data?.length ?? 0;
-    counts.profile_snapshots = profileResult.data?.length ?? 0;
+    for (const table of TABLES) {
+      if (!Array.isArray(payload.data[table])) throw new Error("El exportador no devolvió la tabla " + table + ".");
+      counts[table] = payload.data[table].length;
+    }
+    counts.memberships = payload.memberships.length;
+    counts.membership_roles = payload.membership_roles.length;
+    counts.profile_snapshots = payload.profile_snapshots.length;
+    const checksum = digest(payload);
+    const { error: auditError } = await rpcClient.rpc("audit_institution_backup_export", {
+      p_institution_id: institution.id, p_checksum: checksum, p_counts: counts,
+    });
+    if (auditError) throw new Error("No se pudo registrar el checksum del backup en la auditoría.");
     const archive: Archive = {
       ...payload,
       manifest: {
         checksum_sha256: checksum,
         counts,
-        excluded: ["contraseñas", "tokens", "sesiones", "secretos", "credenciales Auth", "archivos privados binarios", "perfiles globales no vinculados a esta institución"],
+        excluded: ["contraseñas", "tokens", "sesiones", "secretos", "credenciales Auth", "archivos privados binarios", "perfiles globales no vinculados a esta institución", "identificadores externos de facturación", "historial de auditoría preexistente"],
       },
     };
-    await audit(supabase, institution.id, actorId, "institution.backup.exported", checksum, { counts, schema_version: VERSION });
+    const bytes = Buffer.byteLength(JSON.stringify(archive), "utf8");
+    if (bytes > MAX_ARCHIVE_BYTES) throw new Error("El backup supera el límite de 12 MB. Dividí la exportación antes de continuar.");
     return { ok: true as const, archive };
   } catch (error) {
     return fail(error instanceof Error ? error.message : "No se pudo generar el backup institucional.");
