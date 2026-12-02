@@ -19,7 +19,7 @@ declare
 begin
   if p_module_key is null
     or p_action_key is null
-    or p_module_key not in ('appointments','messages')
+    or p_module_key not in ('appointments','messages','admin_documents')
     or p_action_key not in (
       'appointments.respond',
       'appointments.create',
@@ -27,13 +27,17 @@ begin
       'appointments.update',
       'messages.conversation.create',
       'messages.send',
-      'messages.mark_read'
+      'messages.mark_read',
+      'admin_documents.create',
+      'admin_documents.file_intent',
+      'admin_documents.file_finalize'
     )
     or pg_catalog.length(coalesce(p_institution_slug,'')) > 80
     or p_request_id is null
     or p_request_id !~ '^[A-Za-z0-9._:-]{12,128}$'
     or (p_module_key='appointments' and p_action_key not like 'appointments.%')
-    or (p_module_key='messages' and p_action_key not like 'messages.%') then
+    or (p_module_key='messages' and p_action_key not like 'messages.%')
+    or (p_module_key='admin_documents' and p_action_key not like 'admin_documents.%') then
     raise exception using errcode='22023', message='invalid_rejected_module_action_audit';
   end if;
 
