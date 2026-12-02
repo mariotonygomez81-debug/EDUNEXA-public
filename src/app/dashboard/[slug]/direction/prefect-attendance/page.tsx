@@ -14,7 +14,9 @@ const PAGE_SIZE = 20;
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 function validDate(value?: string) {
-  return value && datePattern.test(value) ? value : undefined;
+  if (!value || !datePattern.test(value)) return undefined;
+  const parsed = new Date(`${value}T12:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : undefined;
 }
 
 export default async function PrefectAttendanceHistoryPage({
@@ -75,8 +77,12 @@ export default async function PrefectAttendanceHistoryPage({
   const selectedCourse = courseRows.find(item => item.id === query.courseId) ?? null;
   const selectedDivision = divisionRows.find(item =>
     item.id === query.divisionId && (!selectedCourse || item.course_id === selectedCourse.id)) ?? null;
+  if ((query.courseId && !selectedCourse) || (query.divisionId && !selectedDivision)) redirect(`/dashboard/${slug}/direction/prefect-attendance`);
   const fromDate = validDate(query.from);
   const toDate = validDate(query.to);
+  if ((query.from && !fromDate) || (query.to && !toDate) || (fromDate && toDate && fromDate > toDate)) {
+    redirect(`/dashboard/${slug}/direction/prefect-attendance`);
+  }
   const pageNumber = query.page && /^\d+$/.test(query.page) ? Math.max(1, Math.min(100000, Number(query.page))) : 1;
   const matchingDivisionIds = selectedCourse
     ? divisionRows.filter(item => item.course_id === selectedCourse.id).map(item => item.id)
