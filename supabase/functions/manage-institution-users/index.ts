@@ -170,7 +170,7 @@ Deno.serve(async (req: Request) => {
           institution_id: institution.id,
           student_id: student.id,
           guardian_id: guardian.id,
-          is_primary: false,
+          is_primary: body.is_primary === true,
           can_view_grades: body.can_view_grades === true,
           can_view_attendance: body.can_view_attendance === true,
           can_authorize: false,
@@ -458,7 +458,9 @@ Deno.serve(async (req: Request) => {
         }
         if (roleKeys.includes("guardian")) {
           const { error: guardianCreateError } = await admin.from("guardians").insert({
-            institution_id: institution.id, membership_id: membership.id, receives_notifications: true,
+            institution_id: institution.id, membership_id: membership.id,
+            relationship_label: clean(body.relationship_label, 80) || null,
+            receives_notifications: true,
           });
           if (guardianCreateError) {
             await admin.from("membership_roles").delete().eq("membership_id", membership.id).eq("institution_id", institution.id);
