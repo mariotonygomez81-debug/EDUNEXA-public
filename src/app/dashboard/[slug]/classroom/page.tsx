@@ -81,11 +81,11 @@ export default async function ClassroomPage({ params }: { params: Promise<{ slug
     <main className="min-h-screen bg-[#f5f7fb] text-slate-800">
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-7 lg:px-10">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <Link href={`/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-blue-700">
+          <Link href={isSuperadminWorkspace ? "/dashboard/platform" : `/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm font-medium text-slate-500 transition hover:text-blue-700">
             <ArrowLeft size={16} /> Espacio institucional
           </Link>
           <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">
-            <ShieldCheck size={14} /> Acceso institucional verificado
+            <ShieldCheck size={14} /> {isSuperadminWorkspace ? "Contexto global supervisado" : "Acceso institucional verificado"}
           </div>
         </div>
 
@@ -125,7 +125,7 @@ export default async function ClassroomPage({ params }: { params: Promise<{ slug
               <div className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-600 shadow-sm">
                 {classrooms?.length ?? 0} {(classrooms?.length ?? 0) === 1 ? "aula" : "aulas"}
               </div>
-              {permissions.has("institution.manage") ? (
+              {!isSuperadminWorkspace && permissions.has("institution.manage") ? (
                 <Link href={`/dashboard/${slug}/settings/classrooms`} className="inline-flex items-center gap-2 rounded-xl bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-indigo-800">
                   <Settings2 size={16}/> Administrar aulas
                 </Link>
@@ -186,7 +186,7 @@ export default async function ClassroomPage({ params }: { params: Promise<{ slug
 
         <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 py-5 text-xs text-slate-400">
           <span>EDUNEXA · Aprender. Gestionar. Conectar.</span>
-          <span className="inline-flex items-center gap-1.5"><ShieldCheck size={14} /> Acceso protegido por permisos institucionales</span>
+          <span className="inline-flex items-center gap-1.5"><ShieldCheck size={14} /> {isSuperadminWorkspace ? "Supervisión global con permisos efectivos y auditoría" : "Acceso protegido por permisos institucionales"}</span>
         </footer>
       </div>
     </main>
