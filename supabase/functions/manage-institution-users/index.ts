@@ -595,8 +595,60 @@ Deno.serve(async (req: Request) => {
           if (allUsers.users.length < 1000) break;
         }
         if (emailExists) {
-          await finishImport("failed", "Ya existe una cuenta Auth con este correo.");
-          return response({ error: "An account with this email already exists. Ask the user to contact the institution administrator." }, 409, origin);
+          // Reuse the existing Auth identity without inviting, creating, deleting or changing it.
+          // A new institutional membership remains invited until an administrator approves it.
+          let existingUser: { id: string } | null = null;
+          for (let page = 1; page <= 10 && !existingUser; page++) {
+            const { data: pageData, error: pageError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+            if (pageError) throw pageError;
+            existingUser = pageData.users.find((candidate) => candidate.email?.toLowerCase() === email) ?? null;
+            if (pageData.users.length < 1000) break;
+          }
+          if (!existingUser) return response({ error: "Existing Auth identity could not be resolved." }, 409, origin);
+          const { data: existingMembership, error: existingMembershipError } = await admin.from("memberships")
+            .select("id,status").eq("institution_id", institution.id).eq("user_id", existingUser.id).maybeSingle();
+          if (existingMembershipError) throw existingMembershipError;
+          let membershipId = existingMembership?.id ?? "";
+          if (!existingMembership) {
+            const { data: createdMembership, error: createMembershipError } = await admin.from("memberships").insert({
+              institution_id: institution.id, user_id: existingUser.id, status: "invited",
+              director_subprofile: roleKeys.includes("director") ? directorSubprofile : null,
+            }).select("id").single();
+            if (createMembershipError || !createdMembership) throw createMembershipError ?? new Error("Institutional membership could not be created.");
+            membershipId = createdMembership.id;
+          } else {
+            membershipId = existingMembership.id;
+          }
+          const { data: assignedRoles, error: assignedRolesError } = await admin.from("membership_roles")
+            .select("role_id").eq("membership_id", membershipId).eq("institution_id", institution.id);
+          if (assignedRolesError) throw assignedRolesError;
+          const assignedRoleIds = new Set((assignedRoles ?? []).map((item) => item.role_id));
+          const missingRoles = roleKeys.map((key) => roles.get(key)!).filter((role) => role && !assignedRoleIds.has(role.id));
+          if (missingRoles.length) {
+            const { error: roleInsertError } = await admin.from("membership_roles").insert(
+              missingRoles.map((role) => ({ membership_id: membershipId, institution_id: institution.id, role_id: role.id })),
+            );
+            if (roleInsertError) throw roleInsertError;
+          }
+          if (roleKeys.includes("guardian")) {
+            const { data: guardianRow, error: guardianLookupError } = await admin.from("guardians")
+              .select("id").eq("institution_id", institution.id).eq("membership_id", membershipId).maybeSingle();
+            if (guardianLookupError) throw guardianLookupError;
+            if (!guardianRow) {
+              const { error: guardianInsertError } = await admin.from("guardians").insert({
+                institution_id: institution.id, membership_id: membershipId,
+                relationship_label: clean(body.relationship_label, 80) || null, receives_notifications: true,
+              });
+              if (guardianInsertError) throw guardianInsertError;
+            }
+          }
+          await audit(institution.id, actor.id, existingMembership ? "membership.roles_reconciled" : "membership.existing_auth_linked",
+            membershipId, { email, roles: roleKeys, membership_status_preserved: existingMembership?.status ?? "invited" });
+          return response({ ok: true, membership_id: membershipId, reused_auth_identity: true,
+            membership_status: existingMembership?.status ?? "invited",
+            message: existingMembership
+              ? "La cuenta existente ya pertenece a esta institución; se completaron únicamente los perfiles faltantes y se conservó su estado."
+              : "Cuenta Auth existente vinculada a esta institución. La membresía queda pendiente de aprobación institucional." }, 200, origin);
         }
 
         const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
