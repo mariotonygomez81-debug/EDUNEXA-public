@@ -124,7 +124,7 @@ async function persistImportTrace(
   const {data:guardianRows,error:guardianError}=await supabase.from("guardians").select("id,membership_id").eq("institution_id",institutionId);
   if(guardianError)throw new Error("No se pudieron resolver los tutores de la institución.");
   const guardianByMembership=new Map((guardianRows??[]).map(item=>[item.membership_id,item.id]));
-  const {data:links,error:linksError}=await supabase.from("student_guardians").select("student_id,guardian_id,is_primary,can_view_grades,can_view_attendance,can_view_report_cards").eq("institution_id",institutionId);
+  const {data:links,error:linksError}=await supabase.from("student_guardians").select("student_id,guardian_id,is_primary,can_view_grades,can_view_attendance,can_view_report_cards,created_at").eq("institution_id",institutionId);
   if(linksError)throw new Error("No se pudieron consultar las relaciones tutor-alumno.");
   const linkByPair=new Map((links??[]).map(item=>[item.student_id+"|"+item.guardian_id,item]));
   for(const row of rows){
@@ -134,7 +134,7 @@ async function persistImportTrace(
    if(!guardianExternal||!studentExternal||guardianExternal.includes("@")||studentExternal.includes("@")||guardianExternal.length>128||studentExternal.length>128||!membershipId||!guardianId||!studentId)continue;
    const link=linkByPair.get(studentId+"|"+guardianId);
    if(!link)continue;
-   mappings.push({source_external_id:guardianExternal+":"+studentExternal,source_guardian_external_id:guardianExternal,source_student_external_id:studentExternal,target_type:"student_guardian",target_id:studentId+":"+guardianId,target_membership_id:membershipId,target_guardian_id:guardianId,target_student_id:studentId,target_status:"linked",target_membership_status:"active",is_primary:link.is_primary,can_view_grades:link.can_view_grades,can_view_attendance:link.can_view_attendance,can_view_report_cards:link.can_view_report_cards});
+   mappings.push({source_external_id:guardianExternal+":"+studentExternal,source_guardian_external_id:guardianExternal,source_student_external_id:studentExternal,target_type:"student_guardian",target_id:studentId+":"+guardianId,target_membership_id:membershipId,target_guardian_id:guardianId,target_student_id:studentId,target_status:"linked",target_membership_status:"active",is_primary:link.is_primary,can_view_grades:link.can_view_grades,can_view_attendance:link.can_view_attendance,can_view_report_cards:link.can_view_report_cards,relationship_created_at:link.created_at});
   }
  } else if (dataset === "asignaciones_personal_propuesta") {
   const prior=await readInstitutionImportMappings(supabase,institutionId);
