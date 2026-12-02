@@ -81,13 +81,14 @@ export default async function InstitutionAdminCenter({ params }: { params: Promi
 
   return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
     <div className="mx-auto max-w-7xl space-y-7">
-      <Link href={`/dashboard/${slug}`} className="text-sm font-medium text-slate-500 hover:text-violet-700">← Volver al espacio institucional</Link>
+      <Link href={isSuperadminWorkspace ? "/dashboard/platform" : `/dashboard/${slug}`} className="text-sm font-medium text-slate-500 hover:text-violet-700">← {isSuperadminWorkspace ? "Volver al control global" : "Volver al espacio institucional"}</Link>
       <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-violet-900 p-7 text-white shadow-xl sm:p-10">
         <div className="absolute -right-16 -top-24 h-72 w-72 rounded-full border border-white/10 shadow-[0_0_0_35px_rgba(255,255,255,.035),0_0_0_75px_rgba(255,255,255,.025)]"/>
         <div className="relative max-w-3xl">
           <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold tracking-wider text-indigo-100"><ShieldCheck size={14}/> ADMINISTRACIÓN GENERAL</span>
           <h1 className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl">Centro de control institucional</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-indigo-100">{institution.display_name} · Gestioná la estructura, los accesos y la operación académica desde un único lugar.</p>
+          {isSuperadminWorkspace ? <p className="mt-4 inline-flex rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold">Contexto global Superadministrador · Permisos efectivos del espacio institucional</p> : <p className="mt-4 inline-flex rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold">Administración limitada a esta institución</p>}
         </div>
       </header>
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
