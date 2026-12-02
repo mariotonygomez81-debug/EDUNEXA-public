@@ -7,7 +7,7 @@ import { getMembershipPermissions } from "@/lib/auth/permissions";
 type Row=Record<string,string>;
 type Outcome={ok:boolean;dataset:string;imported:number;skipped:number;deferred:number;errors:{row:number;message:string}[];message:string};
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
-const dateOK=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v));
+const dateOK=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(new Date(v+"T12:00:00Z").getTime())&&new Date(v+"T12:00:00Z").toISOString().slice(0,10)===v;
 const subprofiles:Record<string,string>={Rector:"rector",Vicerrector:"vicerrector","Secretaría":"secretaria","Director de Deportes":"director_deportes","Director de Proyectos":"director_proyectos",Pedagoga:"pedagoga"};
 
 export async function importInstitutionalRows(slug:string,dataset:string,rows:Row[]):Promise<Outcome>{
