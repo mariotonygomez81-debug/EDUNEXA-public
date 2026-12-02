@@ -155,13 +155,14 @@ function validateArchive(value: unknown, institutionId: string) {
     membershipIds.add(row.id);
     membershipUsers.add(row.user_id);
   }
-  if (value.import_summary !== undefined && (!isObject(value.import_summary) ||
-    value.import_summary.process_version !== "1.0.0" || !isObject(value.import_summary.by_dataset) ||
-    !["batches","source_rows","imported","skipped","pending","errors","mapping_count"].every((key) => Number.isInteger(value.import_summary[key]) && Number(value.import_summary[key]) >= 0))) {
+  const importSummaryValue = isObject(value.import_summary) ? value.import_summary : null;
+  if (value.import_summary !== undefined && (!importSummaryValue ||
+    importSummaryValue.process_version !== "1.0.0" || !isObject(importSummaryValue.by_dataset) ||
+    !["batches","source_rows","imported","skipped","pending","errors","mapping_count"].every((key) => Number.isInteger(importSummaryValue[key]) && Number(importSummaryValue[key]) >= 0))) {
     return { ok: false as const, message: "El resumen de importación del backup no es válido." };
   }
-  if (value.import_summary !== undefined && (!isObject(value.manifest) ||
-    JSON.stringify(value.manifest.import_summary) !== JSON.stringify(value.import_summary))) {
+  if (value.import_summary !== undefined && (!manifest ||
+    JSON.stringify(manifest.import_summary) !== JSON.stringify(value.import_summary))) {
     return { ok: false as const, message: "El resumen del manifiesto no coincide con la trazabilidad del archivo." };
   }
   if (value.import_trace !== undefined && (!Array.isArray(value.import_trace) || value.import_trace.some((entry) => {
