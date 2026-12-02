@@ -257,11 +257,12 @@ declare
   v_rows jsonb;
   v_data jsonb := '{}'::jsonb;
   v_expected text[] := array[
-    'campuses','academic_years','education_levels','courses','subjects','divisions',
-    'course_subjects','students','guardians','enrollments','student_guardians','staff_assignments',
+    'campuses','grading_scales','grading_scale_levels','academic_years','education_levels','courses','subjects','divisions',
+    'course_subjects','students','student_memberships','guardians','enrollments','enrollment_events','student_guardians','staff_assignments',
     'administrative_records','admin_documents','prefect_novelties','teacher_guardian_appointments',
     'prefect_attendance_sessions','prefect_attendance_records','notifications','notification_preferences',
-    'grading_periods','attendance_sessions','attendance_records','assessments','grade_records',
+    'grading_periods','report_card_workflows','report_card_workflow_events','report_card_snapshots','academic_calendar_events',
+    'attendance_sessions','attendance_records','assessments','grade_records',
     'virtual_classrooms','classroom_members','classroom_materials','assignments','submissions',
     'announcements','conversations','conversation_members','messages','public_site_pages'
   ];
