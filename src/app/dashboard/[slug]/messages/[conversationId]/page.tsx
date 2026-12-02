@@ -72,6 +72,14 @@ export default async function ConversationPage({
     .eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
 
+  if (isSuperadminWorkspace) {
+    const { error: auditError } = await supabase.rpc("platform_audit_workspace_messages_read", {
+      p_institution_id: institution.id,
+      p_conversation_id: null,
+    });
+    if (auditError) redirect("/dashboard/platform");
+  }
+
   const { data: conversations, error: conversationsError } = isSuperadminWorkspace
     ? await supabase.rpc("platform_list_workspace_conversations", { p_institution_id: institution.id })
     : await supabase.rpc("list_my_conversations", { p_institution_id: institution.id });
@@ -82,6 +90,14 @@ export default async function ConversationPage({
   const conversation = ((conversations ?? []) as Conversation[])
     .find((item) => item.conversation_id === conversationId);
   if (!conversation) notFound();
+
+  if (isSuperadminWorkspace) {
+    const { error: auditError } = await supabase.rpc("platform_audit_workspace_messages_read", {
+      p_institution_id: institution.id,
+      p_conversation_id: conversationId,
+    });
+    if (auditError) redirect("/dashboard/platform");
+  }
 
   const { data: messageRows, error: messagesError } = isSuperadminWorkspace
     ? await supabase.rpc("platform_list_workspace_conversation_messages", {
