@@ -46,7 +46,7 @@ const pages = [
   ["Alumnos", student, 'roles.includes("student")', '.eq("status", "active")'],
   ["Tutor", tutor, 'roleKeys.includes("guardian")', '.eq("status", "active")'],
   ["Directivos", direction, 'role==="director" || role==="institution_admin"', 'permissions.has("grades.read")'],
-  ["Administrativos", administrative, 'roleKeys.includes("administrative")', 'permissions.has("administrative_records.read")'],
+  ["Administrativos", administrative, 'role==="administrative" || role==="institution_admin"', 'permissions.has("administrative_records.read")'],
   ["Administrador", adminCenter, 'row.roles?.key === "institution_admin"', 'permissions.has("institution.manage")'],
 ];
 for (const [name, source, roleGuard, permissionGuard] of pages) {
@@ -62,7 +62,7 @@ assert.ok(workspace.includes("module.permissions.every"), "navigation must requi
 assert.ok(workspace.includes("roleKeys.includes(module.role)"), "navigation must match institutional role");
 assert.ok(tutor.includes('roleKeys.includes("guardian")'), "Tutor route must require guardian role");
 assert.ok(!tutor.includes('roleKeys.includes("student")'), "student must be denied the Tutor route");
-assert.ok(administrative.includes('roleKeys.includes("administrative")'), "administrative route must require the administrative role");
+assert.ok(administrative.includes('role==="administrative" || role==="institution_admin"'), "administrative route must require an authorized institutional profile");
 assert.ok(direction.includes("if(roleError) redirect"), "Directivos must fail closed when role lookup fails");
 assert.ok(teaching.includes("if (roleError) throw"), "Docentes must fail closed when role lookup fails");
 assert.ok(adminCenter.includes("isAdmin"), "Administrador must require institutional admin identity");
