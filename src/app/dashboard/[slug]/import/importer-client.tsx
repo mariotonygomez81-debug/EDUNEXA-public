@@ -61,6 +61,7 @@ export default function InstitutionalImporter({slug,permissions}:{slug:string;pe
     accumulated.skipped+=result.skipped;
     accumulated.deferred+=result.deferred;
     accumulated.errors.push(...result.errors.map(e=>({...e,row:e.row>0?e.row+offset:e.row})));
+    if(!result.ok&&result.errors.length===0)accumulated.errors.push({row:0,message:result.message});
     if(isInvite){
      const failedIndexes=new Set(result.errors.filter(e=>e.row>0).map(e=>e.row-2));
      batch.forEach((row,index)=>{if(failedIndexes.has(index))failedInviteRows.push(row);});
