@@ -53,7 +53,9 @@ export default function InstitutionalImporter({slug,permissions}:{slug:string;pe
    failedIndexes=[];uncertainIndexes=[];workIndexes=[];
    entry.rowKeys.forEach((key,index)=>{if(failedKeys.has(key))failedIndexes.push(index);if(uncertainKeys.has(key))uncertainIndexes.push(index);});
    workIndexes=failedIndexes;
-   carriedErrors=prior.errors.filter(e=>e.row===0||prior.uncertainIndexes.includes(e.row-2));
+   const priorMessagesByKey=new Map(prior.errors.filter(e=>e.row>0).map(e=>[prior.rowKeys[e.row-2],e.message]));
+   carriedErrors=prior.errors.filter(e=>e.row===0);
+   entry.rowKeys.forEach((key,index)=>{const message=priorMessagesByKey.get(key);if(message)carriedErrors.push({row:index+2,message});});
    carriedCounts=prior;
   }
   if(!workIndexes.length){
@@ -75,6 +77,7 @@ export default function InstitutionalImporter({slug,permissions}:{slug:string;pe
   try{
    for(let offset=0;offset<workIndexes.length;offset+=batchSize){
     const indexes=workIndexes.slice(offset,offset+batchSize),batch=indexes.map(i=>entry.rows[i]);
+    for(const index of indexes){const previous=errors.find(e=>e.row===index+2);if(previous&&(previous.message.startsWith("Vínculo pendiente:")||previous.message.startsWith("Asignación pendiente:")))deferred=Math.max(0,deferred-1);}
     let payload=batch;
     if(["divisiones","materias_por_curso","alumnos","asignaciones_personal_propuesta"].includes(d.key)){
      const courseMeta=new Map((files.cursos?.rows??[]).map(r=>[r.course_code,{level:r.level_code,grade:r.grade_number}]));
