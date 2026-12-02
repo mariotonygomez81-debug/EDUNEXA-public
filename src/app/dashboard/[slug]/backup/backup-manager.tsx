@@ -14,6 +14,8 @@ type Preview = {
   existing_membership_count: number;
   existing_student_count: number;
   profile_snapshots: number;
+  import_trace_batches: number;
+  import_summary: null | { batches:number; source_rows:number; imported:number; skipped:number; pending:number; errors:number; by_dataset:Record<string,{source_rows:number;imported:number;skipped:number;pending:number;errors:number}> };
   can_restore: boolean;
   policy: string;
 };
@@ -119,6 +121,20 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
             {Object.entries(preview.counts).map(([table, count]) => <div key={table} className="flex justify-between gap-2"><span className="text-slate-600">{table.replaceAll("_"," ")}</span><strong className="tabular-nums">{count}</strong></div>)}
           </div>
         </div>
+        {preview.import_summary && <div className="mt-4 rounded-xl bg-white p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Trazabilidad de la primera carga CSV · versión 1.0.0</p>
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div><p className="text-xs text-slate-500">Filas procesadas</p><p className="text-lg font-bold tabular-nums">{preview.import_summary.source_rows}</p></div>
+            <div><p className="text-xs text-slate-500">Incorporadas</p><p className="text-lg font-bold tabular-nums">{preview.import_summary.imported}</p></div>
+            <div><p className="text-xs text-slate-500">Omitidas</p><p className="text-lg font-bold tabular-nums">{preview.import_summary.skipped}</p></div>
+            <div><p className="text-xs text-slate-500">Pendientes</p><p className="text-lg font-bold tabular-nums">{preview.import_summary.pending}</p></div>
+            <div><p className="text-xs text-slate-500">Errores</p><p className="text-lg font-bold tabular-nums">{preview.import_summary.errors}</p></div>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">{preview.import_trace_batches} etapas registradas · {preview.import_summary.batches} lotes · correspondencias de IDs conservadas en el archivo</p>
+          <div className="mt-3 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
+            {Object.entries(preview.import_summary.by_dataset).map(([dataset,counts]) => <div key={dataset} className="flex justify-between gap-3 border-b border-slate-100 py-1"><span className="text-slate-600">{dataset.replaceAll("_"," ")}</span><span className="text-right text-xs tabular-nums">+{counts.imported} · omitidas {counts.skipped} · pendientes {counts.pending} · errores {counts.errors}</span></div>)}
+          </div>
+        </div>}
         <p className="mt-4 text-sm leading-6 text-slate-700">{preview.policy}</p>
         <p className="mt-2 break-all text-xs text-slate-500">SHA-256: {preview.checksum}</p>
         {preview.can_restore ? <>
