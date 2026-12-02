@@ -80,6 +80,13 @@ export default async function AppointmentsPage({
   const isPrefect = roles.includes("prefect");
   if (!isSuperadminWorkspace && !isGuardian && !isTeacher && !isPrefect) redirect(`/dashboard/${slug}`);
 
+  if (isSuperadminWorkspace) {
+    const { error: auditError } = await supabase.rpc("platform_audit_workspace_appointments_read", {
+      p_institution_id: institution.id,
+    });
+    if (auditError) throw new Error("No se pudo registrar la consulta de citaciones.");
+  }
+
   const { data, error } = isSuperadminWorkspace
     ? await supabase.rpc("platform_list_workspace_appointments", { p_institution_id: institution.id })
     : isGuardian
