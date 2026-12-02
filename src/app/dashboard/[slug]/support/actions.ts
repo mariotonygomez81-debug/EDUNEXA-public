@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getMembershipPermissions } from "@/lib/auth/permissions";
 
 function value(formData: FormData, key: string) {
   const entry = formData.get(key);
@@ -51,6 +52,8 @@ export async function createTicket(formData: FormData) {
     .maybeSingle();
 
   if (!membership) redirect("/dashboard");
+  const permissions = await getMembershipPermissions(supabase, membership.id);
+  if (!permissions.has("support.create")) redirect(`/dashboard/${slug}`);
 
   const { data: ticket, error } = await supabase
     .from("support_tickets")
@@ -172,12 +175,8 @@ export async function updateTicketStatus(formData: FormData) {
     .maybeSingle();
   if (!membership) redirect("/dashboard");
 
-  const { data: roles } = await supabase
-    .from("membership_roles").select("roles(key)")
-    .eq("membership_id", membership.id);
-  if (!(roles ?? []).some((row) => row.roles?.key === "institution_admin")) {
-    redirect(`/dashboard/${slug}/support`);
-  }
+  const permissions = await getMembershipPermissions(supabase, membership.id);
+  if (!permissions.has("support.manage")) redirect(`/dashboard/${slug}/support`);
 
   const { data: currentTicket } = await supabase
     .from("support_tickets")
