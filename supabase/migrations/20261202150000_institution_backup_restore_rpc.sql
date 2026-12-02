@@ -195,10 +195,17 @@ begin
   end loop;
   insert into public.membership_roles(membership_id,role_id)
     select (value->>'membership_id')::uuid,(value->>'role_id')::uuid
-    from jsonb_array_elements(p_archive->'membership_roles')
+    from jsonb_array_elements(p_archive->'membership_roles') archived_role
+    join public.memberships m on m.id=(archived_role.value->>'membership_id')::uuid
+      and m.institution_id=p_institution_id and m.status='active'
+    join public.roles r on r.id=(archived_role.value->>'role_id')::uuid
+      and r.key not in ('institution_admin','superadmin')
     on conflict do nothing;
   get diagnostics v_count = row_count;
-  v_counts:=v_counts||jsonb_build_object('membership_roles',v_count);
+  v_counts:=v_counts||jsonb_build_object(
+    'membership_roles_restored',v_count,
+    'membership_roles_skipped',jsonb_array_length(p_archive->'membership_roles')-v_count
+  );
 
   v_counts:=v_counts||jsonb_build_object(
     'memberships_snapshot_only',jsonb_array_length(p_archive->'memberships'),
