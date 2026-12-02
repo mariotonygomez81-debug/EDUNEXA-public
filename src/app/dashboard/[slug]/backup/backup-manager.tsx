@@ -143,6 +143,7 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
           <li>La restauración se ejecuta en una transacción de base de datos y queda registrada en la auditoría institucional.</li>
           <li>Los archivos binarios privados, fotos, adjuntos y sus rutas de almacenamiento no forman parte de esta primera versión; el contenido de texto y los registros asociados sí se incluyen cuando pertenecen a las tablas habilitadas.</li>
           <li>El historial de auditoría anterior no se restaura ni se altera; las operaciones de backup y restauración agregan sus propios registros nuevos.</li>
+          <li>Esta primera versión admite hasta 12 MB y 50.000 registros por archivo; para instituciones con historiales mayores habrá que incorporar exportación por partes y almacenamiento privado antes de usarla como backup integral de producción.</li>
         </ul>
       </section>
     </main>
