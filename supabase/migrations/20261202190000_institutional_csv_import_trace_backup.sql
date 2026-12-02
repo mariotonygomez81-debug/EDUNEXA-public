@@ -23,7 +23,7 @@ begin
   join public.role_permissions rp on rp.role_id=mr.role_id
   join public.permissions p on p.id=rp.permission_id
   where m.institution_id=p_institution_id and m.user_id=v_actor
-    and m.status='active' and p.key='memberships.manage'
+    and m.status='active' and p.key in ('memberships.manage','students.manage')
   limit 1;
   if v_membership is null then
     raise exception using errcode='42501', message='institution_admin_role_required';
@@ -145,3 +145,84 @@ revoke all on function public.restore_institution_import_trace(uuid,jsonb,text) 
 grant execute on function public.record_institution_import_trace(uuid,uuid,jsonb) to authenticated;
 grant execute on function public.export_institution_import_trace(uuid) to authenticated;
 grant execute on function public.restore_institution_import_trace(uuid,jsonb,text) to authenticated;
+
+-- Resolve only the prior CSV mappings needed by a permitted import stage.
+-- No email, Auth user id, credential or token is returned.
+create or replace function public.resolve_institution_import_mappings(
+  p_institution_id uuid,
+  p_datasets text[]
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_allowed boolean;
+  v_result jsonb;
+begin
+  if v_actor is null or coalesce(auth.jwt()->'app_metadata'->>'platform_role','')='superadmin'
+    or p_datasets is null or cardinality(p_datasets)<1 or cardinality(p_datasets)>5
+    or exists(select 1 from unnest(p_datasets) d where d not in
+      ('alumnos','tutores','personal_institucional','divisiones','materias_por_curso')) then
+    raise exception using errcode='42501', message='invalid_import_mapping_scope';
+  end if;
+
+  select exists(
+    select 1
+    from public.memberships m
+    join public.membership_roles mr on mr.membership_id=m.id
+    join public.role_permissions rp on rp.role_id=mr.role_id
+    join public.permissions p on p.id=rp.permission_id
+    where m.institution_id=p_institution_id and m.user_id=v_actor and m.status='active'
+    group by m.id
+    having bool_and(
+      case
+        when d.dataset in ('alumnos','tutores') then p.key='students.manage'
+        when d.dataset='personal_institucional' then p.key='memberships.manage'
+        when d.dataset in ('divisiones','materias_por_curso') then p.key='institution.manage'
+        else false
+      end
+    )
+  ) into v_allowed
+  from unnest(p_datasets) as d(dataset)
+  where v_allowed is not true;
+
+  if not coalesce(v_allowed,false) then
+    -- Require each requested dataset's permission, not merely one permission.
+    if exists(
+      select 1 from unnest(p_datasets) as requested(dataset)
+      where not exists(
+        select 1
+        from public.memberships m
+        join public.membership_roles mr on mr.membership_id=m.id
+        join public.role_permissions rp on rp.role_id=mr.role_id
+        join public.permissions p on p.id=rp.permission_id
+        where m.institution_id=p_institution_id and m.user_id=v_actor and m.status='active'
+          and p.key=case
+            when requested.dataset in ('alumnos','tutores') then 'students.manage'
+            when requested.dataset='personal_institucional' then 'memberships.manage'
+            when requested.dataset in ('divisiones','materias_por_curso') then 'institution.manage'
+          end
+      )
+    ) then
+      raise exception using errcode='42501', message='import_mapping_permission_required';
+    end if;
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'batch_id',a.entity_id,'created_at',a.created_at,'trace',a.metadata
+  ) order by a.created_at),'[]'::jsonb)
+  into v_result
+  from public.audit_logs a
+  where a.institution_id=p_institution_id
+    and a.action='institution.import.batch_completed'
+    and a.entity_type='institution_import_batch'
+    and a.metadata->>'dataset'=any(p_datasets);
+  return v_result;
+end;
+$$;
+
+revoke all on function public.resolve_institution_import_mappings(uuid,text[]) from public,anon;
+grant execute on function public.resolve_institution_import_mappings(uuid,text[]) to authenticated;
+
