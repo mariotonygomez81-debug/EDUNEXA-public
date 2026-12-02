@@ -78,7 +78,7 @@ export default function InstitutionalImporter({slug,permissions}:{slug:string;pe
    for(let offset=0;offset<workIndexes.length;offset+=batchSize){
     const indexes=workIndexes.slice(offset,offset+batchSize),batch=indexes.map(i=>entry.rows[i]);
     for(const index of indexes){const previous=errors.find(e=>e.row===index+2);if(previous&&(previous.message.startsWith("Vínculo pendiente:")||previous.message.startsWith("Asignación pendiente:")))deferred=Math.max(0,deferred-1);}
-    let payload=batch;
+    let payload=batch.map(({password,clave,...safeRow})=>safeRow);
     if(["divisiones","materias_por_curso","alumnos","asignaciones_personal_propuesta"].includes(d.key)){
      const courseMeta=new Map((files.cursos?.rows??[]).map(r=>[r.course_code,{level:r.level_code,grade:r.grade_number}]));
      payload=payload.map(r=>({...r,course_level_code:courseMeta.get(r.course_code)?.level??"",course_grade_number:courseMeta.get(r.course_code)?.grade??""}));
