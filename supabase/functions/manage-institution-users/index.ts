@@ -173,6 +173,7 @@ Deno.serve(async (req: Request) => {
           is_primary: body.is_primary === true,
           can_view_grades: body.can_view_grades === true,
           can_view_attendance: body.can_view_attendance === true,
+          can_view_report_cards: body.can_view_report_cards === true,
           can_authorize: false,
         }, { onConflict: "student_id,guardian_id" });
         if (error) throw error;
@@ -180,6 +181,7 @@ Deno.serve(async (req: Request) => {
           guardian_id: guardian.id,
           can_view_grades: body.can_view_grades === true,
           can_view_attendance: body.can_view_attendance === true,
+          can_view_report_cards: body.can_view_report_cards === true,
         });
         return response({ ok: true }, 200, origin);
       }
