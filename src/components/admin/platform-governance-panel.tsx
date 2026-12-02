@@ -33,7 +33,7 @@ const auditCsvCell = (value: unknown) => {
   return `"${text.replace(/"/g, '""')}"`;
 };
 
-export default function PlatformGovernancePanel() {
+export default function PlatformGovernancePanel({ mode = "all" }: { mode?: "all" | "audit" | "security" } = {}) {
   const [superadmins,setSuperadmins] = useState<Superadmin[]>([]);
   const [requests,setRequests] = useState<ChangeRequest[]>([]);
   const [events,setEvents] = useState<AuditEvent[]>([]);
@@ -176,6 +176,7 @@ export default function PlatformGovernancePanel() {
 
   const inputClass="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-cyan-300/40 focus:outline-none";
   return <div className="space-y-6">
+    {mode !== "audit" && (
     <section id="superadmin-governance" className="scroll-mt-6 space-y-4 rounded-2xl border border-amber-200/15 bg-amber-950/15 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><p className="text-[11px] font-bold tracking-[.16em] text-amber-200">GOBIERNO DE PRIVILEGIOS GLOBALES</p><h2 className="mt-1 text-xl font-bold text-white">Superadministradores</h2><p className="mt-1 text-sm text-slate-400">Las altas y revocaciones se solicitan, aprueban por otra persona y ejecutan en una operación auditada.</p></div>
@@ -215,6 +216,9 @@ export default function PlatformGovernancePanel() {
       </div>
     </section>
 
+    )}
+
+    {mode !== "security" && (
     <section id="global-audit" className="scroll-mt-6 space-y-4 rounded-2xl border border-cyan-200/15 bg-cyan-950/15 p-5">
       <div className="flex items-center gap-3"><Activity size={20} className="text-cyan-200"/><div><p className="text-[11px] font-bold tracking-[.16em] text-cyan-200">TRAZABILIDAD INTEGRAL</p><h2 className="text-xl font-bold text-white">Auditoría global</h2><p className="mt-1 text-sm text-slate-400">Registro append-only de operaciones privilegiadas, con actor, motivo, resultado y correlación.</p></div></div>
       <div className="grid gap-2 rounded-xl border border-white/10 bg-slate-950/40 p-3 md:grid-cols-5">
@@ -265,5 +269,6 @@ export default function PlatformGovernancePanel() {
       </button>}
       <p className="text-[11px] text-slate-500">La lectura de la bitácora también queda auditada. El detalle expone únicamente metadata previamente redactada.</p>
     </section>
+    )}
   </div>;
 }
