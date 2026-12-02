@@ -46,6 +46,11 @@ export default function InstitutionalImporter({slug,permissions}:{slug:string;pe
  }
  async function run(d:Def){
   const entry=files[d.key];if(!entry)return;
+  if(!preflightReport?.ok){setError("Antes de importar, generá el informe de preimportación de solo lectura.");return;}
+  const datasetPreflight=preflightReport.datasets.find(item=>item.key===d.key);
+  if(!datasetPreflight||datasetPreflight.total!==entry.rows.length){setError("El informe previo no corresponde a la versión actual del archivo. Volvé a generarlo.");setPreflightReport(null);return;}
+  if(datasetPreflight.blocked>0){setError("La etapa tiene "+datasetPreflight.blocked+" filas bloqueadas según el informe previo. Corregí el archivo y generá un nuevo informe antes de importar.");return;}
+  if(!preflightReport.permissions[d.permission as keyof typeof preflightReport.permissions]&&d.permission!=="none"){setError("El informe no confirma el permiso efectivo necesario para esta etapa.");return;}
   if(isFictionalPackage&&!fictionalAcknowledged){setError("Confirmá que la institución seleccionada es un entorno de pruebas aislado y sin datos reales antes de importar este paquete ficticio.");return;}
   if(["personal_institucional","tutores"].includes(d.key)&&entry.rows.some(r=>(r.email??"").toLowerCase().endsWith(".test"))){setError("No se enviaron invitaciones: el dominio .test es ficticio y no recibe correo. Reemplazá esas direcciones por cuentas de prueba que puedas controlar.");return;}
   const issues=[...validate(d,entry.rows),...dependencies(d)];
@@ -134,6 +139,7 @@ export default function InstitutionalImporter({slug,permissions}:{slug:string;pe
    const record=persist(true);
    const summary={ok:record.failedIndexes.length===0&&record.uncertainIndexes.length===0,dataset:d.key,imported:record.imported,skipped:record.skipped,deferred:record.deferred,errors:record.errors,message:record.failedIndexes.length||record.uncertainIndexes.length?"Importación parcial: quedan filas para revisar o reintentar.":"Importación completada correctamente."};
    setOutcomes(o=>({...o,[d.key]:summary}));
+   setPreflightReport(null);
    if(record.imported)router.refresh();
   }catch(e){setError(e instanceof Error?e.message:"No se pudo completar la importación.");setProgress(p=>p?{...p,label:"Proceso interrumpido. El avance quedó guardado; las filas inciertas no se reintentarán automáticamente."}:p);}
   finally{setBusy("");}
