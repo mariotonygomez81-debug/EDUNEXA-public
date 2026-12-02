@@ -1,12 +1,63 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { randomUUID } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
 
 type Row=Record<string,string>;
 type Outcome={ok:boolean;dataset:string;imported:number;skipped:number;deferred:number;errors:{row:number;message:string}[];message:string};
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
+const IMPORT_TRACE_VERSION = "1.0.0";
+async function persistImportTrace(
+ supabase: Awaited<ReturnType<typeof createClient>>,
+ institutionId: string,
+ slug: string,
+ dataset: string,
+ rows: Row[],
+ outcome: Outcome,
+) {
+ const mappings: { source_external_id: string; target_type: string; target_id: string }[] = [];
+ if (dataset === "alumnos") {
+  const numbers = [...new Set(rows.map(row => clean(row.student_number)).filter(Boolean))];
+  if (numbers.length) {
+   const { data } = await supabase.from("students").select("id,student_number").eq("institution_id", institutionId).in("student_number", numbers);
+   const ids = new Map((data ?? []).map(item => [item.student_number, item.id]));
+   for (const row of rows) {
+    const source = clean(row.external_id) || clean(row.student_number);
+    const target = ids.get(clean(row.student_number));
+    if (source && target) mappings.push({ source_external_id: source, target_type: "student", target_id: target });
+   }
+  }
+ } else if (dataset === "personal_institucional" || dataset === "tutores") {
+  const { data } = await supabase.functions.invoke("manage-institution-users", { body: { action: "list", slug } });
+  if (Array.isArray(data?.users)) {
+   const byEmail = new Map((data.users as {membership_id:string;email:string}[]).map(item => [item.email.toLowerCase(), item.membership_id]));
+   for (const row of rows) {
+    const target = byEmail.get(clean(row.email).toLowerCase());
+    if (clean(row.external_id) && target) mappings.push({ source_external_id: clean(row.external_id), target_type: dataset === "tutores" ? "guardian_membership" : "staff_membership", target_id: target });
+   }
+  }
+ }
+ const trace = {
+  process_version: IMPORT_TRACE_VERSION,
+  dataset,
+  occurred_at: new Date().toISOString(),
+  source_rows: rows.length,
+  imported: outcome.imported,
+  skipped: outcome.skipped,
+  pending: outcome.deferred,
+  errors: outcome.errors.map(item => ({ row: item.row, message: item.message.replace(/[^\s@]+@[^\s@]+/g, "[correo omitido]").slice(0, 240) })),
+  external_to_internal: mappings,
+  mapping_coverage: mappings.length,
+ };
+ const rpcClient = supabase as unknown as { rpc: (name:string,args:Record<string,unknown>) => Promise<{data:unknown;error:{message:string}|null}> };
+ const { error } = await rpcClient.rpc("record_institution_import_trace", {
+  p_institution_id: institutionId, p_batch_id: randomUUID(), p_trace: trace,
+ });
+ if (error) throw new Error("No se pudo guardar la trazabilidad de la importación: " + error.message);
+}
+
 const dateOK=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(new Date(v+"T12:00:00Z").getTime())&&new Date(v+"T12:00:00Z").toISOString().slice(0,10)===v;
 const subprofiles:Record<string,string>={Rector:"rector",Vicerrector:"vicerrector","Secretaría":"secretaria","Director de Deportes":"director_deportes","Director de Proyectos":"director_proyectos","Representante Legal":"representante_legal",Pedagoga:"pedagoga"};
 
@@ -166,7 +217,10 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
   }else return result("Archivo no reconocido.");
  }catch(e){return {ok:false,dataset,imported,skipped,deferred,errors:[...errors,{row:0,message:e instanceof Error?e.message:"Error inesperado."}],message:"Etapa interrumpida; revisá lo ya procesado antes de reintentar."};}
  revalidatePath(`/dashboard/${slug}`);revalidatePath(`/dashboard/${slug}/students`);revalidatePath(`/dashboard/${slug}/settings/academic-structure`);
- return {ok:errors.length===0,dataset,imported,skipped,deferred,errors,message:errors.length?"Importación parcial: revisá los errores.":"Etapa procesada."};
+ const outcome: Outcome = {ok:errors.length===0,dataset,imported,skipped,deferred,errors,message:errors.length?"Importación parcial: revisá los errores.":"Etapa procesada."};
+ try { await persistImportTrace(supabase, inst.id, slug, dataset, rows, outcome); }
+ catch (traceError) { return {...outcome,ok:false,message:traceError instanceof Error?traceError.message:"No se pudo conservar la trazabilidad del proceso."}; }
+ return outcome;
 }
 
 
