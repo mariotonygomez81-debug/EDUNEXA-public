@@ -642,6 +642,11 @@ Deno.serve(async (req: Request) => {
               if (guardianInsertError) throw guardianInsertError;
             }
           }
+          if (pendingImport) {
+            await finishImport("success", existingMembership
+              ? "Perfiles institucionales faltantes vinculados a una identidad Auth existente; estado conservado."
+              : "Identidad Auth existente vinculada; membresía pendiente de aprobación institucional.");
+          }
           await audit(institution.id, actor.id, existingMembership ? "membership.roles_reconciled" : "membership.existing_auth_linked",
             membershipId, { email, roles: roleKeys, membership_status_preserved: existingMembership?.status ?? "invited" });
           return response({ ok: true, membership_id: membershipId, reused_auth_identity: true,
