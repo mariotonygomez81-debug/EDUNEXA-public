@@ -86,6 +86,18 @@ async function context(slug: string) {
   if (!isInstitutionAdmin || !permissions.has("institution.manage") || !permissions.has("memberships.manage") || !permissions.has("students.read")) return null;
   return { supabase, institution, actorId: user.id };
 }
+type ImportSummary = {
+  process_version: "1.0.0";
+  batches: number;
+  first_recorded_at: string | null;
+  last_recorded_at: string | null;
+  source_rows: number;
+  imported: number;
+  skipped: number;
+  pending: number;
+  errors: number;
+  by_dataset: Record<string, { source_rows: number; imported: number; skipped: number; pending: number; errors: number }>;
+};
 type Archive = {
   format: "EDUNEXA_INSTITUTION_BACKUP";
   schema_version: string;
@@ -97,6 +109,7 @@ type Archive = {
   membership_roles: JsonRow[];
   profile_snapshots: JsonRow[];
   import_trace?: JsonRow[];
+  import_summary?: ImportSummary;
   manifest: { checksum_sha256: string; counts: Record<string, number>; excluded: string[] };
 };
 
@@ -112,6 +125,7 @@ function archivePayload(archive: Archive) {
     membership_roles: archive.membership_roles,
     profile_snapshots: archive.profile_snapshots,
     ...(Array.isArray(archive.import_trace) ? { import_trace: archive.import_trace } : {}),
+    ...(archive.import_summary ? { import_summary: archive.import_summary } : {}),
   };
 }
 function validateArchive(value: unknown, institutionId: string) {
@@ -139,6 +153,11 @@ function validateArchive(value: unknown, institutionId: string) {
     }
     membershipIds.add(row.id);
     membershipUsers.add(row.user_id);
+  }
+  if (value.import_summary !== undefined && (!isObject(value.import_summary) ||
+    value.import_summary.process_version !== "1.0.0" || !isObject(value.import_summary.by_dataset) ||
+    !["batches","source_rows","imported","skipped","pending","errors"].every((key) => Number.isInteger(value.import_summary[key]) && Number(value.import_summary[key]) >= 0))) {
+    return { ok: false as const, message: "El resumen de importación del backup no es válido." };
   }
   if (value.import_trace !== undefined && (!Array.isArray(value.import_trace) || value.import_trace.some((entry) => {
     if (!isObject(entry) || typeof entry.batch_id !== "string" || !isObject(entry.trace)) return true;
@@ -199,6 +218,23 @@ export async function exportInstitutionBackup(slug: string) {
     }
     const { data: importTrace, error: importTraceError } = await rpcClient.rpc("export_institution_import_trace", { p_institution_id: institution.id });
     if (importTraceError || !Array.isArray(importTrace)) throw new Error("No se pudo incorporar la trazabilidad de las cargas CSV al backup.");
+    const byDataset: ImportSummary["by_dataset"] = {};
+    let sourceRows=0, importedRows=0, skippedRows=0, pendingRows=0, errorRows=0;
+    const timestamps = importTrace.map((entry) => isObject(entry) ? String(entry.created_at ?? "") : "").filter(Boolean).sort();
+    for (const entry of importTrace) {
+      if (!isObject(entry) || !isObject(entry.trace)) continue;
+      const trace=entry.trace, key=String(trace.dataset ?? "unknown");
+      const bucket=byDataset[key] ?? (byDataset[key]={source_rows:0,imported:0,skipped:0,pending:0,errors:0});
+      const n=(value:unknown)=>Number.isFinite(Number(value))?Number(value):0;
+      const errors=Array.isArray(trace.errors)?trace.errors.length:0;
+      bucket.source_rows+=n(trace.source_rows);bucket.imported+=n(trace.imported);bucket.skipped+=n(trace.skipped);bucket.pending+=n(trace.pending);bucket.errors+=errors;
+      sourceRows+=n(trace.source_rows);importedRows+=n(trace.imported);skippedRows+=n(trace.skipped);pendingRows+=n(trace.pending);errorRows+=errors;
+    }
+    const importSummary: ImportSummary = {
+      process_version:"1.0.0", batches:importTrace.length,
+      first_recorded_at:timestamps[0]??null,last_recorded_at:timestamps[timestamps.length-1]??null,
+      source_rows:sourceRows,imported:importedRows,skipped:skippedRows,pending:pendingRows,errors:errorRows,by_dataset:byDataset,
+    };
     const payload = {
       format: data.format as "EDUNEXA_INSTITUTION_BACKUP",
       schema_version: String(data.schema_version),
@@ -210,6 +246,7 @@ export async function exportInstitutionBackup(slug: string) {
       membership_roles: data.membership_roles as JsonRow[],
       profile_snapshots: data.profile_snapshots as JsonRow[],
       import_trace: importTrace as JsonRow[],
+      import_summary: importSummary,
     };
     const counts: Record<string, number> = {};
     for (const table of TABLES) {
@@ -218,7 +255,11 @@ export async function exportInstitutionBackup(slug: string) {
     }
     counts.memberships = payload.memberships.length;
     counts.membership_roles = payload.membership_roles.length;
-    counts.profile_snapshots = payload.profile_snapshots.length;\n    counts.import_trace_batches = payload.import_trace?.length ?? 0;\n    counts.import_trace_mappings = (payload.import_trace ?? []).reduce((sum, item) => sum + (Array.isArray(item.trace?.external_to_internal) ? item.trace.external_to_internal.length : 0), 0);
+    counts.profile_snapshots = payload.profile_snapshots.length;\n    counts.import_trace_batches = payload.import_trace?.length ?? 0;
+    counts.imported_rows = importSummary.imported;
+    counts.skipped_rows = importSummary.skipped;
+    counts.pending_rows = importSummary.pending;
+    counts.import_errors = importSummary.errors;\n    counts.import_trace_mappings = (payload.import_trace ?? []).reduce((sum, item) => sum + (Array.isArray(item.trace?.external_to_internal) ? item.trace.external_to_internal.length : 0), 0);
     const checksum = digest(payload);
     const archive: Archive = {
       ...payload,
