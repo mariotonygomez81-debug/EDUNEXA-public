@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowRight, Bell, BookOpen, CalendarCheck,
   CheckCircle2, ClipboardList, FileText, GraduationCap, LayoutGrid,
@@ -52,6 +52,22 @@ export function WorkspaceExperience({
   const [category, setCategory] = useState("Todos");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [showAll, setShowAll] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    function handleSearchShortcut(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+      if (event.key === "Escape" && document.activeElement === searchInputRef.current) {
+        setQuery("");
+        searchInputRef.current?.blur();
+      }
+    }
+    window.addEventListener("keydown", handleSearchShortcut);
+    return () => window.removeEventListener("keydown", handleSearchShortcut);
+  }, []);
 
   const filtered = useMemo(() => modules.filter((item) => {
     const matchesQuery = (item.name + " " + item.detail).toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es"));
@@ -124,7 +140,7 @@ export function WorkspaceExperience({
         <section className="edx-modules-section">
           <div className="edx-section-heading edx-modules-heading"><div><span className="edx-section-kicker">CENTRO DE HERRAMIENTAS</span><h2>Explorá tus módulos</h2><p>Todo lo que necesitás para gestionar, enseñar y acompañar.</p></div><div className="edx-view-toggle"><button type="button" aria-label="Vista en tarjetas" aria-pressed={view === "grid"} className={view === "grid" ? "selected" : ""} onClick={() => setView("grid")}><LayoutGrid size={16}/></button><button type="button" aria-label="Vista en lista" aria-pressed={view === "list"} className={view === "list" ? "selected" : ""} onClick={() => setView("list")}><List size={17}/></button></div></div>
           <div className="edx-module-controls">
-            <label className="edx-search"><Search size={17}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar un módulo o herramienta..." aria-label="Buscar módulos"/>{query && <button type="button" onClick={() => setQuery("")} aria-label="Limpiar búsqueda"><X size={15}/></button>}<kbd>⌘ K</kbd></label>
+            <label className="edx-search"><Search size={17}/><input ref={searchInputRef} value={query} onChange={(event) => {setQuery(event.target.value);setShowAll(false);}} placeholder="Buscar un módulo o herramienta..." aria-label="Buscar módulos" aria-keyshortcuts="Control+K Meta+K"/>{query && <button type="button" onClick={() => setQuery("")} aria-label="Limpiar búsqueda"><X size={15}/></button>}<kbd>⌘ K</kbd></label>
             <div className="edx-filter-pills">{["Todos","Académico","Gestión","Comunidad"].map((item) => <button key={item} type="button" className={category === item ? "active" : ""} onClick={() => {setCategory(item);setShowAll(false);}}>{item}</button>)}</div>
           </div>
           {visible.length ? <div className={view === "grid" ? "edx-module-grid" : "edx-module-grid edx-list-view"}>{visible.map((item, index) => {
