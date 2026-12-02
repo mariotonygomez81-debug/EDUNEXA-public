@@ -586,8 +586,6 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
       </div>
     </section>
 
-    <SuperadminWorkspaceSelector institutions={institutions} />
-
     <section id="platform-tools" className="scroll-mt-6 space-y-5 rounded-3xl border border-white/10 bg-slate-900/35 p-4 sm:p-6">
       <header>
         <p className="text-[11px] font-bold tracking-[0.18em] text-violet-200">CENTRO DE HERRAMIENTAS</p>
@@ -647,6 +645,8 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         </section>
       </div>
     </section>
+
+    <SuperadminWorkspaceSelector institutions={institutions} />
 
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Metric label="Plataformas registradas" value={loadError ? "—" : institutions.length} detail="Instituciones visibles según RLS" icon={Building2}/>
