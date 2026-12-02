@@ -118,7 +118,7 @@ async function persistImportTrace(
    }
   }
  } else if (dataset === "vinculos_tutor_alumno") {
-  const prior=await readInstitutionImportMappings(supabase,institutionId);
+  const prior=await readInstitutionImportMappings(supabase,institutionId,["tutores","alumnos"]);
   const tutorMap=prior.get("tutores")??new Map<string,ImportIdentityMapping>();
   const studentMap=prior.get("alumnos")??new Map<string,ImportIdentityMapping>();
   const {data:guardianRows,error:guardianError}=await supabase.from("guardians").select("id,membership_id").eq("institution_id",institutionId);
@@ -137,7 +137,7 @@ async function persistImportTrace(
    mappings.push({source_external_id:guardianExternal+":"+studentExternal,source_guardian_external_id:guardianExternal,source_student_external_id:studentExternal,target_type:"student_guardian",target_id:studentId+":"+guardianId,target_membership_id:membershipId,target_guardian_id:guardianId,target_student_id:studentId,target_status:"linked",target_membership_status:"active",is_primary:link.is_primary,can_view_grades:link.can_view_grades,can_view_attendance:link.can_view_attendance,can_view_report_cards:link.can_view_report_cards,relationship_created_at:link.created_at});
   }
  } else if (dataset === "asignaciones_personal_propuesta") {
-  const prior=await readInstitutionImportMappings(supabase,institutionId);
+  const prior=await readInstitutionImportMappings(supabase,institutionId,["personal_institucional","divisiones","materias_por_curso"]);
   const staffMap=prior.get("personal_institucional")??new Map<string,ImportIdentityMapping>();
   const divisionMap=prior.get("divisiones")??new Map<string,ImportIdentityMapping>();
   const subjectMap=prior.get("materias_por_curso")??new Map<string,ImportIdentityMapping>();
@@ -304,7 +304,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(enrollmentError)fail(i,"Legajo disponible; matrícula pendiente: "+enrollmentError.message.slice(0,120));
    }
   }else if(dataset==="vinculos_tutor_alumno"){
-   const prior=await readInstitutionImportMappings(supabase,inst.id);
+   const prior=await readInstitutionImportMappings(supabase,inst.id,["tutores","alumnos"]);
    const tutorMap=prior.get("tutores")??new Map<string,ImportIdentityMapping>();
    const studentMap=prior.get("alumnos")??new Map<string,ImportIdentityMapping>();
    const {data:guardianData,error:guardianListError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list_guardians",slug}});
@@ -324,7 +324,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(error)fail(i,"No se pudo vincular; verificá que la cuenta Tutor esté activa.");else{imported++;existingPairs.add(pair);}
    }
   }else if(dataset==="asignaciones_personal_propuesta"){
-   const prior=await readInstitutionImportMappings(supabase,inst.id);
+   const prior=await readInstitutionImportMappings(supabase,inst.id,["personal_institucional","divisiones","materias_por_curso"]);
    const staffMap=prior.get("personal_institucional")??new Map<string,ImportIdentityMapping>();
    const divisionMap=prior.get("divisiones")??new Map<string,ImportIdentityMapping>();
    const subjectMap=prior.get("materias_por_curso")??new Map<string,ImportIdentityMapping>();
