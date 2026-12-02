@@ -95,7 +95,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     supabase.from("education_levels").select("id,code").eq("institution_id",inst.id)]);
    const levelIds=new Map((levels??[]).map(x=>[x.code,x.id]));const known=new Set((existing??[]).map(x=>x.student_number).filter(Boolean));
    for(let i=0;i<rows.length;i++){const r=rows[i],number=clean(r.student_number),first=clean(r.first_name),last=clean(r.last_name),birth=clean(r.birth_date),grade=Number(clean(r.course_grade_number)),levelId=levelIds.get(clean(r.course_level_code)),divName=clean(r.division_code).slice(-1);
-    if(!number||first.length<2||last.length<2||(birth&&!dateOK(birth))||clean(r.dni).startsWith("NO-VALIDO")){fail(i,"Legajo, nombre, apellido o fecha inválidos; DNI ficticio no admitido.");continue;}
+    if(!number||first.length<2||last.length<2||(birth&&!dateOK(birth))){fail(i,"Legajo, nombre, apellido o fecha inválidos.");continue;}
     if(known.has(number)){skipped++;continue;}
     const courseMatches=(courses??[]).filter(c=>c.grade_number===grade&&c.level_id===levelId),course=courseMatches.length===1?courseMatches[0]:null,division=course?(divisions??[]).find(d=>d.name===divName&&d.course_id===course.id):null;if(!division){fail(i,"División no encontrada o curso/nivel ambiguo. Importá primero cursos y divisiones y verificá el nivel.");continue;}
     const {data:student,error}=await supabase.from("students").insert({institution_id:inst.id,student_number:number,first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null,status:"active"}).select("id").single();
