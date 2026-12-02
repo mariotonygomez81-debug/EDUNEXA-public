@@ -48,10 +48,12 @@ const formatDate = (value: string) => {
 };
 
 function Metric({ label, value, detail, icon: Icon }: { label: string; value: string | number; detail: string; icon: LucideIcon }) {
-  return <article className="rounded-2xl border border-white/10 bg-white/[0.045] p-5 shadow-lg shadow-black/10">
-    <div className="flex items-center justify-between gap-3"><span className="text-xs font-semibold uppercase tracking-wider text-slate-400">{label}</span><Icon size={18} className="text-cyan-200"/></div>
-    <p className="mt-4 text-3xl font-bold tracking-tight text-white">{value}</p>
-    <p className="mt-1 text-xs text-slate-500">{detail}</p>
+  return <article className="flex min-h-[88px] items-center gap-3 rounded-xl border border-white/10 bg-white/[0.045] px-3 py-2.5 shadow-sm shadow-black/10">
+    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-cyan-200/15 bg-cyan-200/[0.06]"><Icon size={15} className="text-cyan-200"/></span>
+    <div className="min-w-0 flex-1">
+      <div className="flex items-baseline justify-between gap-2"><span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{label}</span><strong className="text-2xl font-bold leading-none tracking-tight text-white">{value}</strong></div>
+      <p className="mt-1 text-[10px] text-slate-500">{detail}</p>
+    </div>
   </article>;
 }
 
@@ -572,25 +574,25 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         </div>
       </aside>
       <main className="min-w-0 space-y-6">
-    <section id="platform-overview" className="relative overflow-hidden rounded-[28px] border border-cyan-200/15 bg-gradient-to-br from-indigo-950 via-slate-900 to-cyan-950 p-7 shadow-2xl shadow-black/20 lg:p-10">
-      <div className="pointer-events-none absolute -right-24 -top-32 h-96 w-96 rounded-full border border-cyan-100/10 shadow-[0_0_0_35px_rgba(103,232,249,.025),0_0_0_80px_rgba(103,232,249,.02)]"/>
-      <div className="relative grid gap-8 xl:grid-cols-[1fr_auto] xl:items-end">
+    <section id="platform-overview" className="relative overflow-hidden rounded-[24px] border border-cyan-200/15 bg-gradient-to-br from-indigo-950 via-slate-900 to-cyan-950 p-4 shadow-xl shadow-black/15 sm:p-5 lg:p-6">
+      <div className="pointer-events-none absolute -right-24 -top-32 h-80 w-80 rounded-full border border-cyan-100/10 shadow-[0_0_0_30px_rgba(103,232,249,.02),0_0_0_65px_rgba(103,232,249,.015)]"/>
+      <div className="relative mb-4 grid gap-2 border-b border-white/10 pb-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric label="Plataformas registradas" value={loadError ? "—" : institutions.length} detail="Instituciones visibles según RLS" icon={Building2}/>
+        <Metric label="Plataformas activas" value={loadError ? "—" : active} detail="Estado activo en el registro" icon={CheckCircle2}/>
+        <Metric label="Plataformas suspendidas" value={loadError ? "—" : suspended} detail="Requieren seguimiento" icon={ShieldAlert}/>
+        <Metric label="Otros estados" value={loadError ? "—" : other} detail="Pendientes o inactivas" icon={Activity}/>
+      </div>
+      <div className="relative grid gap-4 xl:grid-cols-[1fr_auto] xl:items-center">
         <div className="max-w-3xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-cyan-200/20 bg-cyan-100/10 px-3 py-1.5 text-[11px] font-bold tracking-[0.16em] text-cyan-100"><ShieldCheck size={14}/> IDENTIDAD GLOBAL VERIFICADA</span>
-          <h1 className="mt-5 text-3xl font-black tracking-tight text-white sm:text-4xl lg:text-5xl">Superadministración</h1>
-          <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 lg:text-base">Un único centro de gobierno para supervisar las plataformas educativas, administrar responsables, proteger los datos y coordinar la evolución técnica de EDUNEXA.</p>
+          <span className="inline-flex items-center gap-2 rounded-full border border-cyan-200/20 bg-cyan-100/10 px-2.5 py-1 text-[10px] font-bold tracking-[0.15em] text-cyan-100"><ShieldCheck size={13}/> IDENTIDAD GLOBAL VERIFICADA</span>
+          <h1 className="mt-2.5 text-2xl font-black tracking-tight text-white sm:text-3xl lg:text-4xl">Superadministración</h1>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">Un único centro de gobierno para supervisar las plataformas educativas, administrar responsables, proteger los datos y coordinar la evolución técnica de EDUNEXA.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-300/10 px-3 py-2 text-xs font-semibold text-emerald-200"><LockKeyhole size={14}/> Acceso restringido</span>
           <span className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-300"><Globe2 size={14}/> Alcance multiplataforma</span>
           <Link href="/dashboard/platform/administrators" className="inline-flex items-center gap-2 rounded-xl border border-cyan-200/30 bg-cyan-200/10 px-3 py-2 text-xs font-bold text-cyan-100 transition hover:bg-cyan-200/15"><Users size={14}/> Administración de colegios <ArrowUpRight size={13}/></Link>
         </div>
-      </div>
-      <div className="relative mt-8 grid gap-3 border-t border-white/10 pt-6 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Plataformas registradas" value={loadError ? "—" : institutions.length} detail="Instituciones visibles según RLS" icon={Building2}/>
-        <Metric label="Plataformas activas" value={loadError ? "—" : active} detail="Estado activo en el registro" icon={CheckCircle2}/>
-        <Metric label="Plataformas suspendidas" value={loadError ? "—" : suspended} detail="Requieren seguimiento" icon={ShieldAlert}/>
-        <Metric label="Otros estados" value={loadError ? "—" : other} detail="Pendientes o inactivas" icon={Activity}/>
       </div>
     </section>
 
