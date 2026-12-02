@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, Bell, Megaphone, Send, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { createAnnouncement } from "./actions";
 
 type Announcement = {
@@ -51,22 +52,41 @@ export default async function AnnouncementsPage({
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: institution } = await supabase.from("institutions")
-    .select("id,display_name").eq("slug", slug).maybeSingle();
+  const isGlobalSuperadmin = isPlatformSuperAdmin(user);
+  let institution: { id: string; display_name: string } | null = null;
+  let isSuperadminWorkspace = false;
+  if (isGlobalSuperadmin) {
+    const { data: workspace, error: workspaceError } = await supabase.rpc("platform_resolve_institution_workspace_by_slug", { p_slug: slug });
+    const resolved = workspace && typeof workspace === "object" ? workspace as { status?: string; identity_mode?: string; institution?: { id?: string; display_name?: string } } : null;
+    if (workspaceError || resolved?.status !== "active" || resolved.identity_mode !== "global_superadmin" || !resolved.institution?.id || !resolved.institution.display_name) redirect("/dashboard/platform");
+    institution = { id: resolved.institution.id, display_name: resolved.institution.display_name };
+    isSuperadminWorkspace = true;
+  } else {
+    const { data } = await supabase.from("institutions").select("id,display_name").eq("slug", slug).eq("status", "active").maybeSingle();
+    institution = data;
+  }
   if (!institution) redirect("/dashboard");
 
-  const { data: membership } = await supabase.from("memberships")
-    .select("id").eq("institution_id", institution.id)
-    .eq("user_id", user.id).eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
+  const { data: membership } = isSuperadminWorkspace ? { data: null } : await supabase.from("memberships")
+    .select("id").eq("institution_id", institution.id).eq("user_id", user.id).eq("status", "active").maybeSingle();
+  if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
 
-  const [{ data: roleRows }, permissions] = await Promise.all([
-    supabase.from("membership_roles").select("roles(key)").eq("membership_id", membership.id),
-    getMembershipPermissions(supabase, membership.id),
-  ]);
-  const roleKeys = (roleRows ?? []).map((row) => row.roles?.key).filter(Boolean);
-  const canManageCommunications = permissions.has("communications.manage");
-  const canPublishInstitutionWide = roleKeys.includes("institution_admin") || roleKeys.includes("director");
+  let canManageCommunications = false;
+  let canPublishInstitutionWide = false;
+  if (isSuperadminWorkspace) {
+    const { data: effectivePermissions, error: permissionsError } = await supabase.rpc("platform_list_workspace_permissions", { p_institution_id: institution.id });
+    if (permissionsError || !Array.isArray(effectivePermissions) || !effectivePermissions.every((item) => typeof item === "string") || !(effectivePermissions as string[]).includes("announcements.manage")) redirect("/dashboard/platform");
+    const { data: auditResult, error: auditError } = await supabase.rpc("platform_audit_workspace_announcements_read", { p_institution_id: institution.id });
+    if (auditError || auditResult !== true) redirect("/dashboard/platform");
+  } else {
+    const [{ data: roleRows }, permissions] = await Promise.all([
+      supabase.from("membership_roles").select("roles(key)").eq("membership_id", membership!.id),
+      getMembershipPermissions(supabase, membership!.id),
+    ]);
+    const roleKeys = (roleRows ?? []).map((row) => row.roles?.key).filter(Boolean);
+    canManageCommunications = permissions.has("communications.manage");
+    canPublishInstitutionWide = roleKeys.includes("institution_admin") || roleKeys.includes("director");
+  }
 
   const [{ data: announcementRows, error: announcementsError }, divisionsResult] = await Promise.all([
     supabase.from("announcements")
@@ -89,7 +109,7 @@ export default async function AnnouncementsPage({
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
       <div className="mx-auto max-w-5xl space-y-6">
-        <Link href={`/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700">
+        <Link href={isSuperadminWorkspace ? "/dashboard/platform" : `/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700">
           <ArrowLeft size={16} /> Volver al espacio institucional
         </Link>
 
@@ -101,6 +121,7 @@ export default async function AnnouncementsPage({
           <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">
             Novedades y comunicaciones para los grupos autorizados de {institution.display_name}.
           </p>
+          {isSuperadminWorkspace ? <p className="mt-3 inline-flex rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold">Contexto global Superadministrador · Solo lectura</p> : null}
         </header>
 
         {query.created ? (
