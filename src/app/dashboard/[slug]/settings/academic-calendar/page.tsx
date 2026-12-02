@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, CalendarDays, Plus } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { getMembershipPermissions } from "@/lib/auth/permissions";
 import { createAcademicYear, createGradingPeriod } from "./actions";
 
 type Year = { id: string; name: string; starts_on: string; ends_on: string; status: string };
@@ -27,6 +28,8 @@ export default async function AcademicCalendarPage({
     .select("id").eq("institution_id", institution.id).eq("user_id", user.id)
     .eq("status", "active").maybeSingle();
   if (!membership) redirect("/dashboard");
+  const permissions = await getMembershipPermissions(supabase, membership.id);
+  if (!permissions.has("institution.manage")) redirect(`/dashboard/${slug}`);
   const { data: roles } = await supabase.from("membership_roles")
     .select("roles(key)").eq("membership_id", membership.id);
   if (!(roles ?? []).some((row) => row.roles?.key === "institution_admin")) redirect(`/dashboard/${slug}`);
