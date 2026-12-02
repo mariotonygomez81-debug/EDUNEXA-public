@@ -111,16 +111,20 @@ export default async function PrefectAttendanceDetailPage({
       .eq("institution_id", institution.id).eq("session_id", session.id) as Promise<{ data: AttendanceRecord[] | null; error: { message: string } | null }>,
   ]);
   if (divisionError || enrollmentError || recordsError) throw new Error("No se pudo cargar el detalle institucional de la planilla.");
+  if (!division) notFound();
 
   const students = (enrollments ?? []).map(row => row.students as unknown as Student | null)
     .filter((student): student is Student => Boolean(student))
     .sort((a, b) => a.last_name.localeCompare(b.last_name) || a.first_name.localeCompare(b.first_name));
-  const records = new Map((recordRows ?? []).map(record => [record.student_id, record]));
+  const visibleStudentIds = new Set(students.map(student => student.id));
+  const records = new Map((recordRows ?? [])
+    .filter(record => visibleStudentIds.has(record.student_id))
+    .map(record => [record.student_id, record]));
   const course = division?.courses && !Array.isArray(division.courses)
     ? (division.courses as { name?: string }).name : null;
   const marked = students.filter(student => records.has(student.id)).length;
   const statusCounts = new Map<string, number>();
-  for (const record of recordRows ?? []) statusCounts.set(record.status, (statusCounts.get(record.status) ?? 0) + 1);
+  for (const record of records.values()) statusCounts.set(record.status, (statusCounts.get(record.status) ?? 0) + 1);
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
