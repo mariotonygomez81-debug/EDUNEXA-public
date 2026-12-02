@@ -493,7 +493,7 @@ export async function previewInstitutionRestore(slug: string, value: unknown) {
     import_trace_batches: archive.import_trace?.length ?? 0,
     import_summary: archive.import_summary ?? null,
     correspondence_report: correspondenceReport,
-    can_restore: identityConflicts === 0 && correspondenceReport.totals.conflicts === 0,
+    can_restore: identityConflicts === 0 && correspondenceReport.totals.conflicts === 0 && correspondenceReport.totals.missing === 0,
     policy: "Recupera membresías faltantes solo para identidades Auth existentes; las recuperadas quedan finalizadas y requieren habilitación manual. Recupera perfiles ausentes sin sobrescribir existentes. No crea cuentas Auth ni modifica otras instituciones.",
   };
 }
