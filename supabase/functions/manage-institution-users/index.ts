@@ -297,6 +297,93 @@ Deno.serve(async (req: Request) => {
 
 
 
+    if (action === "reset_preview" || action === "reset_users") {
+      const scope = clean(body.reset_scope, 20);
+      const roleKey = clean(body.role_key, 40);
+      if (scope !== "all" && scope !== "profile") {
+        return response({ error: "Select a valid reset scope." }, 400, origin);
+      }
+      if (scope === "profile" && (!roleKey || !allowedRoles.has(roleKey))) {
+        return response({ error: "Select a valid institutional profile." }, 400, origin);
+      }
+      if (scope === "all" && roleKey) {
+        return response({ error: "A profile cannot be combined with a general reset." }, 400, origin);
+      }
+      const { data: candidateRows, error: candidateError } = await admin.from("memberships")
+        .select("id,user_id,status,membership_roles(role_id,roles(key))")
+        .eq("institution_id", institution.id)
+        .neq("status", "ended");
+      if (candidateError) throw candidateError;
+      const candidates = (candidateRows ?? []).filter((membership) => {
+        if (membership.user_id === actor.id) return false;
+        if (scope === "all") return true;
+        return (membership.membership_roles ?? []).some((item) =>
+          firstRelation(item.roles)?.key === roleKey
+        );
+      });
+      const counts = candidates.reduce((acc, membership) => {
+        acc.total += 1;
+        const status = membership.status as string;
+        if (status === "active" || status === "invited" || status === "suspended") {
+          acc[status] += 1;
+        }
+        return acc;
+      }, { total: 0, active: 0, invited: 0, suspended: 0 });
+      if (action === "reset_preview") {
+        return response({
+          preview: counts,
+          scope,
+          role_key: scope === "profile" ? roleKey : null,
+          protected_actor: true,
+          account_auth_deletion: false,
+          institutional_history_preserved: true,
+        }, 200, origin);
+      }
+      const expectedConfirmation = "RESETEAR " + slug;
+      if (clean(body.confirmation, 120) !== expectedConfirmation) {
+        return response({ error: "La confirmación no coincide con la institución seleccionada." }, 400, origin);
+      }
+      if (!candidates.length) return response({ ok: true, reset: 0, message: "No hay cuentas para resetear en el alcance seleccionado." }, 200, origin);
+      let reset = 0;
+      const failures: string[] = [];
+      for (const membership of candidates) {
+        const { data: updated, error: updateError } = await admin.from("memberships")
+          .update({ status: "ended" })
+          .eq("id", membership.id)
+          .eq("institution_id", institution.id)
+          .neq("status", "ended")
+          .select("id").maybeSingle();
+        if (updateError) {
+          failures.push(membership.id);
+          continue;
+        }
+        if (!updated) continue;
+        try {
+          await audit(institution.id, actor.id, "membership.institution_reset", membership.id, {
+            reset_scope: scope,
+            role_key: scope === "profile" ? roleKey : null,
+            previous_status: membership.status,
+            access_status: "ended",
+            auth_user_preserved: true,
+            institutional_history_preserved: true,
+          });
+          reset += 1;
+        } catch (auditError) {
+          // Keep the audit failure visible; never report an unaudited reset as successful.
+          failures.push(membership.id);
+          console.error("[institution-user-reset] audit failed", auditError);
+        }
+      }
+      return response({
+        ok: failures.length === 0,
+        reset,
+        failed: failures.length,
+        message: failures.length
+          ? "El reseteo quedó parcial. Revisá los registros informados antes de repetir la operación."
+          : "Accesos institucionales finalizados. Las cuentas Auth y el historial se conservaron.",
+      }, failures.length ? 207 : 200, origin);
+    }
+
     if (action === "list") {
       const { data: memberships, error } = await admin.from("memberships")
         .select("id,user_id,status,joined_at,director_subprofile,membership_roles(role_id,roles(key,name))")
