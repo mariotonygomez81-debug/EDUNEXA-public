@@ -331,16 +331,17 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         if(subjectByCode.has(r.subject_code.toUpperCase()))put("skipped",index,"El código de materia ya existe.");
         else put("importable",index,"Materia nueva.");
       } else if(key==="divisiones"){
-        const courseRow=plannedCourse.get(r.course_code),yearExists=yearByName.has(r.academic_year)||plannedYear.has(r.academic_year);
-        const levelExists=Boolean(courseRow && (levelByCode.has(courseRow.level_code)||plannedLevel.has(courseRow.level_code)));
-        const courseExists=Boolean(courseRow && (levelByCode.has(courseRow.level_code) || plannedLevel.has(courseRow.level_code)));
-        if(!courseRow||!levelExists||!yearExists)put("blocked",index,"Falta curso/nivel o ciclo lectivo en el paquete o en la institución.");
-        else if(r.campus_code && !campusByCode.has(r.campus_code) && !plannedCampus.has(r.campus_code))put("blocked",index,"La sede indicada no existe ni está incluida en sedes.csv.");
-        else if(courseExists && divisions.some(d=>d.name===r.name && d.course_id===courseForRow({course_code:r.course_code,course_level_code:courseRow.level_code,course_grade_number:courseRow.grade_number})?.id && d.academic_year_id===yearByName.get(r.academic_year)?.id))put("skipped",index,"La división ya existe para ese curso y ciclo.");
+        const courseRow=plannedCourse.get(r.course_code);
+        const yearExists=yearByName.has(r.academic_year)||(plannedYear.has(r.academic_year)&&dependencyReady("ciclos_lectivos",r.academic_year));
+        const levelExists=Boolean(courseRow && (levelByCode.has(courseRow.level_code)||(plannedLevel.has(courseRow.level_code)&&dependencyReady("niveles",courseRow.level_code))));
+        const courseExists=Boolean(courseRow && dependencyReady("cursos",r.course_code));
+        if(!courseRow||!levelExists||!courseExists||!yearExists)put("blocked",index,"Falta curso/nivel o ciclo lectivo válido; revisá también los resultados de sus CSV de origen.");
+        else if(r.campus_code && !campusByCode.has(r.campus_code) && !(plannedCampus.has(r.campus_code)&&dependencyReady("sedes",r.campus_code)))put("blocked",index,"La sede indicada no existe o su fila en sedes.csv está bloqueada.");
+        else if(divisions.some(d=>d.name===r.name && d.course_id===courseForRow({course_code:r.course_code,course_level_code:courseRow.level_code,course_grade_number:courseRow.grade_number})?.id && d.academic_year_id===yearByName.get(r.academic_year)?.id))put("skipped",index,"La división ya existe para ese curso y ciclo.");
         else put("importable",index,"División nueva; depende de curso y ciclo.");
       } else if(key==="materias_por_curso"){
-        const courseRow=plannedCourse.get(r.course_code),courseExists=Boolean(courseRow && (levelByCode.has(courseRow.level_code)||plannedLevel.has(courseRow.level_code)));
-        const subjectExists=subjectByCode.has(r.subject_code)||plannedSubject.has(r.subject_code);
+        const courseRow=plannedCourse.get(r.course_code),courseExists=Boolean(courseRow && dependencyReady("cursos",r.course_code));
+        const subjectExists=subjectByCode.has(r.subject_code)||(plannedSubject.has(r.subject_code)&&dependencyReady("materias",r.subject_code));
         const hours=Number(r.weekly_hours);
         if(!courseExists||!subjectExists||!Number.isFinite(hours)||hours<=0||hours>60)put("blocked",index,"Curso, materia u horas semanales inválidos/no disponibles.");
         else { const course=courseForRow({course_code:r.course_code,course_level_code:courseRow?.level_code??"",course_grade_number:courseRow?.grade_number??""}); const subjectId=subjectByCode.get(r.subject_code)?.id; const existingPair=course&&subjectId?courseSubjects.some(cs=>cs.course_id===course.id&&cs.subject_id===subjectId):false; if(existingPair)put("skipped",index,"La materia ya está asignada al curso."); else put("importable",index,"Asignación académica preparada; depende del curso y la materia."); }
