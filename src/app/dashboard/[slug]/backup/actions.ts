@@ -196,7 +196,7 @@ export async function exportInstitutionBackup(slug: string) {
       manifest: {
         checksum_sha256: checksum,
         counts,
-        excluded: ["contraseñas", "tokens", "sesiones", "secretos", "credenciales Auth", "archivos privados binarios", "perfiles globales no vinculados a esta institución", "identificadores externos de facturación", "historial de auditoría preexistente"],
+        excluded: ["contraseñas", "tokens", "sesiones", "secretos", "credenciales Auth", "archivos privados binarios y sus rutas de almacenamiento", "perfiles globales no vinculados a esta institución", "identificadores externos de facturación", "historial de auditoría preexistente"],
       },
     };
     const bytes = Buffer.byteLength(JSON.stringify(archive), "utf8");
