@@ -261,6 +261,11 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   const summaries: PreflightDataset[] = [];
   const planned = (key:string) => input[key] ?? [];
   const inviteEmailOwner = new Map<string,string>();
+  const dependencyStatus = new Map<string,PreflightBucket>();
+  const dependencyReady = (dataset:string, key:string) => {
+    const status=dependencyStatus.get(dataset+"|"+key.toLowerCase());
+    return status==="importable"||status==="skipped";
+  };
   const plannedCourse = new Map(planned("cursos").map(r=>[r.course_code,r]));
   const plannedYear = new Set(planned("ciclos_lectivos").map(r=>r.academic_year));
   const plannedLevel = new Set(planned("niveles").map(r=>r.level_code));
@@ -294,6 +299,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
     const seenExternalIds=new Set<string>();
     const put=(status:PreflightBucket,index:number,message:string)=>{
       summary[status]++;
+      dependencyStatus.set(key+"|"+(def.unique.split("+").map(k=>clean(rows[index]?.[k]).toLowerCase()).join("|")),status);
       if(summary.issues.length<12)summary.issues.push({row:index+2,status,message});
     };
     rows.forEach((r,index)=>{
@@ -316,7 +322,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         if(levelByCode.has(r.level_code))put("skipped",index,"El código de nivel ya existe.");
         else put("importable",index,"Nivel nuevo.");
       } else if(key==="cursos"){
-        const levelExists=levelByCode.has(r.level_code)||plannedLevel.has(r.level_code);
+        const levelExists=levelByCode.has(r.level_code)||(plannedLevel.has(r.level_code)&&dependencyReady("niveles",r.level_code));
         const duplicate= courses.some(c=>c.name===r.name && c.grade_number===Number(r.grade_number) && c.level_id===levelByCode.get(r.level_code)?.id);
         if(!levelExists)put("blocked",index,"Nivel no encontrado en la institución ni en niveles.csv.");
         else if(duplicate)put("skipped",index,"Ya existe un curso con el mismo nivel, nombre y año.");
@@ -339,13 +345,13 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         if(!courseExists||!subjectExists||!Number.isFinite(hours)||hours<=0||hours>60)put("blocked",index,"Curso, materia u horas semanales inválidos/no disponibles.");
         else { const course=courseForRow({course_code:r.course_code,course_level_code:courseRow?.level_code??"",course_grade_number:courseRow?.grade_number??""}); const subjectId=subjectByCode.get(r.subject_code)?.id; const existingPair=course&&subjectId?courseSubjects.some(cs=>cs.course_id===course.id&&cs.subject_id===subjectId):false; if(existingPair)put("skipped",index,"La materia ya está asignada al curso."); else put("importable",index,"Asignación académica preparada; depende del curso y la materia."); }
       } else if(key==="periodos_calificacion_propuesta"){
-        if(!yearByName.has(r.academic_year)&&!plannedYear.has(r.academic_year))put("blocked",index,"Ciclo lectivo no encontrado.");
+        if(!yearByName.has(r.academic_year)&&!(plannedYear.has(r.academic_year)&&dependencyReady("ciclos_lectivos",r.academic_year)))put("blocked",index,"Ciclo lectivo no encontrado o bloqueado en su propio CSV.");
         else if(!dateOK(r.starts_on)||!dateOK(r.ends_on)||r.ends_on<r.starts_on)put("blocked",index,"Fechas del trimestre inválidas.");
         else if(periods.some(p=>p.name===r.name&&p.academic_year_id===yearByName.get(r.academic_year)?.id))put("skipped",index,"El período ya existe.");
         else put("importable",index,"Período nuevo; depende del ciclo lectivo.");
       } else if(key==="alumnos"){
         if(studentNumbers.has(r.student_number))put("skipped",index,"El número de legajo ya existe en esta institución.");
-        else if(!plannedCourse.has(r.course_code) || !planned("divisiones").some(d=>d.division_code===r.division_code&&d.course_code===r.course_code))put("blocked",index,"Curso o división no encontrados o no relacionados en los CSV.");
+        else if(!plannedCourse.has(r.course_code) || !dependencyReady("cursos",r.course_code) || !planned("divisiones").some(d=>d.division_code===r.division_code&&d.course_code===r.course_code&&dependencyReady("divisiones",d.division_code)))put("blocked",index,"Curso o división no encontrados, bloqueados o no relacionados en los CSV.");
         else if(r.birth_date && !dateOK(r.birth_date))put("blocked",index,"Fecha de nacimiento inválida.");
         else put("importable",index,"Legajo nuevo; matrícula posterior a la creación de la división.");
       } else if(key==="personal_institucional"||key==="tutores"){
