@@ -10,9 +10,9 @@ type Outcome={ok:boolean;dataset:string;imported:number;skipped:number;deferred:
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 const IMPORT_TRACE_VERSION = "1.0.0";
 type ImportIdentityMapping = { source_external_id:string; target_type:string; target_id:string; [key:string]:unknown };
-async function readInstitutionImportMappings(supabase:Awaited<ReturnType<typeof createClient>>,institutionId:string){
+async function readInstitutionImportMappings(supabase:Awaited<ReturnType<typeof createClient>>,institutionId:string,datasets:string[]){
  const rpcClient=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
- const {data,error}=await rpcClient.rpc("export_institution_import_trace",{p_institution_id:institutionId});
+ const {data,error}=await rpcClient.rpc("resolve_institution_import_mappings",{p_institution_id:institutionId,p_datasets:datasets});
  if(error||!Array.isArray(data))throw new Error("No se pudieron recuperar las correspondencias externas de las etapas anteriores.");
  const result=new Map<string,Map<string,ImportIdentityMapping>>();
  for(const entry of data){
