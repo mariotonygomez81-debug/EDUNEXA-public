@@ -110,6 +110,7 @@ function archivePayload(archive: Archive) {
     memberships: archive.memberships,
     membership_roles: archive.membership_roles,
     profile_snapshots: archive.profile_snapshots,
+    ...(Array.isArray(archive.import_trace) ? { import_trace: archive.import_trace } : {}),
   };
 }
 function validateArchive(value: unknown, institutionId: string) {
@@ -138,6 +139,15 @@ function validateArchive(value: unknown, institutionId: string) {
     membershipIds.add(row.id);
     membershipUsers.add(row.user_id);
   }
+  if (value.import_trace !== undefined && (!Array.isArray(value.import_trace) || value.import_trace.some((entry) => {
+    if (!isObject(entry) || typeof entry.batch_id !== "string" || !isObject(entry.trace)) return true;
+    const trace = entry.trace;
+    if (trace.process_version !== "1.0.0" || !Array.isArray(trace.errors) || !Array.isArray(trace.external_to_internal)) return true;
+    if (JSON.stringify(trace).match(/"(password|access_token|refresh_token|token|secret|authorization|email|auth_user_id)"\s*:/i)) return true;
+    return trace.external_to_internal.some((mapping) => !isObject(mapping) ||
+      typeof mapping.source_external_id !== "string" || typeof mapping.target_type !== "string" ||
+      typeof mapping.target_id !== "string");
+  }))) return { ok: false as const, message: "La trazabilidad de importación contiene datos inválidos o sensibles." };
   if (value.membership_roles.some((row) => !isObject(row) ||
       typeof row.membership_id !== "string" || !membershipIds.has(row.membership_id) ||
       typeof row.role_id !== "string")) {
@@ -186,6 +196,8 @@ export async function exportInstitutionBackup(slug: string) {
         !Array.isArray(data.profile_snapshots)) {
       throw new Error("No se pudo generar el archivo mediante el exportador institucional seguro.");
     }
+    const { data: importTrace, error: importTraceError } = await rpcClient.rpc("export_institution_import_trace", { p_institution_id: institution.id });
+    if (importTraceError || !Array.isArray(importTrace)) throw new Error("No se pudo incorporar la trazabilidad de las cargas CSV al backup.");
     const payload = {
       format: data.format as "EDUNEXA_INSTITUTION_BACKUP",
       schema_version: String(data.schema_version),
@@ -204,7 +216,7 @@ export async function exportInstitutionBackup(slug: string) {
     }
     counts.memberships = payload.memberships.length;
     counts.membership_roles = payload.membership_roles.length;
-    counts.profile_snapshots = payload.profile_snapshots.length;
+    counts.profile_snapshots = payload.profile_snapshots.length;\n    counts.import_trace_batches = payload.import_trace?.length ?? 0;\n    counts.import_trace_mappings = (payload.import_trace ?? []).reduce((sum, item) => sum + (Array.isArray(item.trace?.external_to_internal) ? item.trace.external_to_internal.length : 0), 0);
     const checksum = digest(payload);
     const archive: Archive = {
       ...payload,
@@ -286,9 +298,18 @@ export async function restoreInstitutionBackup(slug: string, value: unknown, con
   if (error || !isObject(data) || data.ok !== true) {
     return fail("La restauración fue bloqueada o revertida transaccionalmente. " + (error?.message ?? "Respuesta no válida."));
   }
+  let traceMessage = "";
+  if (Array.isArray(archive.import_trace) && archive.import_trace.length) {
+    const { data: traceResult, error: traceError } = await rpcClient.rpc("restore_institution_import_trace", {
+      p_institution_id: institution.id, p_trace: archive.import_trace, p_source_checksum: checked.checksum,
+    });
+    if (traceError || !isObject(traceResult) || traceResult.ok !== true) {
+      traceMessage = " La información académica se restauró, pero la trazabilidad CSV no pudo reponerse; conservá el archivo original.";
+    }
+  }
   return {
     ok: true as const,
     restored: data.restored as Record<string, number>,
-    message: typeof data.message === "string" ? data.message : "Restauración transaccional completada.",
+    message: (typeof data.message === "string" ? data.message : "Restauración transaccional completada.") + traceMessage,
   };
 }
