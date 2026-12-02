@@ -83,7 +83,7 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
   function downloadCorrespondence(format: "json" | "csv") {
     if (!preview) return;
     const report = preview.correspondence_report;
-    const rows = Object.entries(report.groups).flatMap(([group, items]) => items.map(item => ({ categoria: group, ...item })));
+    const rows: Array<Record<string, unknown>> = Object.entries(report.groups).flatMap(([group, items]) => items.map(item => ({ categoria: group, ...item } as Record<string, unknown>)));
     let content = "";
     let mime = "";
     let extension = format;
