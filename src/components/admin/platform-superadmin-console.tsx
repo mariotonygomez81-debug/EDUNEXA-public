@@ -4,8 +4,6 @@ import { useMemo, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import PlatformOperationsPanel from "@/components/admin/platform-operations-panel";
-import PlatformVersionsPanel from "@/components/admin/platform-versions-panel";
-import PlatformInfrastructurePanel from "@/components/admin/platform-infrastructure-panel";
 import PlatformBackupsPanel from "@/components/admin/platform-backups-panel";
 import PlatformGlobalSettingsPanel from "@/components/admin/platform-global-settings-panel";
 import PlatformInstitutionAdminsPanel from "@/components/admin/platform-institution-admins-panel";
@@ -627,10 +625,6 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
 
     <PlatformOperationsPanel institutions={institutions} />
 
-    <div className="scroll-mt-6"><PlatformVersionsPanel /></div>
-
-    <PlatformInfrastructurePanel />
-
     <PlatformBackupsPanel />
 
     <div className="scroll-mt-6"><PlatformGlobalSettingsPanel /></div>
@@ -683,12 +677,13 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         <section aria-labelledby="tools-infrastructure-title" className="rounded-2xl border border-amber-200/15 bg-amber-950/10 p-4 md:p-5">
           <div className="mb-4 flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-200/20 bg-amber-200/10 text-amber-200"><Cloud size={19}/></span>
-            <div><h3 id="tools-infrastructure-title" className="font-bold text-white">Infraestructura y versiones</h3><p className="text-xs text-slate-400">Estado de despliegues, respaldos y evolución técnica.</p></div>
+            <div><h3 id="tools-infrastructure-title" className="font-bold text-white">Infraestructura y evolución</h3><p className="text-xs text-slate-400">Accesos independientes para disponibilidad, despliegues y cambios de versión.</p></div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <ToolCard title="Infraestructura y despliegues" description="Disponibilidad pública de EDUNEXA y ejecuciones CI recientes de la rama autorizada." icon={Cloud} tone="cyan" href="#platform-infrastructure"/>
+            <ToolCard title="Infraestructura" description="Disponibilidad de la aplicación pública y datos de observabilidad." icon={Cloud} tone="cyan" href="/dashboard/platform/infrastructure"/>
+            <ToolCard title="Despliegues" description="Historial de ejecuciones CI y estado de los trabajos de la rama autorizada." icon={Activity} tone="amber" href="/dashboard/platform/deployments"/>
             <ToolCard title="Backups y recuperación" description="Inventario de capacidades de respaldo y recuperación comprobables en el repositorio." icon={Database} tone="cyan" href="#platform-backups"/>
-            <ToolCard title="Versiones y cambios" description="Historial de commits de la rama autorizada, con consulta de solo lectura." icon={GitBranch} tone="violet" href="#platform-versions"/>
+            <ToolCard title="Versiones y cambios" description="Historial de commits de la rama autorizada, con consulta de solo lectura." icon={GitBranch} tone="violet" href="/dashboard/platform/versions"/>
           </div>
         </section>
       </div>
