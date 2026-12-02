@@ -257,7 +257,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(!course||!year||year.status==="closed"||!clean(r.name)){fail(i,"Curso/nivel/ciclo inexistente o ambiguo; revisá el código del curso y su nivel.");continue;}
     const {data:old}=await supabase.from("divisions").select("id").eq("institution_id",inst.id).eq("course_id",course.id).eq("academic_year_id",year.id).eq("name",clean(r.name)).maybeSingle();if(old){skipped++;continue;}
     if(clean(r.campus_code)&&!campus){fail(i,"Sede no encontrada para el código indicado.");continue;}
-    const {error}=await supabase.rpc("create_division",{p_institution_id:inst.id,p_course_id:course.id,p_academic_year_id:year.id,p_campus_id:campus?.id??undefined,p_name:clean(r.name),p_capacity:Number(r.capacity)||null});if(error)fail(i,"No se pudo crear la división.");else imported++;
+    const {error}=await supabase.rpc("create_division",{p_institution_id:inst.id,p_course_id:course.id,p_academic_year_id:year.id,p_campus_id:campus?.id??null,p_name:clean(r.name),p_capacity:Number(r.capacity)||null});if(error)fail(i,"No se pudo crear la división.");else imported++;
    }
   }else if(dataset==="materias_por_curso"){
    const [{data:courses},{data:subjects},{data:levels}]=await Promise.all([supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",inst.id),supabase.from("subjects").select("id,code").eq("institution_id",inst.id),supabase.from("education_levels").select("id,code").eq("institution_id",inst.id)]);
@@ -348,7 +348,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(!["teacher","prefect"].includes(type)){fail(i,"Tipo de asignación no permitido.");continue;}
     const identity=[membershipId,type,divisionId??"",courseSubjectId??""].join("|");
     if(seen.has(identity)){skipped++;continue;}
-    const {error}=await supabase.rpc("assign_staff_to_structure",{p_institution_id:inst.id,p_membership_id:membershipId,p_assignment_type:type,p_division_id:divisionId,p_course_subject_id:courseSubjectId});
+    const {error}=await supabase.rpc("assign_staff_to_structure",{p_institution_id:inst.id,p_membership_id:membershipId,p_assignment_type:type,p_division_id:divisionId??undefined,p_course_subject_id:courseSubjectId??undefined});
     if(error)fail(i,"No se pudo guardar la asignación.");else{imported++;seen.add(identity);}
    }
   }else if(dataset==="personal_institucional"||dataset==="tutores"){
