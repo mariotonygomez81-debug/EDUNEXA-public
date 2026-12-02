@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowLeftRight, GraduationCap, History, PencilLine, UsersRou
 import { createClient } from "@/lib/supabase/server";
 import { closeStudentEnrollment, createEnrollment, createStudentPreviousSubject, linkStudentGuardian, transferStudentEnrollment, unlinkStudentGuardian, updateStudent, updateStudentGuardianPermissions, updateStudentPreviousSubjectStatus } from "../actions";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 function addDays(value: string, days: number) {
   const date = new Date(`${value}T00:00:00Z`);
@@ -24,18 +25,35 @@ export default async function StudentDetailPage({
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  const { data: institution } = await supabase
-    .from("institutions").select("id,display_name").eq("slug", slug).maybeSingle();
-  if (!institution) redirect("/dashboard");
-
-  const { data: membership } = await supabase
-    .from("memberships").select("id")
-    .eq("institution_id", institution.id)
-    .eq("user_id", user.id)
-    .eq("status", "active")
-    .maybeSingle();
-  if (!membership) redirect("/dashboard");
-
+  const platformRpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
+  let institution:{id:string;display_name:string}|null=null;
+  let isSuperadminWorkspace=false;
+  if(isPlatformSuperAdmin(user)){
+    const resolved=await platformRpc.rpc("platform_resolve_institution_workspace_by_slug",{p_slug:slug});
+    const context=resolved.data&&typeof resolved.data==="object"?resolved.data as {status?:string;identity_mode?:string;institution?:{id?:string;display_name?:string}}:null;
+    if(resolved.error||context?.status!=="active"||context.identity_mode!=="global_superadmin"||!context.institution?.id||!context.institution.display_name) redirect("/dashboard/platform");
+    institution={id:context.institution.id,display_name:context.institution.display_name};
+    isSuperadminWorkspace=true;
+  }else{
+    const {data}=await supabase.from("institutions").select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();
+    institution=data;
+  }
+  if(!institution) redirect("/dashboard");
+  const {data:membership}=isSuperadminWorkspace?{data:null}:await supabase.from("memberships").select("id")
+    .eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle();
+  if(!membership&&!isSuperadminWorkspace) redirect("/dashboard");
+  let permissions:Set<string>;
+  if(isSuperadminWorkspace){
+    const permissionResult=await platformRpc.rpc("platform_list_workspace_permissions",{p_institution_id:institution.id});
+    if(permissionResult.error||!Array.isArray(permissionResult.data)||!permissionResult.data.every((item)=>typeof item==="string")) redirect("/dashboard/platform");
+    permissions=new Set(permissionResult.data as string[]);
+    if(!permissions.has("students.read")) redirect("/dashboard/platform");
+    const audit=await platformRpc.rpc("platform_audit_workspace_student_read",{p_institution_id:institution.id,p_student_id:studentId});
+    if(audit.error||audit.data!==true) redirect("/dashboard/platform");
+  }else{
+    permissions=await getMembershipPermissions(supabase,membership!.id);
+  }
+  if(!permissions.has("students.read")) redirect(`/dashboard/${slug}`);
   const { data: student, error: studentError } = await supabase
     .from("students")
     .select("id,student_number,first_name,last_name,birth_date,email,status,created_at")
@@ -44,8 +62,7 @@ export default async function StudentDetailPage({
     .maybeSingle();
   if (studentError || !student) notFound();
 
-  const permissions = await getMembershipPermissions(supabase, membership.id);
-  const canManageStudents = permissions.has("students.manage");
+  const canManageStudents = !isSuperadminWorkspace && permissions.has("students.manage");
 
   const { data: enrollments } = await supabase
     .from("enrollments")
