@@ -48,7 +48,7 @@ async function context(slug: string) {
   if (!membership) return null;
   const permissions = await getMembershipPermissions(supabase, membership.id);
   const { data: roleRows } = await supabase.from("membership_roles")
-    .select("roles(key)").eq("membership_id", membership.id).eq("institution_id", institution.id);
+    .select("roles(key)").eq("membership_id", membership.id);
   const isInstitutionAdmin = (roleRows ?? []).some((row) => {
     const role = Array.isArray(row.roles) ? row.roles[0] : row.roles;
     return role?.key === "institution_admin";
@@ -224,7 +224,7 @@ export async function restoreInstitutionBackup(slug: string, value: unknown, con
   if (confirmation !== "RESTAURAR " + ctx.institution.slug) return fail("La confirmación escrita no coincide.");
   const checked = validateArchive(value, ctx.institution.id);
   if (!checked.ok) return fail(checked.message);
-  const { supabase, institution, actorId } = ctx;
+  const { supabase, institution } = ctx;
   const archive = checked.archive;
   const { data: currentMemberships, error: membershipsError } = await supabase.from("memberships")
     .select("id,user_id").eq("institution_id", institution.id);
@@ -235,47 +235,20 @@ export async function restoreInstitutionBackup(slug: string, value: unknown, con
       return fail("Restauración bloqueada: falta una membresía original o no coincide su identidad Auth. No se crearán ni reasignarán cuentas.");
     }
   }
-  const checksum = checked.checksum;
-  try {
-    await audit(supabase, institution.id, actorId, "institution.backup.restore_started", checksum, {
-      schema_version: VERSION, rows: checked.total, source_created_at: archive.created_at,
-    });
-  } catch (error) {
-    return fail(error instanceof Error ? error.message : "No se pudo iniciar la restauración en auditoría.");
+  const rpcClient = supabase as unknown as {
+    rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+  };
+  const { data, error } = await rpcClient.rpc("restore_institution_backup", {
+    p_institution_id: institution.id,
+    p_archive: archive,
+    p_checksum: checked.checksum,
+  });
+  if (error || !isObject(data) || data.ok !== true) {
+    return fail("La restauración fue bloqueada o revertida transaccionalmente. " + (error?.message ?? "Respuesta no válida."));
   }
-  const db = supabase as unknown as { from: (name: string) => any };
-  const restored: Record<string, number> = {};
-  const skipped: Record<string, number> = {};
-  try {
-    for (const table of ORDER) {
-      const rows = archive.data[table];
-      if (!rows.length) { restored[table] = 0; skipped[table] = 0; continue; }
-      const conflict = table === "student_guardians" ? "student_id,guardian_id" : "id";
-      const { data, error } = await db.from(table).upsert(rows, { onConflict: conflict, ignoreDuplicates: true }).select("id");
-      if (error) throw new Error("Falló la restauración de " + table + ". " + error.message);
-      restored[table] = data?.length ?? 0;
-      skipped[table] = rows.length - restored[table];
-    }
-    const membershipIds = archive.memberships.map((row) => String(row.id));
-    const roleRows = archive.membership_roles.filter((row) => membershipIds.includes(String(row.membership_id)));
-    if (roleRows.length) {
-      const { data, error } = await db.from("membership_roles")
-        .upsert(roleRows, { onConflict: "membership_id,role_id", ignoreDuplicates: true })
-        .select("membership_id");
-      if (error) throw new Error("Falló la restauración de perfiles institucionales. " + error.message);
-      restored.membership_roles = data?.length ?? 0;
-      skipped.membership_roles = roleRows.length - restored.membership_roles;
-    }
-    restored.memberships = 0;
-    skipped.memberships = archive.memberships.length;
-    restored.profile_snapshots = 0;
-    skipped.profile_snapshots = archive.profile_snapshots.length;
-    await audit(supabase, institution.id, actorId, "institution.backup.restored", checksum, {
-      schema_version: VERSION, restored, skipped, source_created_at: archive.created_at,
-      memberships_and_profiles: "snapshot_only; existing Auth identities and global profiles unchanged",
-    });
-    return { ok: true as const, restored, skipped, message: "Restauración incremental finalizada. Los registros existentes se conservaron; revisá las cantidades omitidas." };
-  } catch (error) {
-    return { ok: false as const, message: error instanceof Error ? error.message : "La restauración quedó parcial. Consultá la auditoría antes de reintentar.", restored, skipped };
-  }
+  return {
+    ok: true as const,
+    restored: data.restored as Record<string, number>,
+    message: typeof data.message === "string" ? data.message : "Restauración transaccional completada.",
+  };
 }
