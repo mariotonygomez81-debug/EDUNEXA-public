@@ -61,19 +61,22 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     const {error}=await supabase.rpc("create_subject",{p_institution_id:inst.id,p_name:name,p_code:code});if(error)fail(i,"No se pudo crear la materia.");else imported++;
    }
   }else if(dataset==="divisiones"){
-   const [{data:courses},{data:years},{data:campuses}]=await Promise.all([
-    supabase.from("courses").select("id,grade_number").eq("institution_id",inst.id),
+   const [{data:courses},{data:years},{data:campuses},{data:levels}]=await Promise.all([
+    supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",inst.id),
     supabase.from("academic_years").select("id,name,status").eq("institution_id",inst.id),
-    supabase.from("campuses").select("id,code").eq("institution_id",inst.id)]);
-   for(let i=0;i<rows.length;i++){const r=rows[i],grade=Number(clean(r.course_code).slice(-2)),course=(courses??[]).find(x=>x.grade_number===grade),year=(years??[]).find(x=>x.name===clean(r.academic_year)),campus=(campuses??[]).find(x=>x.code===clean(r.campus_code));
-    if(!course||!year||year.status==="closed"||!clean(r.name)){fail(i,"Curso/ciclo inexistente o ciclo cerrado.");continue;}
+    supabase.from("campuses").select("id,code").eq("institution_id",inst.id),
+    supabase.from("education_levels").select("id,code").eq("institution_id",inst.id)]);
+   const levelIds=new Map((levels??[]).map(x=>[x.code,x.id]));
+   for(let i=0;i<rows.length;i++){const r=rows[i],grade=Number(clean(r.course_grade_number)),levelId=levelIds.get(clean(r.course_level_code)),matches=(courses??[]).filter(x=>x.grade_number===grade&&x.level_id===levelId),course=matches.length===1?matches[0]:null,year=(years??[]).find(x=>x.name===clean(r.academic_year)),campus=(campuses??[]).find(x=>x.code===clean(r.campus_code));
+    if(!course||!year||year.status==="closed"||!clean(r.name)){fail(i,"Curso/nivel/ciclo inexistente o ambiguo; revisá el código del curso y su nivel.");continue;}
     const {data:old}=await supabase.from("divisions").select("id").eq("institution_id",inst.id).eq("course_id",course.id).eq("academic_year_id",year.id).eq("name",clean(r.name)).maybeSingle();if(old){skipped++;continue;}
     const {error}=await supabase.rpc("create_division",{p_institution_id:inst.id,p_course_id:course.id,p_academic_year_id:year.id,p_campus_id:campus?.id??null,p_name:clean(r.name),p_capacity:Number(r.capacity)||null});if(error)fail(i,"No se pudo crear la división.");else imported++;
    }
   }else if(dataset==="materias_por_curso"){
-   const [{data:courses},{data:subjects}]=await Promise.all([supabase.from("courses").select("id,grade_number").eq("institution_id",inst.id),supabase.from("subjects").select("id,code").eq("institution_id",inst.id)]);
-   for(let i=0;i<rows.length;i++){const r=rows[i],course=(courses??[]).find(x=>x.grade_number===Number(clean(r.course_code).slice(-2))),subject=(subjects??[]).find(x=>x.code===clean(r.subject_code)),hours=Number(r.weekly_hours);
-    if(!course||!subject||!Number.isFinite(hours)||hours<=0||hours>60){fail(i,"Curso, materia u horas semanales inválidos.");continue;}
+   const [{data:courses},{data:subjects},{data:levels}]=await Promise.all([supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",inst.id),supabase.from("subjects").select("id,code").eq("institution_id",inst.id),supabase.from("education_levels").select("id,code").eq("institution_id",inst.id)]);
+   const levelIds=new Map((levels??[]).map(x=>[x.code,x.id]));
+   for(let i=0;i<rows.length;i++){const r=rows[i],levelId=levelIds.get(clean(r.course_level_code)),matches=(courses??[]).filter(x=>x.grade_number===Number(clean(r.course_grade_number))&&x.level_id===levelId),course=matches.length===1?matches[0]:null,subject=(subjects??[]).find(x=>x.code===clean(r.subject_code)),hours=Number(r.weekly_hours);
+    if(!course||!subject||!Number.isFinite(hours)||hours<=0||hours>60){fail(i,"Curso/nivel, materia u horas semanales inválidos o ambiguos.");continue;}
     const {error}=await supabase.rpc("assign_subject_to_course",{p_institution_id:inst.id,p_course_id:course.id,p_subject_id:subject.id,p_weekly_hours:hours});if(error)fail(i,"No se pudo asignar la materia.");else imported++;
    }
   }else if(dataset==="periodos_calificacion_propuesta"){
@@ -84,16 +87,17 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     const {error}=await supabase.from("grading_periods").insert({institution_id:inst.id,academic_year_id:year.id,name,starts_on:a,ends_on:b,sort_order:Number(r.sort_order)||1});if(error)fail(i,"No se pudo crear el período.");else imported++;
    }
   }else if(dataset==="alumnos"){
-   const [{data:divisions},{data:courses},{data:years},{data:existing}]=await Promise.all([
+   const [{data:divisions},{data:courses},{data:years},{data:existing},{data:levels}]=await Promise.all([
     supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",inst.id),
-    supabase.from("courses").select("id,grade_number").eq("institution_id",inst.id),
+    supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",inst.id),
     supabase.from("academic_years").select("id,starts_on").eq("institution_id",inst.id),
-    supabase.from("students").select("student_number").eq("institution_id",inst.id)]);
-   const courseGrade=new Map((courses??[]).map(x=>[x.id,x.grade_number]));const known=new Set((existing??[]).map(x=>x.student_number).filter(Boolean));
-   for(let i=0;i<rows.length;i++){const r=rows[i],number=clean(r.student_number),first=clean(r.first_name),last=clean(r.last_name),birth=clean(r.birth_date),grade=Number(clean(r.course_code).slice(-2)),divName=clean(r.division_code).slice(-1);
+    supabase.from("students").select("student_number").eq("institution_id",inst.id),
+    supabase.from("education_levels").select("id,code").eq("institution_id",inst.id)]);
+   const levelIds=new Map((levels??[]).map(x=>[x.code,x.id]));const known=new Set((existing??[]).map(x=>x.student_number).filter(Boolean));
+   for(let i=0;i<rows.length;i++){const r=rows[i],number=clean(r.student_number),first=clean(r.first_name),last=clean(r.last_name),birth=clean(r.birth_date),grade=Number(clean(r.course_grade_number)),levelId=levelIds.get(clean(r.course_level_code)),divName=clean(r.division_code).slice(-1);
     if(!number||first.length<2||last.length<2||(birth&&!dateOK(birth))||clean(r.dni).startsWith("NO-VALIDO")){fail(i,"Legajo, nombre, apellido o fecha inválidos; DNI ficticio no admitido.");continue;}
     if(known.has(number)){skipped++;continue;}
-    const division=(divisions??[]).find(d=>d.name===divName&&courseGrade.get(d.course_id)===grade);if(!division){fail(i,"División no encontrada. Importá antes cursos y divisiones.");continue;}
+    const courseMatches=(courses??[]).filter(c=>c.grade_number===grade&&c.level_id===levelId),course=courseMatches.length===1?courseMatches[0]:null,division=course?(divisions??[]).find(d=>d.name===divName&&d.course_id===course.id):null;if(!division){fail(i,"División no encontrada o curso/nivel ambiguo. Importá primero cursos y divisiones y verificá el nivel.");continue;}
     const {data:student,error}=await supabase.from("students").insert({institution_id:inst.id,student_number:number,first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null,status:"active"}).select("id").single();
     if(error||!student){fail(i,"No se pudo crear el legajo.");continue;}
     known.add(number); imported++;
@@ -117,18 +121,20 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
    if(userListError||!Array.isArray(userData?.users))throw new Error("No se pudo consultar el personal institucional.");
    const members=(userData.users as {membership_id:string;email:string;status:string;role_keys:string[]}[]).filter(m=>m.status==="active");
    const memberByEmail=new Map(members.map(m=>[m.email.toLowerCase(),m]));
-   const [{data:courseSubjects},{data:courses},{data:subjects},{data:divisions}]=await Promise.all([
+   const [{data:courseSubjects},{data:courses},{data:subjects},{data:divisions},{data:levels}]=await Promise.all([
     supabase.from("course_subjects").select("id,course_id,subject_id").eq("institution_id",inst.id),
-    supabase.from("courses").select("id,grade_number").eq("institution_id",inst.id),
+    supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",inst.id),
     supabase.from("subjects").select("id,code").eq("institution_id",inst.id),
-    supabase.from("divisions").select("id,name,course_id").eq("institution_id",inst.id)]);
-   const gradeByCourse=new Map((courses??[]).map(c=>[c.id,c.grade_number]));
+    supabase.from("divisions").select("id,name,course_id").eq("institution_id",inst.id),
+    supabase.from("education_levels").select("id,code").eq("institution_id",inst.id)]);
+   const levelIds=new Map((levels??[]).map(x=>[x.code,x.id]));
    const subjectIdByCode=new Map((subjects??[]).map(s=>[s.code,s.id]));
-   for(let i=0;i<rows.length;i++){const r=rows[i],member=memberByEmail.get(clean(r.staff_email).toLowerCase()),type=clean(r.assignment_type),grade=Number(clean(r.course_code).slice(-2));
+   for(let i=0;i<rows.length;i++){const r=rows[i],member=memberByEmail.get(clean(r.staff_email).toLowerCase()),type=clean(r.assignment_type),grade=Number(clean(r.course_grade_number)),levelId=levelIds.get(clean(r.course_level_code));
     if(!member||!member.role_keys.includes(type)){deferred++;fail(i,"Asignación pendiente: el integrante debe tener membresía activa y perfil correspondiente.");continue;}
-    const division=(divisions??[]).find(d=>d.name===clean(r.division_code).slice(-1)&&gradeByCourse.get(d.course_id)===grade);
+    const courseMatches=(courses??[]).filter(c=>c.grade_number===grade&&c.level_id===levelId),course=courseMatches.length===1?courseMatches[0]:null;
+    const division=course?(divisions??[]).find(d=>d.name===clean(r.division_code).slice(-1)&&d.course_id===course.id):undefined;
     const subjectId=subjectIdByCode.get(clean(r.subject_code));
-    const courseSubject=(courseSubjects??[]).find(cs=>gradeByCourse.get(cs.course_id)===grade&&cs.subject_id===subjectId);
+    const courseSubject=course?(courseSubjects??[]).find(cs=>cs.course_id===course.id&&cs.subject_id===subjectId):undefined;
     if(type==="prefect"&&!division){fail(i,"No se encontró la división indicada para el preceptor.");continue;}
     if(type==="teacher"&&!courseSubject){fail(i,"No se encontró la materia del curso para el docente.");continue;}
     const {error}=await supabase.rpc("assign_staff_to_structure",{p_institution_id:inst.id,p_membership_id:member.membership_id,p_assignment_type:type,p_division_id:division?.id??null,p_course_subject_id:courseSubject?.id??null});
