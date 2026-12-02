@@ -165,7 +165,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
 type PreflightRow = Record<string, string>;
 type PreflightInput = Record<string, PreflightRow[]>;
 type PreflightBucket = "importable" | "skipped" | "deferred" | "blocked";
-type PreflightReport = { ok:false; message:string; datasets:PreflightDataset[] } | { ok:true; institution:string; generated_at:string; expected_files:number; loaded_files:number; missing_files:string[]; permissions:{institution_manage:boolean;students_manage:boolean;memberships_manage:boolean}; totals:{files:number;rows:number;importable:number;skipped:number;deferred:number;blocked:number}; datasets:PreflightDataset[]; user_reset_context:{active:number;invited:number;suspended:number;ended:number;note:string}; limitations:string[] };
+type PreflightReport = { ok:false; message:string; datasets:PreflightDataset[] } | { ok:true; institution:string; generated_at:string; expected_files:number; loaded_files:number; missing_files:string[]; permissions:{institution_manage:boolean;students_manage:boolean;memberships_manage:boolean}; totals:{files:number;rows:number;importable:number;skipped:number;deferred:number;blocked:number}; datasets:PreflightDataset[]; user_reset_context:{available:boolean;active:number;invited:number;suspended:number;ended:number;note:string}; limitations:string[] };
 type PreflightDataset = {
   key: string; label: string; total: number;
   importable: number; skipped: number; deferred: number; blocked: number;
@@ -235,7 +235,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   if (studentsQ.error) return fail("No se pudieron consultar los legajos existentes.");
   const students=studentsQ.data??[];
   const membershipsQ = perms.has("memberships.manage")
-    ? await supabase.from("memberships").select("id,status").eq("institution_id",institution.id)
+    ? await supabase.from("memberships").select("id,user_id,status").eq("institution_id",institution.id)
     : { data: [], error: null };
   if (membershipsQ.error) return fail("No se pudieron consultar las membresías institucionales.");
   const memberships=membershipsQ.data??[];
@@ -397,7 +397,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
     expected_files:14, loaded_files:selected.size, missing_files:preflightDefs.filter(d=>!selected.has(d.key)).map(d=>d.key+".csv"),
     permissions:{institution_manage:perms.has("institution.manage"),students_manage:perms.has("students.manage"),memberships_manage:perms.has("memberships.manage")},
     totals, datasets:summaries,
-    user_reset_context:{...membershipCounts, note:"El reseteo solo finaliza membresías institucionales. No elimina alumnos, estructura académica ni historiales; el informe vuelve a detectar duplicados aunque se hayan reseteado usuarios."},
+    user_reset_context:{available:perms.has("memberships.manage"),...membershipCounts, note:"El reseteo solo finaliza membresías institucionales. No elimina alumnos, estructura académica ni historiales; el informe vuelve a detectar duplicados aunque se hayan reseteado usuarios. La membresía del administrador que consulta queda excluida."},
     limitations:[...(!userLookupAvailable?["No se pudo consultar el padrón de usuarios de la institución; las invitaciones quedan diferidas para evitar duplicados."]:[]),
       "Las cuentas Auth globales que no tienen membresía en esta institución no se pueden descartar desde este informe.",
       "El preinforme es una fotografía de solo lectura; el estado puede cambiar antes de una importación posterior.",
