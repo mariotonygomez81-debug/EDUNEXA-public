@@ -366,7 +366,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         const tutor=plannedTutors.get(r.guardian_external_id),student=plannedStudents.get(r.student_external_id);
         if(!tutor||!student)put("blocked",index,"Referencia externa de tutor o alumno inexistente en los CSV seleccionados.");
         else if(!activeGuardians.has(clean(tutor.email).toLowerCase())||!studentNumbers.has(student.student_number))put("deferred",index,"Pendiente: requiere Tutor con membresía activa/aprobada y legajo existente.");
-        else put("importable",index,"Tutor activo y alumno existente; vínculo listo para revisar.");
+        else { const guardianId=guardianIdsByEmail.get(clean(tutor.email).toLowerCase()),studentId=studentIdsByNumber.get(student.student_number); if(guardianId&&studentId&&existingGuardianLinks.has(studentId+"|"+guardianId))put("skipped",index,"El vínculo tutor-alumno ya existe."); else if(!guardianId||!studentId)put("deferred",index,"No se pudo resolver el identificador institucional del tutor o alumno."); else put("importable",index,"Tutor activo y alumno existente; vínculo nuevo."); }
       } else if(key==="asignaciones_personal_propuesta"){
         const staff=plannedStaff.get(r.staff_external_id);
         if(!staff)put("blocked",index,"Personal externo no encontrado en personal_institucional.csv.");
