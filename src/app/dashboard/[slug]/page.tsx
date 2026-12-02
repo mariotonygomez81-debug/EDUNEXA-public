@@ -192,6 +192,7 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
   }
   if (roleKeys.includes("student")) {
     addQuick("Mi perfil de alumno", "Fotografía, avatar y datos personales", "student/profile", "profile", "quick-mint");
+    addQuick("Sumarme a un aula", "Ingresar con el código o QR compartido por tu docente", `/join/classroom?school=${encodeURIComponent(slug)}`, "classroom", "quick-green");
   }
   if (permissions.has("institution.read")) {
     addQuick("Mis notificaciones", "Avisos y preferencias personales", "notifications", "notifications", "quick-orange");
