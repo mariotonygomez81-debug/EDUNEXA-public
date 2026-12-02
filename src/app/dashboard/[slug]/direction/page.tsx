@@ -39,7 +39,7 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
   const {data:roleRows,error:roleError}=isSuperadminWorkspace?{data:[] as {roles:{key:string}|null}[],error:null}:await supabase.from("membership_roles")
     .select("roles(key)").eq("membership_id",membership!.id).eq("institution_id",institution.id);
   if(roleError) redirect(`/dashboard/${slug}`);
-  const roleKeys=isSuperadminWorkspace?["institution_admin","director"]:(roleRows ?? []).map(row=>row.roles?.key);
+  const roleKeys=isSuperadminWorkspace?[]:(roleRows ?? []).map(row=>row.roles?.key);
   if(!isSuperadminWorkspace&&!roleKeys.some(role=>role==="director" || role==="institution_admin")) redirect(`/dashboard/${slug}`);
   const subprofileLabels:Record<string,string>={
     rector:"Rector",vicerrector:"Vicerrector",secretaria:"Secretaría",
@@ -159,7 +159,7 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
 
   return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
     <div className="mx-auto max-w-7xl space-y-6">
-      <Link href={`/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700"><ArrowLeft size={16}/> Volver al espacio institucional</Link>
+      <Link href={isSuperadminWorkspace?"/dashboard/platform":`/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700"><ArrowLeft size={16}/> {isSuperadminWorkspace?"Volver al control global":"Volver al espacio institucional"}</Link>
       <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-violet-900 p-7 text-white shadow-sm">
         <span className="text-xs font-semibold tracking-widest text-indigo-100">SEGUIMIENTO Y SUPERVISIÓN</span>
         <h1 className="mt-3 text-3xl font-bold">Panel directivo</h1>
@@ -213,10 +213,10 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Link href={`/dashboard/${slug}/students`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 font-semibold text-slate-700 hover:border-violet-300"><GraduationCap className="text-violet-700"/> Alumnos</Link>
-        <Link href={`/dashboard/${slug}/attendance`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 font-semibold text-slate-700 hover:border-violet-300"><CalendarCheck className="text-violet-700"/> Asistencia</Link>
-        <Link href={`/dashboard/${slug}/grades`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 font-semibold text-slate-700 hover:border-violet-300"><ClipboardList className="text-violet-700"/> Calificaciones</Link>
-        <Link href={`/dashboard/${slug}/report-cards`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 font-semibold text-slate-700 hover:border-violet-300"><FileText className="text-violet-700"/> Boletines</Link>
+        {permissions.has("students.read")&&<Link href={`/dashboard/${slug}/students`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 font-semibold text-slate-700 hover:border-violet-300"><GraduationCap className="text-violet-700"/> Alumnos</Link>}
+        {permissions.has("attendance.read")&&<Link href={`/dashboard/${slug}/attendance`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 font-semibold text-slate-700 hover:border-violet-300"><CalendarCheck className="text-violet-700"/> Asistencia</Link>}
+        {permissions.has("grades.read")&&<Link href={`/dashboard/${slug}/grades`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 font-semibold text-slate-700 hover:border-violet-300"><ClipboardList className="text-violet-700"/> Calificaciones</Link>}
+        {permissions.has("reports.read")&&<Link href={`/dashboard/${slug}/report-cards`} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 font-semibold text-slate-700 hover:border-violet-300"><FileText className="text-violet-700"/> Boletines</Link>}
       </section>
       <section className="space-y-4">
         <div>
@@ -224,24 +224,24 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
           <p className="mt-1 text-sm text-slate-500">Accesos directos a las herramientas de supervisión, comunicación y organización del colegio.</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Link href={`/dashboard/${slug}/classroom`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
+          {permissions.has("classroom.read")&&<Link href={`/dashboard/${slug}/classroom`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
             <span className="rounded-xl bg-violet-50 p-3 text-violet-700"><Eye size={20}/></span><span><strong className="text-sm text-slate-900">Supervisar aulas virtuales</strong><span className="mt-1 block text-xs leading-5 text-slate-500">Consultar aulas, materiales y actividades en modo de solo lectura.</span></span>
-          </Link>
-          <Link href={`/dashboard/${slug}/users`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
+          </Link>}
+          {permissions.has("memberships.manage")&&<Link href={`/dashboard/${slug}/users`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
             <span className="rounded-xl bg-sky-50 p-3 text-sky-700"><Users size={20}/></span><span><strong className="text-sm text-slate-900">Planilla del personal</strong><span className="mt-1 block text-xs leading-5 text-slate-500">Consultar y gestionar los perfiles institucionales autorizados.</span></span>
-          </Link>
-          <Link href={`/dashboard/${slug}/announcements`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
+          </Link>}
+          {permissions.has("announcements.manage")&&<Link href={`/dashboard/${slug}/announcements`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
             <span className="rounded-xl bg-amber-50 p-3 text-amber-700"><Megaphone size={20}/></span><span><strong className="text-sm text-slate-900">Comunicados</strong><span className="mt-1 block text-xs leading-5 text-slate-500">Publicar avisos para personal, estudiantes y familias.</span></span>
-          </Link>
-          <Link href={`/dashboard/${slug}/messages`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
+          </Link>}
+          {permissions.has("messages.read")&&<Link href={`/dashboard/${slug}/messages`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
             <span className="rounded-xl bg-cyan-50 p-3 text-cyan-700"><MessageSquareText size={20}/></span><span><strong className="text-sm text-slate-900">Mensajes internos</strong><span className="mt-1 block text-xs leading-5 text-slate-500">Comunicación privada con integrantes de la institución.</span></span>
-          </Link>
-          <Link href={`/dashboard/${slug}/admin-documents`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
+          </Link>}
+          {permissions.has("admin_documents.read")&&<Link href={`/dashboard/${slug}/admin-documents`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
             <span className="rounded-xl bg-emerald-50 p-3 text-emerald-700"><FolderOpen size={20}/></span><span><strong className="text-sm text-slate-900">Repositorio documental</strong><span className="mt-1 block text-xs leading-5 text-slate-500">Consultar documentación institucional habilitada.</span></span>
-          </Link>
-          <Link href={`/dashboard/${slug}/calendar`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
+          </Link>}
+          {permissions.has("academic_calendar.manage")&&<Link href={`/dashboard/${slug}/calendar`} className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-violet-300 hover:shadow-md">
             <span className="rounded-xl bg-orange-50 p-3 text-orange-700"><CalendarDays size={20}/></span><span><strong className="text-sm text-slate-900">Calendario académico</strong><span className="mt-1 block text-xs leading-5 text-slate-500">Organizar y consultar fechas y actividades institucionales.</span></span>
-          </Link>
+          </Link>}
         </div>
       </section>
       <p className="text-xs leading-relaxed text-slate-500">Los indicadores se calculan con los registros disponibles y los permisos efectivos de tu perfil. Este panel es de consulta: no modifica asistencia ni calificaciones.</p>
