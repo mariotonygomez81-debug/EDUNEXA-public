@@ -148,9 +148,10 @@ async function persistImportTrace(
    const staff=staffMap.get(staffExternal),division=divisionExternal?divisionMap.get(divisionExternal):undefined;
    const courseSubject=courseExternal&&subjectExternal?subjectMap.get(courseExternal+":"+subjectExternal):undefined;
    const membershipId=staff?.target_id??"",divisionId=division?.target_id??null,courseSubjectId=courseSubject?.target_id??null;
-   if(!staffExternal||staffExternal.includes("@")||staffExternal.length>128||!membershipId||!type)continue;
-   const assignment=(assignments??[]).find(item=>item.membership_id===membershipId&&item.assignment_type===type&&(type==="prefect"?item.division_id===divisionId:item.course_subject_id===courseSubjectId));
-   if(!assignment)continue;
+   if(!staffExternal||staffExternal.includes("@")||staffExternal.length>128||divisionExternal.includes("@")||courseExternal.includes("@")||subjectExternal.includes("@")||!membershipId||!type)continue;
+   const assignmentMatches=(assignments??[]).filter(item=>item.membership_id===membershipId&&item.assignment_type===type&&(type==="prefect"?item.division_id===divisionId:item.course_subject_id===courseSubjectId));
+   if(assignmentMatches.length!==1)continue;
+   const assignment=assignmentMatches[0];
    const today=new Date().toISOString().slice(0,10);
    const status=assignment.starts_on&&assignment.starts_on>today?"scheduled":assignment.ends_on&&assignment.ends_on<today?"ended":"active";
    mappings.push({source_external_id:[staffExternal,type,divisionExternal,courseExternal,subjectExternal].join(":"),source_staff_external_id:staffExternal,source_division_external_id:divisionExternal||null,source_course_external_id:courseExternal||null,source_subject_external_id:subjectExternal||null,target_type:"staff_assignment",target_id:assignment.id,assignment_type:type,target_membership_id:membershipId,target_membership_status:"active",target_division_id:divisionId,target_course_subject_id:courseSubjectId,target_status:status,starts_on:assignment.starts_on,ends_on:assignment.ends_on});
