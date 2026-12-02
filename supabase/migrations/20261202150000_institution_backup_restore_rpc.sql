@@ -21,7 +21,10 @@ declare
   v_table text;
   v_expected text[] := array[
     'campuses','academic_years','education_levels','courses','subjects','divisions',
-    'course_subjects','students','guardians','enrollments','student_guardians','staff_assignments'
+    'course_subjects','students','guardians','enrollments','student_guardians','staff_assignments',
+    'grading_periods','attendance_sessions','attendance_records','assessments','grade_records',
+    'virtual_classrooms','classroom_members','classroom_materials','assignments','submissions',
+    'announcements','conversations','conversation_members','messages','subscriptions','public_site_pages'
   ];
   v_row jsonb;
   v_membership jsonb;
@@ -128,6 +131,38 @@ begin
   get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('student_guardians',v_count);
   insert into public.staff_assignments select * from jsonb_populate_recordset(null::public.staff_assignments,p_archive->'data'->'staff_assignments') on conflict do nothing;
   get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('staff_assignments',v_count);
+  insert into public.grading_periods select * from jsonb_populate_recordset(null::public.grading_periods,p_archive->'data'->'grading_periods') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('grading_periods',v_count);
+  insert into public.attendance_sessions select * from jsonb_populate_recordset(null::public.attendance_sessions,p_archive->'data'->'attendance_sessions') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('attendance_sessions',v_count);
+  insert into public.attendance_records select * from jsonb_populate_recordset(null::public.attendance_records,p_archive->'data'->'attendance_records') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('attendance_records',v_count);
+  insert into public.assessments select * from jsonb_populate_recordset(null::public.assessments,p_archive->'data'->'assessments') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('assessments',v_count);
+  insert into public.grade_records select * from jsonb_populate_recordset(null::public.grade_records,p_archive->'data'->'grade_records') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('grade_records',v_count);
+  insert into public.virtual_classrooms select * from jsonb_populate_recordset(null::public.virtual_classrooms,p_archive->'data'->'virtual_classrooms') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('virtual_classrooms',v_count);
+  insert into public.classroom_members select * from jsonb_populate_recordset(null::public.classroom_members,p_archive->'data'->'classroom_members') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('classroom_members',v_count);
+  insert into public.classroom_materials select * from jsonb_populate_recordset(null::public.classroom_materials,p_archive->'data'->'classroom_materials') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('classroom_materials',v_count);
+  insert into public.assignments select * from jsonb_populate_recordset(null::public.assignments,p_archive->'data'->'assignments') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('assignments',v_count);
+  insert into public.submissions select * from jsonb_populate_recordset(null::public.submissions,p_archive->'data'->'submissions') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('submissions',v_count);
+  insert into public.announcements select * from jsonb_populate_recordset(null::public.announcements,p_archive->'data'->'announcements') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('announcements',v_count);
+  insert into public.conversations select * from jsonb_populate_recordset(null::public.conversations,p_archive->'data'->'conversations') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('conversations',v_count);
+  insert into public.conversation_members select * from jsonb_populate_recordset(null::public.conversation_members,p_archive->'data'->'conversation_members') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('conversation_members',v_count);
+  insert into public.messages select * from jsonb_populate_recordset(null::public.messages,p_archive->'data'->'messages') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('messages',v_count);
+  insert into public.subscriptions select * from jsonb_populate_recordset(null::public.subscriptions,p_archive->'data'->'subscriptions') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('subscriptions',v_count);
+  insert into public.public_site_pages select * from jsonb_populate_recordset(null::public.public_site_pages,p_archive->'data'->'public_site_pages') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('public_site_pages',v_count);
 
   -- Restore only missing role links for existing memberships; do not reactivate or create accounts.
   if jsonb_typeof(p_archive->'membership_roles') <> 'array' then
