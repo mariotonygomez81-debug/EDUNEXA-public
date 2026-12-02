@@ -19,11 +19,43 @@ begin
   end if;
   select m.id into v_membership
   from public.memberships m
-  join public.membership_roles mr on mr.membership_id=m.id
-  join public.role_permissions rp on rp.role_id=mr.role_id
-  join public.permissions p on p.id=rp.permission_id
-  where m.institution_id=p_institution_id and m.user_id=v_actor
-    and m.status='active' and p.key in ('memberships.manage','students.manage')
+  where m.institution_id=p_institution_id and m.user_id=v_actor and m.status='active'
+    and (
+      (p_trace->>'dataset' in ('alumnos','tutores','vinculos_tutor_alumno')
+        and exists(
+          select 1 from public.membership_roles mr
+          join public.role_permissions rp on rp.role_id=mr.role_id
+          join public.permissions p on p.id=rp.permission_id
+          where mr.membership_id=m.id and mr.institution_id=m.institution_id and p.key='students.manage'
+        ))
+      or (p_trace->>'dataset' in ('personal_institucional','personas_resumen')
+        and exists(
+          select 1 from public.membership_roles mr
+          join public.role_permissions rp on rp.role_id=mr.role_id
+          join public.permissions p on p.id=rp.permission_id
+          where mr.membership_id=m.id and mr.institution_id=m.institution_id and p.key='memberships.manage'
+        ))
+      or (p_trace->>'dataset' in ('ciclos_lectivos','sedes','niveles','cursos','materias','divisiones','materias_por_curso','periodos_calificacion_propuesta')
+        and exists(
+          select 1 from public.membership_roles mr
+          join public.role_permissions rp on rp.role_id=mr.role_id
+          join public.permissions p on p.id=rp.permission_id
+          where mr.membership_id=m.id and mr.institution_id=m.institution_id and p.key='institution.manage'
+        ))
+      or (p_trace->>'dataset'='asignaciones_personal_propuesta'
+        and exists(
+          select 1 from public.membership_roles mr
+          join public.role_permissions rp on rp.role_id=mr.role_id
+          join public.permissions p on p.id=rp.permission_id
+          where mr.membership_id=m.id and mr.institution_id=m.institution_id and p.key='institution.manage'
+        )
+        and exists(
+          select 1 from public.membership_roles mr
+          join public.role_permissions rp on rp.role_id=mr.role_id
+          join public.permissions p on p.id=rp.permission_id
+          where mr.membership_id=m.id and mr.institution_id=m.institution_id and p.key='memberships.manage'
+        ))
+    )
   limit 1;
   if v_membership is null then
     raise exception using errcode='42501', message='institution_admin_role_required';
@@ -56,7 +88,6 @@ set search_path = ''
 as $$
 declare
   v_actor uuid := auth.uid();
-  v_allowed boolean;
   v_result jsonb;
 begin
   select exists(
