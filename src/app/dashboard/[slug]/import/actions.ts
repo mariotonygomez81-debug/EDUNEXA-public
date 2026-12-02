@@ -8,7 +8,7 @@ type Row=Record<string,string>;
 type Outcome={ok:boolean;dataset:string;imported:number;skipped:number;deferred:number;errors:{row:number;message:string}[];message:string};
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 const dateOK=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(new Date(v+"T12:00:00Z").getTime())&&new Date(v+"T12:00:00Z").toISOString().slice(0,10)===v;
-const subprofiles:Record<string,string>={Rector:"rector",Vicerrector:"vicerrector","Secretaría":"secretaria","Director de Deportes":"director_deportes","Director de Proyectos":"director_proyectos",Pedagoga:"pedagoga"};
+const subprofiles:Record<string,string>={Rector:"rector",Vicerrector:"vicerrector","Secretaría":"secretaria","Director de Deportes":"director_deportes","Director de Proyectos":"director_proyectos","Representante Legal":"representante_legal",Pedagoga:"pedagoga"};
 
 export async function importInstitutionalRows(slug:string,dataset:string,rows:Row[]):Promise<Outcome>{
  const result=(message:string):Outcome=>({ok:false,dataset,imported:0,skipped:0,deferred:0,errors:[],message});
@@ -70,6 +70,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
    for(let i=0;i<rows.length;i++){const r=rows[i],grade=Number(clean(r.course_grade_number)),levelId=levelIds.get(clean(r.course_level_code)),matches=(courses??[]).filter(x=>x.grade_number===grade&&x.level_id===levelId),course=matches.length===1?matches[0]:null,year=(years??[]).find(x=>x.name===clean(r.academic_year)),campus=(campuses??[]).find(x=>x.code===clean(r.campus_code));
     if(!course||!year||year.status==="closed"||!clean(r.name)){fail(i,"Curso/nivel/ciclo inexistente o ambiguo; revisá el código del curso y su nivel.");continue;}
     const {data:old}=await supabase.from("divisions").select("id").eq("institution_id",inst.id).eq("course_id",course.id).eq("academic_year_id",year.id).eq("name",clean(r.name)).maybeSingle();if(old){skipped++;continue;}
+    if(clean(r.campus_code)&&!campus){fail(i,"Sede no encontrada para el código indicado.");continue;}
     const {error}=await supabase.rpc("create_division",{p_institution_id:inst.id,p_course_id:course.id,p_academic_year_id:year.id,p_campus_id:campus?.id??null,p_name:clean(r.name),p_capacity:Number(r.capacity)||null});if(error)fail(i,"No se pudo crear la división.");else imported++;
    }
   }else if(dataset==="materias_por_curso"){
@@ -113,7 +114,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
    const studentByNumber=new Map((students??[]).map(s=>[s.student_number,s.id]));
    for(let i=0;i<rows.length;i++){const r=rows[i],guardianId=guardianByEmail.get(clean(r.tutor_email).toLowerCase()),studentId=studentByNumber.get(clean(r.student_number));
     if(!guardianId||!studentId){deferred++;fail(i,"Vínculo pendiente: tutor no activo/aprobado o alumno no importado.");continue;}
-    const {error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"link_guardian",slug,student_id:studentId,guardian_id:guardianId,can_view_grades:r.can_view_grades!=="false",can_view_attendance:r.can_view_attendance!=="false"}});
+    const {error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"link_guardian",slug,student_id:studentId,guardian_id:guardianId,can_view_grades:r.can_view_grades!=="false",can_view_attendance:r.can_view_attendance!=="false",is_primary:r.is_primary==="true"}});
     if(error)fail(i,"No se pudo vincular; verificá que la cuenta Tutor esté activa.");else imported++;
    }
   }else if(dataset==="asignaciones_personal_propuesta"){
@@ -146,7 +147,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||first.length<2||last.length<2){fail(i,"Correo, nombre o apellido inválido.");continue;}
     const subprofile=role==="director"?(subprofiles[clean(r.subprofile)]??""):"";
     if(role==="director"&&!subprofile){fail(i,"Subperfil de Directivos no reconocido.");continue;}
-    const {data,error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"invite",slug,email,first_name:first,last_name:last,role_key:role,director_subprofile:subprofile}});
+    const {data,error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"invite",slug,email,first_name:first,last_name:last,role_key:role,director_subprofile:subprofile,relationship_label:dataset==="tutores"?clean(r.relationship_label):undefined}});
     if(error||!data?.ok){fail(i,typeof data?.error==="string"?data.error:"No se pudo enviar la invitación.");continue;}imported++;
    }
    deferred=Math.max(0,rows.length-batch.length);
