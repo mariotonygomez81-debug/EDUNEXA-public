@@ -4,7 +4,10 @@
 drop policy if exists prefect_attendance_sessions_read on public.prefect_attendance_sessions;
 create policy prefect_attendance_sessions_read on public.prefect_attendance_sessions
 for select to authenticated
-using (private.can_supervise_attendance(institution_id));
+using (
+  private.can_manage_division(division_id, institution_id, 'attendance.manage')
+  or private.can_supervise_attendance(institution_id)
+);
 
 drop policy if exists prefect_attendance_records_read on public.prefect_attendance_records;
 create policy prefect_attendance_records_read on public.prefect_attendance_records
@@ -15,7 +18,10 @@ using (
     from public.prefect_attendance_sessions s
     where s.id = prefect_attendance_records.session_id
       and s.institution_id = prefect_attendance_records.institution_id
-      and private.can_supervise_attendance(s.institution_id)
+      and (
+        private.can_manage_division(s.division_id, s.institution_id, 'attendance.manage')
+        or private.can_supervise_attendance(s.institution_id)
+      )
   )
 );
 
