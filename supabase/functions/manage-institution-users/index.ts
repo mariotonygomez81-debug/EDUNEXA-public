@@ -360,6 +360,62 @@ Deno.serve(async (req: Request) => {
       let reset = 0;
       const failures: string[] = [];
       for (const membership of candidates) {
+        if (scope === "profile") {
+          const targetRole = (membership.membership_roles ?? []).find((item) =>
+            firstRelation(item.roles)?.key === roleKey
+          );
+          if (!targetRole?.role_id) continue;
+          const { data: deletedRole, error: deleteRoleError } = await admin.from("membership_roles")
+            .delete().eq("membership_id", membership.id).eq("role_id", targetRole.role_id)
+            .select("role_id").maybeSingle();
+          if (deleteRoleError || !deletedRole) {
+            failures.push(membership.id);
+            continue;
+          }
+          const remainingRoles = (membership.membership_roles ?? []).length - 1;
+          let membershipEnded = false;
+          if (remainingRoles === 0) {
+            const { data: updated, error: updateError } = await admin.from("memberships")
+              .update({ status: "ended" }).eq("id", membership.id)
+              .eq("institution_id", institution.id).neq("status", "ended")
+              .select("id").maybeSingle();
+            if (updateError || !updated) {
+              const { error: restoreRoleError } = await admin.from("membership_roles")
+                .insert({ membership_id: membership.id, role_id: targetRole.role_id });
+              failures.push(membership.id);
+              if (restoreRoleError) console.error("[institution-user-reset] failed to restore removed profile", { restoreRoleError, membershipId: membership.id });
+              continue;
+            }
+            membershipEnded = true;
+          }
+          try {
+            await audit(institution.id, actor.id, "membership.institution_reset", membership.id, {
+              reset_scope: "profile",
+              role_key: roleKey,
+              profile_removed: true,
+              remaining_profiles: remainingRoles,
+              previous_status: membership.status,
+              access_status: membershipEnded ? "ended" : membership.status,
+              auth_user_preserved: true,
+              institutional_history_preserved: true,
+            });
+            reset += 1;
+          } catch (auditError) {
+            const rollbackErrors: unknown[] = [];
+            if (membershipEnded) {
+              const { error } = await admin.from("memberships").update({ status: membership.status })
+                .eq("id", membership.id).eq("institution_id", institution.id).eq("status", "ended");
+              if (error) rollbackErrors.push(error);
+            }
+            const { error: restoreRoleError } = await admin.from("membership_roles")
+              .insert({ membership_id: membership.id, role_id: targetRole.role_id });
+            if (restoreRoleError) rollbackErrors.push(restoreRoleError);
+            failures.push(membership.id);
+            console.error("[institution-user-reset] profile reset audit failed; compensating", { auditError, rollbackErrors, membershipId: membership.id });
+          }
+          continue;
+        }
+
         const { data: updated, error: updateError } = await admin.from("memberships")
           .update({ status: "ended" })
           .eq("id", membership.id)
@@ -373,8 +429,8 @@ Deno.serve(async (req: Request) => {
         if (!updated) continue;
         try {
           await audit(institution.id, actor.id, "membership.institution_reset", membership.id, {
-            reset_scope: scope,
-            role_key: scope === "profile" ? roleKey : null,
+            reset_scope: "all",
+            role_key: null,
             previous_status: membership.status,
             access_status: "ended",
             auth_user_preserved: true,
@@ -382,7 +438,6 @@ Deno.serve(async (req: Request) => {
           });
           reset += 1;
         } catch (auditError) {
-          // Compensate the membership status if the required audit record cannot be written.
           const { error: rollbackError } = await admin.from("memberships")
             .update({ status: membership.status })
             .eq("id", membership.id)
@@ -402,7 +457,9 @@ Deno.serve(async (req: Request) => {
         failed: failures.length,
         message: failures.length
           ? "El reseteo quedó parcial. Revisá los registros informados antes de repetir la operación."
-          : "Accesos institucionales finalizados. Las cuentas Auth y el historial se conservaron.",
+          : scope === "profile"
+            ? "Perfil retirado de la institución. Los demás perfiles y el historial se conservaron."
+            : "Accesos institucionales finalizados. Las cuentas Auth y el historial se conservaron.",
       }, failures.length ? 207 : 200, origin);
     }
 
