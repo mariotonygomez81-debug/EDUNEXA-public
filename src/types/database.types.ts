@@ -5045,7 +5045,7 @@ export type Database = {
         Args: {
           p_classroom_id: string
           p_due_at: string | null
-          p_instructions: string
+          p_instructions: string | null
           p_max_score: number | null
           p_publish?: boolean
           p_reason?: string | null
@@ -5125,7 +5125,7 @@ export type Database = {
         Args: {
           p_academic_year_id: string
           p_campus_id: string | null
-          p_capacity: number
+          p_capacity: number | null
           p_course_id: string
           p_institution_id: string
           p_name: string
@@ -5220,8 +5220,8 @@ export type Database = {
       }
       create_teacher_virtual_classroom: {
         Args: {
-          p_course_subject_id: string
-          p_description: string
+          p_course_subject_id: string | null
+          p_description: string | null
           p_division_id: string
           p_institution_id: string
           p_title: string
@@ -6750,7 +6750,7 @@ export type Database = {
         Returns: string
       }
       set_classroom_submission_review_status: {
-        Args: { p_review_status: string; p_submission_id: string }
+        Args: { p_review_status: string | null; p_submission_id: string }
         Returns: string
       }
       set_classroom_teacher_permissions: {
@@ -6829,7 +6829,7 @@ export type Database = {
           p_assignment_id: string
           p_classroom_id: string
           p_due_at: string | null
-          p_instructions: string
+          p_instructions: string | null
           p_max_score: number | null
           p_publish: boolean
           p_reason?: string | null
