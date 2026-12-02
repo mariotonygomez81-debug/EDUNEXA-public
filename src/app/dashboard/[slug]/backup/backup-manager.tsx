@@ -111,7 +111,7 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
           <div className="rounded-xl bg-white p-3"><p className="text-xs text-slate-500">Registros académicos</p><p className="text-xl font-bold tabular-nums">{totalRows}</p></div>
           <div className="rounded-xl bg-white p-3"><p className="text-xs text-slate-500">Membresías revisadas</p><p className="text-xl font-bold tabular-nums">{preview.memberships}</p></div>
           <div className="rounded-xl bg-white p-3"><p className="text-xs text-slate-500">Perfiles referenciados</p><p className="text-xl font-bold tabular-nums">{preview.profile_snapshots}</p></div>
-          <div className="rounded-xl bg-white p-3"><p className="text-xs text-slate-500">Identidades faltantes</p><p className="text-xl font-bold tabular-nums">{preview.missing_memberships}</p></div>
+          <div className="rounded-xl bg-white p-3"><p className="text-xs text-slate-500">Membresías a recuperar</p><p className="text-xl font-bold tabular-nums">{preview.missing_memberships}</p></div>
         </div>
         <div className="mt-4 rounded-xl bg-white p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Detalle de filas del backup</p>
@@ -127,7 +127,7 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
           <button type="button" onClick={restore} disabled={busy !== null || confirmation !== `RESTAURAR ${slug}`} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
             {busy === "restore" && <LoaderCircle className="h-4 w-4 animate-spin"/>} Confirmar restauración incremental
           </button>
-        </> : <p className="mt-4 rounded-lg border border-red-200 bg-white p-3 text-sm font-medium text-red-700">Restauración bloqueada: faltan identidades institucionales originales. No se crearán cuentas ni se reasignarán perfiles.</p>}
+        </> : <p className="mt-4 rounded-lg border border-red-200 bg-white p-3 text-sm font-medium text-red-700">Restauración bloqueada: el archivo presenta un conflicto entre el ID de membresía y la identidad. No se reasignarán cuentas.</p>}
       </section>}
 
       {message && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{message}</p>}
@@ -137,8 +137,8 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
         <div className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-slate-700"/><h2 className="font-semibold text-slate-900">Límites de seguridad</h2></div>
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-700">
           <li>El backup queda vinculado al ID exacto de esta institución; no se puede restaurar en otra institución.</li>
-          <li>Las cuentas Auth, contraseñas, tokens y sesiones nunca se exportan ni se crean durante la restauración.</li>
-          <li>Los estados de membresía y los perfiles globales se conservan tal como están; solo se agregan roles no privilegiados faltantes para membresías activas ya existentes. Los roles Administrador institucional y Superadministrador nunca se reponen desde un archivo.</li>
+          <li>Las cuentas Auth, contraseñas, tokens y sesiones nunca se exportan ni se crean durante la restauración. Solo se recuperan membresías si su usuario Auth ya existe; las recuperadas quedan en estado finalizado y requieren habilitación manual.</li>
+          <li>Los estados de membresías existentes no se modifican. Las membresías faltantes se recrean sin acceso (estado finalizado); la habilitación posterior debe realizarse desde el ABM institucional. Los perfiles personales faltantes se recuperan solo si existe el usuario Auth y nunca se sobrescriben perfiles existentes. Los roles Administrador institucional y Superadministrador nunca se reponen desde un archivo.</li>
           <li>Los registros existentes no se sobrescriben ni se eliminan. Las filas duplicadas se omiten mediante claves únicas.</li>
           <li>La restauración se ejecuta en una transacción de base de datos y queda registrada en la auditoría institucional.</li>
           <li>Los archivos binarios privados, fotos, adjuntos y sus rutas de almacenamiento no forman parte de esta primera versión; el contenido de texto y los registros asociados sí se incluyen cuando pertenecen a las tablas habilitadas.</li>
