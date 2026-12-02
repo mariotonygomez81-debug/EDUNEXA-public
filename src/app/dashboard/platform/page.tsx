@@ -3,7 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 import { signOut } from "../actions";
 import PlatformSuperadminConsole, { type PlatformInstitution } from "@/components/admin/platform-superadmin-console";
-import SuperadminWorkspaceSelector from "@/components/admin/superadmin-workspace-selector";
 
 export const dynamic = "force-dynamic";
 
@@ -36,9 +35,6 @@ export default async function PlatformAdminPage() {
           <form action={signOut}><button className="rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-slate-200 transition hover:bg-white/10" type="submit">Cerrar sesión</button></form>
         </div>
       </header>
-      <div className="mx-auto max-w-[1500px] space-y-6 px-5 py-6 lg:px-8">
-        <SuperadminWorkspaceSelector institutions={(data ?? []) as PlatformInstitution[]} />
-      </div>
       <PlatformSuperadminConsole institutions={(data ?? []) as PlatformInstitution[]} loadError={error ? "La sesión está verificada, pero la política de acceso de datos no permitió consultar el inventario global. No se intenta eludir RLS." : null} />
     </main>
   );
