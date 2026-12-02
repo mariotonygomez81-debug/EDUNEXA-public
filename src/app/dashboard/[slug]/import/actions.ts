@@ -18,6 +18,77 @@ async function persistImportTrace(
  outcome: Outcome,
 ) {
  const mappings: { source_external_id: string; target_type: string; target_id: string; target_status?: string; target_roles?: string[] }[] = [];
+ppings.push({source_external_id:source,target_type:targetType,target_id:targetId});
+ };
+ if (dataset === "ciclos_lectivos") {
+  const {data}=await supabase.from("academic_years").select("id,name").eq("institution_id",institutionId);
+  const byName=new Map((data??[]).map(item=>[item.name,item.id]));
+  for(const row of rows) addMapping(clean(row.academic_year),"academic_year",byName.get(clean(row.academic_year))??"");
+ } else if (dataset === "sedes") {
+  const {data}=await supabase.from("campuses").select("id,code").eq("institution_id",institutionId);
+  const byCode=new Map((data??[]).map(item=>[item.code,item.id]));
+  for(const row of rows) addMapping(clean(row.campus_code),"campus",byCode.get(clean(row.campus_code))??"");
+ } else if (dataset === "niveles") {
+  const {data}=await supabase.from("education_levels").select("id,code").eq("institution_id",institutionId);
+  const byCode=new Map((data??[]).map(item=>[item.code,item.id]));
+  for(const row of rows) addMapping(clean(row.level_code),"education_level",byCode.get(clean(row.level_code))??"");
+ } else if (dataset === "materias") {
+  const {data}=await supabase.from("subjects").select("id,code").eq("institution_id",institutionId);
+  const byCode=new Map((data??[]).map(item=>[item.code,item.id]));
+  for(const row of rows) addMapping(clean(row.subject_code).toUpperCase(),"subject",byCode.get(clean(row.subject_code).toUpperCase())??"");
+ } else if (dataset === "cursos") {
+  const [{data:courses},{data:levels}]=await Promise.all([
+   supabase.from("courses").select("id,name,grade_number,level_id").eq("institution_id",institutionId),
+   supabase.from("education_levels").select("id,code").eq("institution_id",institutionId),
+  ]);
+  const levelIds=new Map((levels??[]).map(item=>[item.code,item.id]));
+  for(const row of rows){
+   const levelId=levelIds.get(clean(row.level_code));
+   const found=(courses??[]).filter(item=>item.level_id===levelId&&item.name===clean(row.name)&&item.grade_number===Number(row.grade_number));
+   if(found.length===1)addMapping(clean(row.course_code),"course",found[0].id);
+  }
+ } else if (dataset === "divisiones") {
+  const [{data:divisions},{data:courses},{data:years},{data:levels}]=await Promise.all([
+   supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",institutionId),
+   supabase.from("courses").select("id,name,grade_number,level_id").eq("institution_id",institutionId),
+   supabase.from("academic_years").select("id,name").eq("institution_id",institutionId),
+   supabase.from("education_levels").select("id,code").eq("institution_id",institutionId),
+  ]);
+  const levelIds=new Map((levels??[]).map(item=>[item.code,item.id]));
+  for(const row of rows){
+   const levelId=levelIds.get(clean(row.course_level_code));
+   const courseMatches=(courses??[]).filter(item=>item.level_id===levelId&&item.grade_number===Number(row.course_grade_number));
+   const yearId=(years??[]).find(item=>item.name===clean(row.academic_year))?.id;
+   const matches=courseMatches.length===1?(divisions??[]).filter(item=>item.course_id===courseMatches[0].id&&item.academic_year_id===yearId&&item.name===clean(row.name)):[];
+   if(matches.length===1)addMapping(clean(row.division_code),"division",matches[0].id);
+  }
+ } else if (dataset === "materias_por_curso") {
+  const [{data:assignments},{data:courses},{data:subjects},{data:levels}]=await Promise.all([
+   supabase.from("course_subjects").select("id,course_id,subject_id").eq("institution_id",institutionId),
+   supabase.from("courses").select("id,name,grade_number,level_id").eq("institution_id",institutionId),
+   supabase.from("subjects").select("id,code").eq("institution_id",institutionId),
+   supabase.from("education_levels").select("id,code").eq("institution_id",institutionId),
+  ]);
+  const levelIds=new Map((levels??[]).map(item=>[item.code,item.id]));
+  for(const row of rows){
+   const levelId=levelIds.get(clean(row.course_level_code));
+   const courseMatches=(courses??[]).filter(item=>item.level_id===levelId&&item.grade_number===Number(row.course_grade_number));
+   const course=courseMatches.length===1?courseMatches[0]:null;
+   const subjectId=(subjects??[]).find(item=>item.code===clean(row.subject_code))?.id;
+   const assignment=course&&subjectId?(assignments??[]).find(item=>item.course_id===course.id&&item.subject_id===subjectId):null;
+   if(assignment)addMapping(clean(row.course_code)+":"+clean(row.subject_code),"course_subject",assignment.id);
+  }
+ } else if (dataset === "periodos_calificacion_propuesta") {
+  const [{data:periods},{data:years}]=await Promise.all([
+   supabase.from("grading_periods").select("id,name,academic_year_id").eq("institution_id",institutionId),
+   supabase.from("academic_years").select("id,name").eq("institution_id",institutionId),
+  ]);
+  for(const row of rows){
+   const yearId=(years??[]).find(item=>item.name===clean(row.academic_year))?.id;
+   const period=(periods??[]).find(item=>item.academic_year_id===yearId&&item.name===clean(row.name));
+   if(period)addMapping(clean(row.academic_year)+":"+clean(row.name),"grading_period",period.id);
+  }
+ } else if (dataset === "alumnos") {
  if (dataset === "alumnos") {
   const numbers = [...new Set(rows.map(row => clean(row.student_number)).filter(Boolean))];
   if (numbers.length) {
