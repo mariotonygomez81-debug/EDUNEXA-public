@@ -352,12 +352,15 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         const email=clean(r.email).toLowerCase(),role=key==="tutores"?"guardian":clean(r.role_key);
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))put("blocked",index,"Correo inválido.");
         else if(email.endsWith(".test"))put("blocked",index,"Dominio .test ficticio: las invitaciones se bloquean.");
-        else if(key==="personal_institucional"&&!roleKeys.has(role))put("blocked",index,"Perfil institucional no reconocido.");
-        else if(inviteEmailOwner.has(email) && inviteEmailOwner.get(email)!==key)put("blocked",index,"El correo está repetido entre personal y tutores.");
-        else if(existingEmails.has(email) && memberByEmail.get(email)?.status==="ended")put("deferred",index,"La membresía anterior está finalizada; requiere revisar/reactivar la cuenta existente en vez de crear otra invitación.");
-        else if(existingEmails.has(email))put("skipped",index,"La cuenta ya tiene una membresía en esta institución.");
-        else if(!userLookupAvailable)put("deferred",index,"No se pudo consultar el padrón de cuentas institucionales; verificar duplicados antes de invitar.");
-        else { inviteEmailOwner.set(email,key); put("importable",index,"Invitación posible; la cuenta deberá confirmar correo y aprobación."); }
+        else if(inviteEmailOwner.has(email))put("blocked",index,"El correo está repetido entre personal y tutores.");
+        else {
+          inviteEmailOwner.set(email,key);
+          if(key==="personal_institucional"&&!roleKeys.has(role))put("blocked",index,"Perfil institucional no reconocido.");
+          else if(existingEmails.has(email) && memberByEmail.get(email)?.status==="ended")put("deferred",index,"La membresía anterior está finalizada; requiere revisar/reactivar la cuenta existente en vez de crear otra invitación.");
+          else if(existingEmails.has(email))put("skipped",index,"La cuenta ya tiene una membresía en esta institución.");
+          else if(!userLookupAvailable)put("deferred",index,"No se pudo consultar el padrón de cuentas institucionales; verificar duplicados antes de invitar.");
+          else put("importable",index,"Invitación posible; la cuenta deberá confirmar correo y aprobación.");
+        }
       } else if(key==="vinculos_tutor_alumno"){
         const tutor=plannedTutors.get(r.guardian_external_id),student=plannedStudents.get(r.student_external_id);
         if(!tutor||!student)put("blocked",index,"Referencia externa de tutor o alumno inexistente en los CSV seleccionados.");
