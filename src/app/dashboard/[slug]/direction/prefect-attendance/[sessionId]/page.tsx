@@ -27,6 +27,23 @@ type AttendanceRecord = {
   note: string | null;
 };
 
+type PrefectAttendanceQueryResult<T> = {
+  data: T | null;
+  error: { message: string } | null;
+};
+
+type PrefectAttendanceQuery<T> = Promise<PrefectAttendanceQueryResult<T>> & {
+  select: (columns: string) => PrefectAttendanceQuery<T>;
+  eq: (column: string, value: string) => PrefectAttendanceQuery<T>;
+  maybeSingle: () => Promise<PrefectAttendanceQueryResult<T>>;
+};
+
+type PrefectAttendanceDb = {
+  from: (table: "prefect_attendance_sessions") => PrefectAttendanceQuery<Session>;
+} & {
+  from: (table: "prefect_attendance_records") => PrefectAttendanceQuery<AttendanceRecord[]>;
+};
+
 const statusLabels: Record<string, string> = {
   present: "Presente",
   absent: "Ausente",
@@ -93,7 +110,7 @@ export default async function PrefectAttendanceDetailPage({
     throw new Error("No se pudo auditar la consulta de la planilla. El detalle no fue cargado.");
   }
 
-  const db = supabase as unknown as { from: (table: string) => any };
+  const db = supabase as unknown as PrefectAttendanceDb;
   const { data: session, error: sessionError } = await db.from("prefect_attendance_sessions")
     .select("id,institution_id,division_id,held_on,period_label,status")
     .eq("id", sessionId).eq("institution_id", institution.id).maybeSingle() as { data: Session | null; error: { message: string } | null };
@@ -108,7 +125,7 @@ export default async function PrefectAttendanceDetailPage({
       .eq("status", "active").lte("enrolled_on", session.held_on)
       .or(`ended_on.is.null,ended_on.gte.${session.held_on}`),
     db.from("prefect_attendance_records").select("student_id,status,note")
-      .eq("institution_id", institution.id).eq("session_id", session.id) as Promise<{ data: AttendanceRecord[] | null; error: { message: string } | null }>,
+      .eq("institution_id", institution.id).eq("session_id", session.id),
   ]);
   if (divisionError || enrollmentError || recordsError) throw new Error("No se pudo cargar el detalle institucional de la planilla.");
   if (!division) notFound();
