@@ -86,11 +86,11 @@ export default async function MessagesPage({
   if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
 
   if (isSuperadminWorkspace) {
-    const { error: auditError } = await supabase.rpc("platform_audit_workspace_messages_read", {
+    const { data: auditResult, error: auditError } = await supabase.rpc("platform_audit_workspace_messages_read", {
       p_institution_id: institution.id,
       p_conversation_id: null,
     });
-    if (auditError) redirect("/dashboard/platform");
+    if (auditError || auditResult !== true) redirect("/dashboard/platform");
   }
 
   const contactsResult = isSuperadminWorkspace
