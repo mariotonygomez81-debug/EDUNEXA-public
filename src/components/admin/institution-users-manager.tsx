@@ -12,7 +12,7 @@ type Member = {
   joined_at: string | null; email: string; display_name: string; role_key: string; role_name: string;
   role_keys?: string[]; role_names?: string[];
 };
-type Payload = { users?: Member[]; roles?: Role[]; error?: string; message?: string };
+type Payload = { users?: Member[]; roles?: Role[]; error?: string; message?: string; preview?: { total: number; active: number; invited: number; suspended: number } };
 
 const directorSubprofiles = [
   ["rector", "Rector"], ["vicerrector", "Vicerrector"], ["secretaria", "Secretaría"],
