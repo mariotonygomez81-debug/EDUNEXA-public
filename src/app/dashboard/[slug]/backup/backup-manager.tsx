@@ -138,7 +138,7 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-slate-700">
           <li>El backup queda vinculado al ID exacto de esta institución; no se puede restaurar en otra institución.</li>
           <li>Las cuentas Auth, contraseñas, tokens y sesiones nunca se exportan ni se crean durante la restauración.</li>
-          <li>Los estados de membresía y los perfiles globales se conservan tal como están; solo se agregan vínculos de roles faltantes para identidades ya existentes.</li>
+          <li>Los estados de membresía y los perfiles globales se conservan tal como están; solo se agregan roles no privilegiados faltantes para membresías activas ya existentes. Los roles Administrador institucional y Superadministrador nunca se reponen desde un archivo.</li>
           <li>Los registros existentes no se sobrescriben ni se eliminan. Las filas duplicadas se omiten mediante claves únicas.</li>
           <li>La restauración se ejecuta en una transacción de base de datos y queda registrada en la auditoría institucional.</li>
           <li>Los archivos binarios privados no forman parte de esta primera versión.</li>
