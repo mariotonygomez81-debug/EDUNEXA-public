@@ -79,7 +79,12 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
  if(["personal_institucional","tutores"].includes(dataset)&&!perms.has("memberships.manage"))return result("Falta el permiso memberships.manage.");
  if(dataset==="vinculos_tutor_alumno"&&!perms.has("students.manage"))return result("Falta el permiso students.manage.");
  if(dataset==="asignaciones_personal_propuesta"&&(!perms.has("institution.manage")||!perms.has("memberships.manage")))return result("Para asignar personal necesitás institution.manage y memberships.manage.");
- if(dataset==="personas_resumen")return {ok:true,dataset,imported:0,skipped:0,deferred:rows.length,errors:[],message:"Archivo consolidado de referencia: no se importa para evitar duplicar entidades."};
+ if(dataset==="personas_resumen"){
+  const referenceOutcome: Outcome={ok:true,dataset,imported:0,skipped:rows.length,deferred:0,errors:[],message:"Archivo consolidado de referencia: no se importa para evitar duplicar entidades."};
+  try { await persistImportTrace(supabase,inst.id,slug,dataset,rows,referenceOutcome); }
+  catch (traceError) { return {...referenceOutcome,ok:false,message:traceError instanceof Error?traceError.message:"No se pudo guardar la trazabilidad del archivo de referencia."}; }
+  return referenceOutcome;
+ }
 
  let imported=0,skipped=0,deferred=0;const errors:Outcome["errors"]=[];
  const fail=(i:number,msg:string)=>errors.push({row:i+2,message:msg});
