@@ -115,6 +115,9 @@ begin
     if coalesce(v_item->>'batch_id','') !~ '^[0-9a-f-]{36}$'
       or jsonb_typeof(v_item->'trace')<>'object'
       or coalesce(v_item->'trace'->>'process_version','')<>'1.0.0'
+      or coalesce(v_item->'trace'->>'dataset','') not in ('ciclos_lectivos','sedes','niveles','cursos','materias','divisiones','materias_por_curso','periodos_calificacion_propuesta','alumnos','personal_institucional','tutores','vinculos_tutor_alumno','asignaciones_personal_propuesta','personas_resumen')
+      or jsonb_typeof(v_item->'trace'->'errors')<>'array'
+      or jsonb_typeof(v_item->'trace'->'external_to_internal')<>'array'
       or (v_item->'trace')::text ~* '"(password|access_token|refresh_token|token|secret|authorization|email|auth_user_id)"[[:space:]]*:' then
       raise exception using errcode='22023', message='unsafe_import_trace_entry';
     end if;
