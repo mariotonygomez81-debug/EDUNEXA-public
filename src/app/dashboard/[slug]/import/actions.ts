@@ -18,7 +18,8 @@ async function persistImportTrace(
  outcome: Outcome,
 ) {
  const mappings: { source_external_id: string; target_type: string; target_id: string; target_status?: string; target_roles?: string[] }[] = [];
-ppings.push({source_external_id:source,target_type:targetType,target_id:targetId});
+ const addMapping=(source:string,targetType:string,targetId:string)=>{
+  if(source && !source.includes("@") && source.length<=128 && targetId) mappings.push({source_external_id:source,target_type:targetType,target_id:targetId});
  };
  if (dataset === "ciclos_lectivos") {
   const {data}=await supabase.from("academic_years").select("id,name").eq("institution_id",institutionId);
@@ -50,7 +51,7 @@ ppings.push({source_external_id:source,target_type:targetType,target_id:targetId
  } else if (dataset === "divisiones") {
   const [{data:divisions},{data:courses},{data:years},{data:levels}]=await Promise.all([
    supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",institutionId),
-   supabase.from("courses").select("id,name,grade_number,level_id").eq("institution_id",institutionId),
+   supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",institutionId),
    supabase.from("academic_years").select("id,name").eq("institution_id",institutionId),
    supabase.from("education_levels").select("id,code").eq("institution_id",institutionId),
   ]);
@@ -65,7 +66,7 @@ ppings.push({source_external_id:source,target_type:targetType,target_id:targetId
  } else if (dataset === "materias_por_curso") {
   const [{data:assignments},{data:courses},{data:subjects},{data:levels}]=await Promise.all([
    supabase.from("course_subjects").select("id,course_id,subject_id").eq("institution_id",institutionId),
-   supabase.from("courses").select("id,name,grade_number,level_id").eq("institution_id",institutionId),
+   supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",institutionId),
    supabase.from("subjects").select("id,code").eq("institution_id",institutionId),
    supabase.from("education_levels").select("id,code").eq("institution_id",institutionId),
   ]);
@@ -89,24 +90,24 @@ ppings.push({source_external_id:source,target_type:targetType,target_id:targetId
    if(period)addMapping(clean(row.academic_year)+":"+clean(row.name),"grading_period",period.id);
   }
  } else if (dataset === "alumnos") {
- if (dataset === "alumnos") {
-  const numbers = [...new Set(rows.map(row => clean(row.student_number)).filter(Boolean))];
-  if (numbers.length) {
-   const { data } = await supabase.from("students").select("id,student_number,status").eq("institution_id", institutionId).in("student_number", numbers);
-   const ids = new Map((data ?? []).map(item => [item.student_number, item]));
-   for (const row of rows) {
-    const source = clean(row.external_id) || clean(row.student_number);
-    const target = ids.get(clean(row.student_number));
-    if (source && !source.includes("@") && source.length <= 128 && target) mappings.push({ source_external_id: source, target_type: "student", target_id: target.id, target_status: target.status });
+  const numbers=[...new Set(rows.map(row=>clean(row.student_number)).filter(Boolean))];
+  if(numbers.length){
+   const {data}=await supabase.from("students").select("id,student_number,status").eq("institution_id",institutionId).in("student_number",numbers);
+   const byNumber=new Map((data??[]).map(item=>[item.student_number,item]));
+   for(const row of rows){
+    const target=byNumber.get(clean(row.student_number));
+    const source=clean(row.external_id)||clean(row.student_number);
+    if(source&&target)mappings.push({source_external_id:source,target_type:"student",target_id:target.id,target_status:target.status});
    }
   }
  } else if (dataset === "personal_institucional" || dataset === "tutores") {
-  const { data } = await supabase.functions.invoke("manage-institution-users", { body: { action: "list", slug } });
-  if (Array.isArray(data?.users)) {
-   const byEmail = new Map((data.users as {membership_id:string;email:string;status:string;role_keys?:string[]}[]).map(item => [item.email.toLowerCase(), item]));
-   for (const row of rows) {
-    const target = byEmail.get(clean(row.email).toLowerCase());
-    if (clean(row.external_id) && !clean(row.external_id).includes("@") && clean(row.external_id).length <= 128 && target) mappings.push({ source_external_id: clean(row.external_id), target_type: dataset === "tutores" ? "guardian_membership" : "staff_membership", target_id: target.membership_id, target_status: target.status, target_roles: target.role_keys ?? [] });
+  const {data}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
+  if(Array.isArray(data?.users)){
+   const byEmail=new Map((data.users as {membership_id:string;email:string;status:string;role_keys?:string[]}[]).map(item=>[item.email.toLowerCase(),item]));
+   for(const row of rows){
+    const target=byEmail.get(clean(row.email).toLowerCase());
+    const source=clean(row.external_id);
+    if(source&&target&&!source.includes("@")&&source.length<=128)mappings.push({source_external_id:source,target_type:dataset==="tutores"?"guardian_membership":"staff_membership",target_id:target.membership_id,target_status:target.status,target_roles:target.role_keys??[]});
    }
   }
  }
