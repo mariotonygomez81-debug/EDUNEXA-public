@@ -22,6 +22,8 @@ declare
   v_expected text[] := array[
     'campuses','academic_years','education_levels','courses','subjects','divisions',
     'course_subjects','students','guardians','enrollments','student_guardians','staff_assignments',
+    'administrative_records','admin_documents','prefect_novelties','teacher_guardian_appointments',
+    'prefect_attendance_sessions','prefect_attendance_records','notifications','notification_preferences',
     'grading_periods','attendance_sessions','attendance_records','assessments','grade_records',
     'virtual_classrooms','classroom_members','classroom_materials','assignments','submissions',
     'announcements','conversations','conversation_members','messages','public_site_pages'
@@ -131,6 +133,22 @@ begin
   get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('student_guardians',v_count);
   insert into public.staff_assignments select * from jsonb_populate_recordset(null::public.staff_assignments,p_archive->'data'->'staff_assignments') on conflict do nothing;
   get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('staff_assignments',v_count);
+  insert into public.administrative_records select * from jsonb_populate_recordset(null::public.administrative_records,p_archive->'data'->'administrative_records') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('administrative_records',v_count);
+  insert into public.admin_documents select * from jsonb_populate_recordset(null::public.admin_documents,p_archive->'data'->'admin_documents') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('admin_documents',v_count);
+  insert into public.prefect_novelties select * from jsonb_populate_recordset(null::public.prefect_novelties,p_archive->'data'->'prefect_novelties') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('prefect_novelties',v_count);
+  insert into public.teacher_guardian_appointments select * from jsonb_populate_recordset(null::public.teacher_guardian_appointments,p_archive->'data'->'teacher_guardian_appointments') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('teacher_guardian_appointments',v_count);
+  insert into public.prefect_attendance_sessions select * from jsonb_populate_recordset(null::public.prefect_attendance_sessions,p_archive->'data'->'prefect_attendance_sessions') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('prefect_attendance_sessions',v_count);
+  insert into public.prefect_attendance_records select * from jsonb_populate_recordset(null::public.prefect_attendance_records,p_archive->'data'->'prefect_attendance_records') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('prefect_attendance_records',v_count);
+  insert into public.notifications select * from jsonb_populate_recordset(null::public.notifications,p_archive->'data'->'notifications') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('notifications',v_count);
+  insert into public.notification_preferences select * from jsonb_populate_recordset(null::public.notification_preferences,p_archive->'data'->'notification_preferences') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('notification_preferences',v_count);
   insert into public.grading_periods select * from jsonb_populate_recordset(null::public.grading_periods,p_archive->'data'->'grading_periods') on conflict do nothing;
   get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('grading_periods',v_count);
   insert into public.attendance_sessions select * from jsonb_populate_recordset(null::public.attendance_sessions,p_archive->'data'->'attendance_sessions') on conflict do nothing;
