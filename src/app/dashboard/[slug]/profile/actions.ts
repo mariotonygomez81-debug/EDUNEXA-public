@@ -17,7 +17,7 @@ export async function saveInstitutionalProfile(formData:FormData) {
   const {data:institution}=await supabase.from("institutions").select("id").eq("slug",slug).maybeSingle(); if(!institution) redirect("/dashboard");
   const {data:membership}=await supabase.from("memberships").select("id").eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle(); if(!membership) redirect("/dashboard");
   const {data:roles}=await supabase.from("membership_roles").select("roles(key)").eq("membership_id",membership.id).eq("institution_id",institution.id);
-  if(!(roles??[]).some(row=>["institution_admin","administrative","director","prefect"].includes(row.roles?.key??""))) redirect(`/dashboard/${slug}`);
+  if(!(roles??[]).some(row=>["institution_admin","administrative","director","prefect","guardian"].includes(row.roles?.key??""))) redirect(`/dashboard/${slug}`);
   const {data:existing}=await supabase.from("profiles").select("avatar_path").eq("id",user.id).maybeSingle();
   let avatarPath:string|undefined;
   if(file instanceof File&&file.size>0){
