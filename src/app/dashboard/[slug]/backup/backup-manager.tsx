@@ -15,7 +15,7 @@ type Preview = {
   existing_student_count: number;
   profile_snapshots: number;
   import_trace_batches: number;
-  import_summary: null | { batches:number; source_rows:number; imported:number; skipped:number; pending:number; errors:number; by_dataset:Record<string,{source_rows:number;imported:number;skipped:number;pending:number;errors:number}> };
+  import_summary: null | { batches:number; first_recorded_at:string|null; last_recorded_at:string|null; source_rows:number; imported:number; skipped:number; pending:number; errors:number; mapping_count:number; by_dataset:Record<string,{source_rows:number;imported:number;skipped:number;pending:number;errors:number}> };
   can_restore: boolean;
   policy: string;
 };
@@ -130,7 +130,8 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
             <div><p className="text-xs text-slate-500">Pendientes</p><p className="text-lg font-bold tabular-nums">{preview.import_summary.pending}</p></div>
             <div><p className="text-xs text-slate-500">Errores</p><p className="text-lg font-bold tabular-nums">{preview.import_summary.errors}</p></div>
           </div>
-          <p className="mt-3 text-xs text-slate-500">{preview.import_trace_batches} etapas registradas · {preview.import_summary.batches} lotes · correspondencias de IDs conservadas en el archivo</p>
+          <p className="mt-3 text-xs text-slate-500">{preview.import_trace_batches} etapas registradas · {preview.import_summary.batches} lotes · {preview.import_summary.mapping_count} correspondencias externas/internas conservadas</p>
+          <p className="mt-1 text-xs text-slate-500">Período registrado: {preview.import_summary.first_recorded_at ? new Date(preview.import_summary.first_recorded_at).toLocaleString("es-AR") : "sin cargas registradas"}{preview.import_summary.last_recorded_at && preview.import_summary.last_recorded_at !== preview.import_summary.first_recorded_at ? " — " + new Date(preview.import_summary.last_recorded_at).toLocaleString("es-AR") : ""}</p>
           <div className="mt-3 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
             {Object.entries(preview.import_summary.by_dataset).map(([dataset,counts]) => <div key={dataset} className="flex justify-between gap-3 border-b border-slate-100 py-1"><span className="text-slate-600">{dataset.replaceAll("_"," ")}</span><span className="text-right text-xs tabular-nums">+{counts.imported} · omitidas {counts.skipped} · pendientes {counts.pending} · errores {counts.errors}</span></div>)}
           </div>
