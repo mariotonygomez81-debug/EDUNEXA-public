@@ -96,6 +96,7 @@ type Archive = {
   memberships: JsonRow[];
   membership_roles: JsonRow[];
   profile_snapshots: JsonRow[];
+  import_trace?: JsonRow[];
   manifest: { checksum_sha256: string; counts: Record<string, number>; excluded: string[] };
 };
 
@@ -208,6 +209,7 @@ export async function exportInstitutionBackup(slug: string) {
       memberships: data.memberships as JsonRow[],
       membership_roles: data.membership_roles as JsonRow[],
       profile_snapshots: data.profile_snapshots as JsonRow[],
+      import_trace: importTrace as JsonRow[],
     };
     const counts: Record<string, number> = {};
     for (const table of TABLES) {
