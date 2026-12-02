@@ -141,7 +141,8 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
           <li>Los estados de membresía y los perfiles globales se conservan tal como están; solo se agregan roles no privilegiados faltantes para membresías activas ya existentes. Los roles Administrador institucional y Superadministrador nunca se reponen desde un archivo.</li>
           <li>Los registros existentes no se sobrescriben ni se eliminan. Las filas duplicadas se omiten mediante claves únicas.</li>
           <li>La restauración se ejecuta en una transacción de base de datos y queda registrada en la auditoría institucional.</li>
-          <li>Los archivos binarios privados no forman parte de esta primera versión.</li>
+          <li>Los archivos binarios privados, fotos, adjuntos y sus rutas de almacenamiento no forman parte de esta primera versión; el contenido de texto y los registros asociados sí se incluyen cuando pertenecen a las tablas habilitadas.</li>
+          <li>El historial de auditoría anterior no se restaura ni se altera; las operaciones de backup y restauración agregan sus propios registros nuevos.</li>
         </ul>
       </section>
     </main>
