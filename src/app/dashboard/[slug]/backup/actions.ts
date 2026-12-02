@@ -35,7 +35,6 @@ const TABLES = [
   "conversations",
   "conversation_members",
   "messages",
-  "subscriptions",
   "public_site_pages",
 ] as const;
 type TableName = typeof TABLES[number];
@@ -138,6 +137,20 @@ function validateArchive(value: unknown, institutionId: string) {
   const payload = archivePayload(value as unknown as Archive);
   const checksum = digest(payload);
   if (checksum !== value.manifest.checksum_sha256) return { ok: false as const, message: "El checksum SHA-256 no coincide. El archivo pudo modificarse o dañarse." };
+  if (!isObject(value.manifest.counts) || !Array.isArray(value.manifest.excluded)) {
+    return { ok: false as const, message: "El manifiesto del backup está incompleto." };
+  }
+  const manifestCounts = value.manifest.counts as Record<string, unknown>;
+  for (const table of TABLES) {
+    if (manifestCounts[table] !== (data[table] as unknown[]).length) {
+      return { ok: false as const, message: "El manifiesto no coincide con el contenido de " + table + "." };
+    }
+  }
+  if (manifestCounts.memberships !== value.memberships.length ||
+      manifestCounts.membership_roles !== value.membership_roles.length ||
+      manifestCounts.profile_snapshots !== value.profile_snapshots.length) {
+    return { ok: false as const, message: "Los conteos de perfiles y membresías no coinciden con el manifiesto." };
+  }
   const bytes = Buffer.byteLength(JSON.stringify(value), "utf8");
   if (bytes > MAX_ARCHIVE_BYTES) return { ok: false as const, message: "El archivo supera el límite de 12 MB." };
   const total = TABLES.reduce((sum, table) => sum + (data[table] as unknown[]).length, 0) +
