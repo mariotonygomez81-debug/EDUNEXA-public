@@ -150,7 +150,7 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
       </section>
 
       <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-100 px-5 py-4"><h2 className="font-semibold">Últimas planillas de Preceptoría</h2><p className="mt-1 text-xs text-slate-500">Consulta institucional de solo lectura; cada preceptor conserva la autoría de sus registros.</p></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div><h2 className="font-semibold">Últimas planillas de Preceptoría</h2><p className="mt-1 text-xs text-slate-500">Consulta institucional de solo lectura; cada preceptor conserva la autoría de sus registros.</p></div><Link href={`/dashboard/${slug}/direction/prefect-attendance`} className="rounded-lg border border-violet-200 px-3 py-2 text-sm font-semibold text-violet-700 hover:bg-violet-50">Ver historial completo</Link></div>
         {prefectRows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Fecha</th><th className="px-5 py-3">Curso / división</th><th className="px-5 py-3">Turno</th><th className="px-5 py-3">Estado</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{prefectRows.map(row=><tr key={row.id}>
