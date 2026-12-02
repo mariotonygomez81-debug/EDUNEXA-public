@@ -24,7 +24,7 @@ declare
     'course_subjects','students','guardians','enrollments','student_guardians','staff_assignments',
     'grading_periods','attendance_sessions','attendance_records','assessments','grade_records',
     'virtual_classrooms','classroom_members','classroom_materials','assignments','submissions',
-    'announcements','conversations','conversation_members','messages','subscriptions','public_site_pages'
+    'announcements','conversations','conversation_members','messages','public_site_pages'
   ];
   v_row jsonb;
   v_membership jsonb;
@@ -159,8 +159,6 @@ begin
   get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('conversation_members',v_count);
   insert into public.messages select * from jsonb_populate_recordset(null::public.messages,p_archive->'data'->'messages') on conflict do nothing;
   get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('messages',v_count);
-  insert into public.subscriptions select * from jsonb_populate_recordset(null::public.subscriptions,p_archive->'data'->'subscriptions') on conflict do nothing;
-  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('subscriptions',v_count);
   insert into public.public_site_pages select * from jsonb_populate_recordset(null::public.public_site_pages,p_archive->'data'->'public_site_pages') on conflict do nothing;
   get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('public_site_pages',v_count);
 
