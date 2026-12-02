@@ -17,6 +17,7 @@ declare
   v_slug text;
   v_membership_id uuid;
   v_count bigint;
+  v_total integer := 0;
   v_counts jsonb := '{}'::jsonb;
   v_table text;
   v_expected text[] := array[
@@ -40,6 +41,9 @@ begin
     or jsonb_typeof(p_archive) <> 'object'
     or p_archive->>'format' <> 'EDUNEXA_INSTITUTION_BACKUP'
     or p_archive->>'schema_version' <> '1.0.0'
+    or p_archive->'manifest'->>'checksum_sha256' is distinct from p_checksum
+    or jsonb_typeof(p_archive->'manifest'->'counts') <> 'object'
+    or pg_catalog.pg_column_size(p_archive) > 12582912
     or (p_archive->'institution'->>'id')::uuid is distinct from p_institution_id
     or jsonb_typeof(p_archive->'data') <> 'object' then
     raise exception using errcode='22023', message='invalid_institution_backup_archive';
@@ -102,6 +106,11 @@ begin
     if jsonb_typeof(p_archive->'data'->v_table) <> 'array' then
       raise exception using errcode='22023', message='backup_table_missing: ' || v_table;
     end if;
+    if (p_archive->'manifest'->'counts'->>v_table)::integer is distinct from
+      jsonb_array_length(p_archive->'data'->v_table) then
+      raise exception using errcode='22023', message='backup_manifest_count_mismatch: ' || v_table;
+    end if;
+    v_total := v_total + jsonb_array_length(p_archive->'data'->v_table);
     for v_row in select value from jsonb_array_elements(p_archive->'data'->v_table)
     loop
       if (v_row->>'institution_id')::uuid is distinct from p_institution_id then
@@ -109,6 +118,16 @@ begin
       end if;
     end loop;
   end loop;
+  if (p_archive->'manifest'->'counts'->>'memberships')::integer is distinct from jsonb_array_length(p_archive->'memberships')
+    or (p_archive->'manifest'->'counts'->>'membership_roles')::integer is distinct from jsonb_array_length(p_archive->'membership_roles')
+    or (p_archive->'manifest'->'counts'->>'profile_snapshots')::integer is distinct from jsonb_array_length(p_archive->'profile_snapshots') then
+    raise exception using errcode='22023', message='backup_manifest_identity_count_mismatch';
+  end if;
+  v_total := v_total + jsonb_array_length(p_archive->'memberships')
+    + jsonb_array_length(p_archive->'membership_roles') + jsonb_array_length(p_archive->'profile_snapshots');
+  if v_total > 50000 then
+    raise exception using errcode='22023', message='backup_record_limit_exceeded';
+  end if;
 
   insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
   values(p_institution_id,v_actor,'institution.backup.restore_started','institution_backup',p_checksum,
