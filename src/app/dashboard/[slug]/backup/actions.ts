@@ -363,12 +363,13 @@ async function buildCorrespondenceReport(supabase: Awaited<ReturnType<typeof cre
       if (!target) { status = "referencia_faltante"; detail = "No existe el alumno interno indicado."; }
       else studentStatus = target.status ?? null;
     } else if (group === "tutores" || group === "asignaciones_personal") {
-      const membership = memberships.get(group === "tutores" ? targetId : membershipId);
+      const isStaffMembership = group === "asignaciones_personal" && mapping.target_type === "staff_membership";
+      const membership = memberships.get(group === "tutores" || isStaffMembership ? targetId : membershipId);
       if (!membership) { status = "referencia_faltante"; detail = "No existe la membresía institucional indicada."; }
       else {
         membershipStatus = membership.status ?? null;
         profile = rolesByMembership.get(membership.id) ?? [];
-        if (group === "asignaciones_personal") {
+        if (group === "asignaciones_personal" && !isStaffMembership) {
           const assignment = assignments.get(targetId);
           if (!assignment) { status = "referencia_faltante"; detail = "No existe la asignación interna indicada."; }
           else if (assignment.membership_id !== membershipId || assignment.assignment_type !== mapping.assignment_type ||
@@ -404,10 +405,10 @@ async function buildCorrespondenceReport(supabase: Awaited<ReturnType<typeof cre
       ...(mapping.source_related_external_ids ? { referencias_externas: mapping.source_related_external_ids } : {}),
       tipo_destino: mapping.target_type,
       id_destino: targetId,
-      id_membresia: membershipId || null,
+      id_membresia: membershipId || (mapping.target_type === "staff_membership" || mapping.target_type === "guardian_membership" ? targetId : null),
       id_alumno: studentId || (group === "alumnos" ? targetId : null),
       id_tutor_relacion: guardianId || null,
-      id_asignacion: group === "asignaciones_personal" ? targetId : null,
+      id_asignacion: group === "asignaciones_personal" && mapping.target_type === "staff_assignment" ? targetId : null,
       perfil: profile,
       estado_membresia: membershipStatus ?? mapping.target_membership_status ?? null,
       estado_alumno: studentStatus ?? mapping.target_status ?? null,
@@ -438,7 +439,7 @@ async function buildCorrespondenceReport(supabase: Awaited<ReturnType<typeof cre
       if (dataset === "alumnos" && mapping.target_type === "student") add("alumnos", mapping, batchId);
       else if (dataset === "tutores" && mapping.target_type === "guardian_membership") add("tutores", mapping, batchId);
       else if (dataset === "personal_institucional" && mapping.target_type === "staff_membership") {
-        add("asignaciones_personal", { ...mapping, source_external_id: mapping.source_external_id, target_id: "" }, batchId);
+        add("asignaciones_personal", mapping, batchId);
       } else if (dataset === "vinculos_tutor_alumno" && mapping.target_type === "student_guardian") {
         add("vinculos_tutor_alumno", { ...mapping, source_related_external_ids: {
           tutor: safeId(mapping.source_guardian_external_id), alumno: safeId(mapping.source_student_external_id),
