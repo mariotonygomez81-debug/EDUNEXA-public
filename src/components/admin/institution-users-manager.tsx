@@ -68,6 +68,10 @@ export default function InstitutionUsersManager({ slug }: { slug: string }) {
   const [importFileName, setImportFileName] = useState("");
   const [importBusy, setImportBusy] = useState(false);
   const [importMessage, setImportMessage] = useState("");
+  const [resetRoleKey, setResetRoleKey] = useState("");
+  const [resetPreview, setResetPreview] = useState<{total:number;active:number;invited:number;suspended:number}|null>(null);
+  const [resetBusy, setResetBusy] = useState(false);
+
 
 
   const invoke = useCallback(async (body: Record<string, string | string[]>) => {
@@ -199,6 +203,42 @@ export default function InstitutionUsersManager({ slug }: { slug: string }) {
     finally { setBusy(""); }
   }
 
+  async function previewReset() {
+    setResetBusy(true); setError(""); setNotice(""); setResetPreview(null);
+    try {
+      const data = await invoke({
+        action: "reset_preview",
+        reset_scope: resetRoleKey ? "profile" : "all",
+        role_key: resetRoleKey,
+      });
+      setResetPreview(data.preview ?? null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo preparar el reseteo.");
+    } finally { setResetBusy(false); }
+  }
+
+  async function executeReset() {
+    if (!resetPreview?.total) return;
+    const confirmation = window.prompt(
+      "Esta acción finalizará los accesos institucionales seleccionados. No elimina cuentas Auth ni historiales. Para confirmar, escribí: RESETEAR " + slug
+    );
+    if (confirmation !== "RESETEAR " + slug) return;
+    setResetBusy(true); setError(""); setNotice("");
+    try {
+      const data = await invoke({
+        action: "reset_users",
+        reset_scope: resetRoleKey ? "profile" : "all",
+        role_key: resetRoleKey,
+        confirmation,
+      });
+      setNotice(data.message ?? "Reseteo procesado.");
+      setResetPreview(null);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo completar el reseteo.");
+    } finally { setResetBusy(false); }
+  }
+
   async function changeStatus(member: Member) {
     const nextStatus = member.status === "active" ? "suspended" : "active";
     if (!window.confirm(nextStatus === "suspended"
@@ -272,6 +312,34 @@ export default function InstitutionUsersManager({ slug }: { slug: string }) {
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-white">Vista previa · {importRows.length} filas</p><button type="button" onClick={() => void importUsers()} disabled={importBusy || !importRows.some(row => row.status === "ready")} className="inline-flex items-center gap-2 rounded-lg bg-cyan-400 px-4 py-2 text-xs font-bold text-slate-950 disabled:opacity-50">{importBusy ? <LoaderCircle size={14} className="animate-spin"/> : <UploadCloud size={14}/>} {importBusy ? "Enviando invitaciones…" : "Importar usuarios"}</button></div>
           <div className="mt-2 max-h-72 overflow-auto rounded-xl border border-white/10"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-slate-900 text-slate-400"><tr><th className="p-2">Correo</th><th className="p-2">Nombre</th><th className="p-2">Estado</th></tr></thead><tbody>{importRows.map((row,index)=><tr key={row.email + index} className="border-t border-white/5"><td className="p-2 text-slate-200">{row.email || "—"}</td><td className="p-2 text-slate-300">{[row.firstName,row.lastName].filter(Boolean).join(" ") || "—"}</td><td className="p-2"><span className={row.status === "sent" ? "text-emerald-200" : row.status === "error" ? "text-rose-200" : "text-amber-200"}>{row.status === "sent" ? "Invitación enviada" : row.status === "error" ? row.error ?? "Revisar fila" : "Lista para importar"}</span></td></tr>)}</tbody></table></div>
         </>}
+      </section>
+
+      <section className="users-invite-card border border-rose-200/30">
+        <div className="users-card-title">
+          <div className="users-card-icon"><UserRoundX size={20}/></div>
+          <div><h2>Reseteo de usuarios institucionales</h2>
+            <p>Finaliza los accesos de todos los integrantes o solo de quienes tengan un perfil seleccionado.</p></div>
+        </div>
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+          <label>Alcance del reseteo
+            <select value={resetRoleKey} onChange={event=>{setResetRoleKey(event.target.value);setResetPreview(null);}} disabled={resetBusy}>
+              <option value="">Todos los perfiles · reseteo general</option>
+              {roles.filter(role=>role.key!=="institution_admin").map(role=><option key={role.key} value={role.key}>{role.name}</option>)}
+            </select>
+          </label>
+          <button type="button" className="users-status-action danger" onClick={()=>void previewReset()} disabled={resetBusy || loading}>
+            {resetBusy ? <LoaderCircle size={15} className="animate-spin"/> : <ShieldCheck size={15}/>} Preparar reseteo
+          </button>
+        </div>
+        <p className="users-security-note"><ShieldCheck size={15}/> No elimina cuentas globales de autenticación, perfiles personales ni historiales académicos. No incluye tu propia cuenta administradora. Los accesos finalizados quedan registrados en la auditoría institucional.</p>
+        {resetPreview && <div className="mt-3 rounded-xl border border-rose-200/30 bg-rose-950/20 p-4 text-sm text-slate-100">
+          <strong>Vista previa · {resetPreview.total} cuenta(s) alcanzadas</strong>
+          <p className="mt-1 text-xs text-slate-300">Activas: {resetPreview.active} · Invitaciones: {resetPreview.invited} · Suspendidas: {resetPreview.suspended}</p>
+          <p className="mt-2 text-xs text-rose-100">La acción finaliza la membresía completa de cada cuenta alcanzada. Si una persona tiene varios perfiles, también perderá los demás accesos de esta institución. No se borran sus cuentas de otras instituciones.</p>
+          <button type="button" className="users-status-action danger mt-3" onClick={()=>void executeReset()} disabled={resetBusy || resetPreview.total===0}>
+            {resetBusy ? <LoaderCircle size={15} className="animate-spin"/> : <UserRoundX size={15}/>} Confirmar reseteo
+          </button>
+        </div>}
       </section>
 
       <div className="users-list-card">
