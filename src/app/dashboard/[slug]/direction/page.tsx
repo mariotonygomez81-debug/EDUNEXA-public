@@ -8,6 +8,7 @@ import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 type Division = {id:string;name:string;course_id:string};
 type Course = {id:string;name:string};
 type Session = {id:string;division_id:string;held_on:string;period_label:string|null;status:string};
+type PrefectSession = {id:string;division_id:string;held_on:string;period_label:string|null;status:string};
 
 function Metric({label,value,detail,icon:Icon}:{label:string;value:number|string;detail:string;icon:typeof Users}) {
   return <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -55,12 +56,17 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
   if(!permissions.has("reports.read") || !permissions.has("students.read") ||
      !permissions.has("attendance.read") || !permissions.has("grades.read")) redirect(`/dashboard/${slug}`);
 
+  if(isSuperadminWorkspace){
+    const {error:auditError}=await supabase.rpc("platform_audit_workspace_attendance_read",{p_institution_id:institution.id});
+    if(auditError) throw new Error("No se pudo registrar la consulta de asistencia del Superadministrador.");
+  }
+
   const since=new Date();
   since.setDate(since.getDate()-30);
   const sinceDate=since.toISOString().slice(0,10);
 
   const [
-    students,enrollments,courses,divisions,sessions,absences,assessments,gradeRecords,recentSessions,
+    students,enrollments,courses,divisions,sessions,absences,assessments,gradeRecords,recentSessions,prefectSessions,
   ]=await Promise.all([
     supabase.from("students").select("id",{count:"exact",head:true}).eq("institution_id",institution.id).eq("status","active"),
     supabase.from("enrollments").select("id",{count:"exact",head:true}).eq("institution_id",institution.id).eq("status","active"),
@@ -72,11 +78,14 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
     supabase.from("grade_records").select("id",{count:"exact",head:true}).eq("institution_id",institution.id),
     supabase.from("attendance_sessions").select("id,division_id,held_on,period_label,status")
       .eq("institution_id",institution.id).order("held_on",{ascending:false}).limit(8),
+    supabase.from("prefect_attendance_sessions").select("id,division_id,held_on,period_label,status")
+      .eq("institution_id",institution.id).order("held_on",{ascending:false}).limit(8),
   ]);
   const indicatorResults=[
     ["students",students],["enrollments",enrollments],["courses",courses],["divisions",divisions],
     ["attendance_sessions",sessions],["attendance_records",absences],["assessments",assessments],
     ["grade_records",gradeRecords],["recent_attendance_sessions",recentSessions],
+    ["recent_prefect_attendance_sessions",prefectSessions],
   ] as const;
   const failures=indicatorResults.flatMap(([name,result])=>result.error?[{name,code:result.error.code,message:result.error.message}]:[]);
   if(failures.length){
@@ -85,7 +94,8 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
   }
 
   const recentRows=(recentSessions.data ?? []) as Session[];
-  const divisionIds=[...new Set(recentRows.map(row=>row.division_id))];
+  const prefectRows=(prefectSessions.data ?? []) as PrefectSession[];
+  const divisionIds=[...new Set([...recentRows,...prefectRows].map(row=>row.division_id))];
   const {data:divisionRows}=divisionIds.length
     ? await supabase.from("divisions").select("id,name,course_id").eq("institution_id",institution.id).in("id",divisionIds)
     : {data:[] as Division[]};
@@ -137,6 +147,19 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
             <td className="px-5 py-3"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{sessionStatus[row.status] ?? row.status}</span></td>
           </tr>)}</tbody>
         </table></div> : <p className="p-8 text-center text-sm text-slate-500">Todavía no hay sesiones de asistencia registradas.</p>}
+      </section>
+
+      <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="border-b border-slate-100 px-5 py-4"><h2 className="font-semibold">Últimas planillas de Preceptoría</h2><p className="mt-1 text-xs text-slate-500">Consulta institucional de solo lectura; cada preceptor conserva la autoría de sus registros.</p></div>
+        {prefectRows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm">
+          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Fecha</th><th className="px-5 py-3">Curso / división</th><th className="px-5 py-3">Turno</th><th className="px-5 py-3">Estado</th></tr></thead>
+          <tbody className="divide-y divide-slate-100">{prefectRows.map(row=><tr key={row.id}>
+            <td className="px-5 py-3">{new Date(`${row.held_on}T12:00:00`).toLocaleDateString("es-AR")}</td>
+            <td className="px-5 py-3 font-medium">{courseNames.get(divisionRows?.find(d=>d.id===row.division_id)?.course_id ?? "") ?? "Curso"} · {divisionNames.get(row.division_id) ?? "División"}</td>
+            <td className="px-5 py-3 text-slate-600">{row.period_label || "—"}</td>
+            <td className="px-5 py-3"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{row.status==="open"?"Abierta":row.status==="closed"?"Cerrada":row.status}</span></td>
+          </tr>)}</tbody>
+        </table></div> : <p className="p-8 text-center text-sm text-slate-500">Todavía no hay planillas de Preceptoría registradas.</p>}
       </section>
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
