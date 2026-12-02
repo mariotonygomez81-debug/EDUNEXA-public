@@ -6,10 +6,8 @@ import Link from "next/link";
 import PlatformOperationsPanel from "@/components/admin/platform-operations-panel";
 import PlatformVersionsPanel from "@/components/admin/platform-versions-panel";
 import PlatformInfrastructurePanel from "@/components/admin/platform-infrastructure-panel";
-import PlatformSecurityPanel from "@/components/admin/platform-security-panel";
 import PlatformBackupsPanel from "@/components/admin/platform-backups-panel";
 import PlatformGlobalSettingsPanel from "@/components/admin/platform-global-settings-panel";
-import PlatformGovernancePanel from "@/components/admin/platform-governance-panel";
 import PlatformInstitutionAdminsPanel from "@/components/admin/platform-institution-admins-panel";
 import PlatformGlobalIdentitiesPanel from "@/components/admin/platform-global-identities-panel";
 import PlatformUserImportHistoryPanel from "@/components/admin/platform-user-import-history-panel";
@@ -560,8 +558,8 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
           <a href="#platform-overview" className="flex items-center gap-3 rounded-xl bg-cyan-300/10 px-3 py-2.5 text-sm font-semibold text-cyan-100 ring-1 ring-cyan-200/15"><Activity size={16}/> Resumen general</a>
           <a href="#platform-institutions" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Building2 size={16}/> Instituciones</a>
           <a href="#platform-global-identities" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Users size={16}/> Identidades</a>
-          <a href="#platform-security" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ShieldCheck size={16}/> Seguridad</a>
-          <a href="#superadmin-governance" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ClipboardCheck size={16}/> Auditoría y gobierno</a>
+          <a href="/dashboard/platform/security" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ShieldCheck size={16}/> Seguridad</a>
+          <a href="/dashboard/platform/audit" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ClipboardCheck size={16}/> Auditoría y gobierno</a>
           <a href="#operations-panel" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Network size={16}/> Operaciones</a>
           <a href="#platform-infrastructure" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Cloud size={16}/> Infraestructura</a>
           <a href="#platform-backups" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Database size={16}/> Backups</a>
@@ -624,10 +622,8 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
       <PlatformUserImportPanel institutions={institutions} />
       <PlatformUserImportHistoryPanel institutions={institutions} />
       <div id="platform-institution-admins" className="scroll-mt-6"><PlatformInstitutionAdminsPanel institutions={institutions} /></div>
-      <PlatformSecurityPanel />
     </section>
 
-    <div className="scroll-mt-6"><PlatformGovernancePanel /></div>
 
     <PlatformOperationsPanel institutions={institutions} />
 
@@ -656,7 +652,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
             <ToolCard title="ABM de plataformas" description="Crear, editar, activar y suspender instituciones, con historial de cambios." icon={Building2} tone="cyan" href="/dashboard/platform/institutions"/>
             <ToolCard title="Administradores de colegios" description="Asignar administradores existentes, revocar accesos y revisar responsables por institución." icon={Users} tone="violet" href="#platform-institution-admins"/>
             <ToolCard title="Importación masiva de usuarios" description="Cargar CSV por institución y perfil, validar filas y enviar invitaciones con auditoría." icon={FileSpreadsheet} tone="cyan" href="#platform-user-import"/>
-            <ToolCard title="Superadministradores" description="Solicitar y aprobar altas o revocaciones con dos responsables, ejecución controlada y registro de resultado." icon={KeyRound} tone="amber" href="#platform-security"/>
+            <ToolCard title="Superadministradores" description="Solicitar y aprobar altas o revocaciones con dos responsables, ejecución controlada y registro de resultado." icon={KeyRound} tone="amber" href="/dashboard/platform/security"/>
           </div>
         </section>
 
@@ -666,7 +662,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
             <div><h3 id="tools-governance-title" className="font-bold text-white">Gobierno, seguridad y auditoría</h3><p className="text-xs text-slate-400">Privilegios globales, trazabilidad y controles de acceso.</p></div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <ToolCard title="Auditoría global" description="Consultar eventos append-only con actor, institución, motivo y resultado." icon={ClipboardCheck} tone="amber" href="#global-audit"/>
+            <ToolCard title="Auditoría global" description="Consultar eventos append-only con actor, institución, motivo y resultado." icon={ClipboardCheck} tone="amber" href="/dashboard/platform/audit"/>
             <ToolCard title="Seguridad y accesos" description="Superadministradores, solicitudes de privilegios, accesos delegados y auditoría global." icon={ShieldCheck} tone="amber" href="#platform-security"/>
             <ToolCard title="Configuración global" description="Parámetros institucionales existentes, políticas de acceso y capacidades globales pendientes." icon={Settings2} tone="violet" href="#platform-global-settings"/>
           </div>
