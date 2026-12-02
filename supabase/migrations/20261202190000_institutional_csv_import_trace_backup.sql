@@ -1,0 +1,141 @@
+-- Institutional CSV import trace for backup/restore.
+-- Repository-only migration. Do not apply to hosted Supabase without explicit authorization.
+
+create or replace function public.record_institution_import_trace(
+  p_institution_id uuid,
+  p_batch_id uuid,
+  p_trace jsonb
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_membership uuid;
+begin
+  if v_actor is null or coalesce(auth.jwt()->'app_metadata'->>'platform_role','') = 'superadmin' then
+    raise exception using errcode='42501', message='institution_admin_session_required';
+  end if;
+  select m.id into v_membership
+  from public.memberships m
+  join public.membership_roles mr on mr.membership_id=m.id
+  join public.roles r on r.id=mr.role_id
+  where m.institution_id=p_institution_id and m.user_id=v_actor
+    and m.status='active' and r.key='institution_admin'
+  limit 1;
+  if v_membership is null then
+    raise exception using errcode='42501', message='institution_admin_role_required';
+  end if;
+  if jsonb_typeof(p_trace)<>'object'
+    or coalesce((p_trace->>'process_version'),'')<>'1.0.0'
+    or jsonb_typeof(p_trace->'datasets')<>'array'
+    or pg_catalog.pg_column_size(p_trace)>1048576
+    or p_trace::text ~* '"(password|access_token|refresh_token|token|secret|authorization|email|auth_user_id)"[[:space:]]*:' then
+    raise exception using errcode='22023', message='unsafe_or_invalid_import_trace';
+  end if;
+  if exists(select 1 from public.audit_logs a
+    where a.institution_id=p_institution_id and a.action='institution.import.batch_completed'
+      and a.entity_id=p_batch_id::text) then
+    return jsonb_build_object('ok',true,'duplicate',true);
+  end if;
+  insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
+  values(p_institution_id,v_actor,'institution.import.batch_completed','institution_import_batch',p_batch_id::text,p_trace);
+  return jsonb_build_object('ok',true,'duplicate',false);
+end;
+$$;
+
+create or replace function public.export_institution_import_trace(p_institution_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_allowed boolean;
+  v_result jsonb;
+begin
+  select exists(
+    select 1 from public.memberships m
+    join public.membership_roles mr on mr.membership_id=m.id
+    join public.roles r on r.id=mr.role_id
+    where m.institution_id=p_institution_id and m.user_id=v_actor
+      and m.status='active' and r.key='institution_admin'
+  ) into v_allowed;
+  if not v_allowed or coalesce(auth.jwt()->'app_metadata'->>'platform_role','')='superadmin' then
+    raise exception using errcode='42501', message='institution_admin_role_required';
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'batch_id',a.entity_id,'created_at',a.created_at,'trace',a.metadata
+  ) order by a.created_at),'[]'::jsonb)
+  into v_result
+  from public.audit_logs a
+  where a.institution_id=p_institution_id
+    and a.action='institution.import.batch_completed'
+    and a.entity_type='institution_import_batch';
+  return v_result;
+end;
+$$;
+
+create or replace function public.restore_institution_import_trace(
+  p_institution_id uuid,
+  p_trace jsonb,
+  p_source_checksum text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_allowed boolean;
+  v_item jsonb;
+  v_count integer := 0;
+begin
+  select exists(
+    select 1 from public.memberships m
+    join public.membership_roles mr on mr.membership_id=m.id
+    join public.roles r on r.id=mr.role_id
+    where m.institution_id=p_institution_id and m.user_id=v_actor
+      and m.status='active' and r.key='institution_admin'
+  ) into v_allowed;
+  if not v_allowed or coalesce(auth.jwt()->'app_metadata'->>'platform_role','')='superadmin' then
+    raise exception using errcode='42501', message='institution_admin_role_required';
+  end if;
+  if p_source_checksum !~ '^[0-9a-f]{64}$' or jsonb_typeof(p_trace)<>'array'
+    or pg_catalog.pg_column_size(p_trace)>1048576 then
+    raise exception using errcode='22023', message='invalid_import_trace_archive';
+  end if;
+  for v_item in select value from jsonb_array_elements(p_trace)
+  loop
+    if coalesce(v_item->>'batch_id','') !~ '^[0-9a-f-]{36}$'
+      or jsonb_typeof(v_item->'trace')<>'object'
+      or coalesce(v_item->'trace'->>'process_version','')<>'1.0.0'
+      or v_item->'trace'::text ~* '"(password|access_token|refresh_token|token|secret|authorization|email|auth_user_id)"[[:space:]]*:' then
+      raise exception using errcode='22023', message='unsafe_import_trace_entry';
+    end if;
+    if not exists(select 1 from public.audit_logs a
+      where a.institution_id=p_institution_id
+        and a.action='institution.import.batch_completed'
+        and a.entity_id=(v_item->>'batch_id')) then
+      insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
+      values(p_institution_id,v_actor,'institution.import.batch_completed','institution_import_batch',
+        v_item->>'batch_id',
+        (v_item->'trace') || jsonb_build_object(
+          'restored_from_checksum',p_source_checksum,
+          'original_created_at',v_item->>'created_at'
+        ));
+      v_count:=v_count+1;
+    end if;
+  end loop;
+  return jsonb_build_object('ok',true,'trace_batches_restored',v_count);
+end;
+$$;
+
+revoke all on function public.record_institution_import_trace(uuid,uuid,jsonb) from public,anon;
+revoke all on function public.export_institution_import_trace(uuid) from public,anon;
+revoke all on function public.restore_institution_import_trace(uuid,jsonb,text) from public,anon;
+grant execute on function public.record_institution_import_trace(uuid,uuid,jsonb) to authenticated;
+grant execute on function public.export_institution_import_trace(uuid) to authenticated;
+grant execute on function public.restore_institution_import_trace(uuid,jsonb,text) to authenticated;
