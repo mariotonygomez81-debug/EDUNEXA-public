@@ -33,7 +33,7 @@ const auditCsvCell = (value: unknown) => {
   return `"${text.replace(/"/g, '""')}"`;
 };
 
-export default function PlatformGovernancePanel({ mode = "all" }: { mode?: "all" | "audit" | "security" } = {}) {
+export default function PlatformGovernancePanel({ mode = "all", initialAuditSearch = "" }: { mode?: "all" | "audit" | "security"; initialAuditSearch?: string } = {}) {
   const [superadmins,setSuperadmins] = useState<Superadmin[]>([]);
   const [requests,setRequests] = useState<ChangeRequest[]>([]);
   const [events,setEvents] = useState<AuditEvent[]>([]);
@@ -45,7 +45,7 @@ export default function PlatformGovernancePanel({ mode = "all" }: { mode?: "all"
   const [message,setMessage] = useState("");
   const [loadError,setLoadError] = useState("");
   const [retryKeys,setRetryKeys] = useState<Record<string,string>>({});
-  const [auditSearch,setAuditSearch] = useState("");
+  const [auditSearch,setAuditSearch] = useState(initialAuditSearch);
   const [auditInstitution,setAuditInstitution] = useState("");
   const [auditAction,setAuditAction] = useState("");
   const [auditActor,setAuditActor] = useState("");
