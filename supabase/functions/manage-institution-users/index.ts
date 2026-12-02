@@ -372,7 +372,16 @@ Deno.serve(async (req: Request) => {
             failures.push(membership.id);
             continue;
           }
-          const remainingRoles = (membership.membership_roles ?? []).length - 1;
+          const { data: remainingRoleRows, error: remainingRoleError } = await admin.from("membership_roles")
+            .select("role_id").eq("membership_id", membership.id);
+          if (remainingRoleError) {
+            const { error: restoreRoleError } = await admin.from("membership_roles")
+              .insert({ membership_id: membership.id, role_id: targetRole.role_id });
+            failures.push(membership.id);
+            if (restoreRoleError) console.error("[institution-user-reset] failed to restore profile after role lookup error", { remainingRoleError, restoreRoleError, membershipId: membership.id });
+            continue;
+          }
+          const remainingRoles = remainingRoleRows?.length ?? 0;
           let membershipEnded = false;
           if (remainingRoles === 0) {
             const { data: updated, error: updateError } = await admin.from("memberships")
