@@ -24,11 +24,10 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
  if(academic.includes(dataset)&&!perms.has("institution.manage"))return result("Falta el permiso institution.manage.");
  if(dataset==="alumnos"&&!perms.has("students.manage"))return result("Falta el permiso students.manage.");
  if(["personal_institucional","tutores"].includes(dataset)&&!perms.has("memberships.manage"))return result("Falta el permiso memberships.manage.");
- if(["vinculos_tutor_alumno","asignaciones_personal_propuesta","personas_resumen"].includes(dataset)){
-  if(dataset==="vinculos_tutor_alumno"&&!perms.has("students.manage"))return result("Falta el permiso students.manage.");
-  if(dataset==="asignaciones_personal_propuesta"&&!perms.has("institution.manage"))return result("Falta el permiso institution.manage.");
-  return {ok:true,dataset,imported:0,skipped:0,deferred:rows.length,errors:[],message:dataset==="personas_resumen"?"Archivo consolidado de referencia: no se importa para evitar duplicar entidades.":dataset==="vinculos_tutor_alumno"?"Vínculos pendientes: se deben aplicar cuando las cuentas de tutores estén confirmadas y aprobadas.":"Asignaciones pendientes de revisión y asociación con membresías activas."};
- }
+ if(dataset==="vinculos_tutor_alumno"&&!perms.has("students.manage"))return result("Falta el permiso students.manage.");
+ if(dataset==="asignaciones_personal_propuesta"&&(!perms.has("institution.manage")||!perms.has("memberships.manage")))return result("Para asignar personal necesitás institution.manage y memberships.manage.");
+ if(dataset==="personas_resumen")return {ok:true,dataset,imported:0,skipped:0,deferred:rows.length,errors:[],message:"Archivo consolidado de referencia: no se importa para evitar duplicar entidades."};
+
  let imported=0,skipped=0,deferred=0;const errors:Outcome["errors"]=[];
  const fail=(i:number,msg:string)=>errors.push({row:i+2,message:msg});
  try{
@@ -101,6 +100,39 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     const start=(years??[]).find(y=>y.id===division.academic_year_id)?.starts_on??"2026-03-02";
     const {error:enrollmentError}=await supabase.rpc("create_student_enrollment",{p_institution_id:inst.id,p_student_id:student.id,p_division_id:division.id,p_enrolled_on:start});
     if(enrollmentError)fail(i,"Legajo creado; matrícula pendiente: "+enrollmentError.message.slice(0,120));
+   }
+  }else if(dataset==="vinculos_tutor_alumno"){
+   const {data:guardianData,error:guardianListError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list_guardians",slug}});
+   if(guardianListError||!Array.isArray(guardianData?.guardians))throw new Error("No se pudieron consultar los tutores activos de esta institución.");
+   const guardianByEmail=new Map<string,string>((guardianData.guardians as {id:string;email:string}[]).map(g=>[g.email.toLowerCase(),g.id]));
+   const {data:students}=await supabase.from("students").select("id,student_number").eq("institution_id",inst.id);
+   const studentByNumber=new Map((students??[]).map(s=>[s.student_number,s.id]));
+   for(let i=0;i<rows.length;i++){const r=rows[i],guardianId=guardianByEmail.get(clean(r.tutor_email).toLowerCase()),studentId=studentByNumber.get(clean(r.student_number));
+    if(!guardianId||!studentId){deferred++;fail(i,"Vínculo pendiente: tutor no activo/aprobado o alumno no importado.");continue;}
+    const {error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"link_guardian",slug,student_id:studentId,guardian_id:guardianId,can_view_grades:r.can_view_grades!=="false",can_view_attendance:r.can_view_attendance!=="false"}});
+    if(error)fail(i,"No se pudo vincular; verificá que la cuenta Tutor esté activa.");else imported++;
+   }
+  }else if(dataset==="asignaciones_personal_propuesta"){
+   const {data:userData,error:userListError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
+   if(userListError||!Array.isArray(userData?.users))throw new Error("No se pudo consultar el personal institucional.");
+   const members=(userData.users as {membership_id:string;email:string;status:string;role_keys:string[]}[]).filter(m=>m.status==="active");
+   const memberByEmail=new Map(members.map(m=>[m.email.toLowerCase(),m]));
+   const [{data:courseSubjects},{data:courses},{data:subjects},{data:divisions}]=await Promise.all([
+    supabase.from("course_subjects").select("id,course_id,subject_id").eq("institution_id",inst.id),
+    supabase.from("courses").select("id,grade_number").eq("institution_id",inst.id),
+    supabase.from("subjects").select("id,code").eq("institution_id",inst.id),
+    supabase.from("divisions").select("id,name,course_id").eq("institution_id",inst.id)]);
+   const gradeByCourse=new Map((courses??[]).map(c=>[c.id,c.grade_number]));
+   const subjectIdByCode=new Map((subjects??[]).map(s=>[s.code,s.id]));
+   for(let i=0;i<rows.length;i++){const r=rows[i],member=memberByEmail.get(clean(r.staff_email).toLowerCase()),type=clean(r.assignment_type),grade=Number(clean(r.course_code).slice(-2));
+    if(!member||!member.role_keys.includes(type)){deferred++;fail(i,"Asignación pendiente: el integrante debe tener membresía activa y perfil correspondiente.");continue;}
+    const division=(divisions??[]).find(d=>d.name===clean(r.division_code).slice(-1)&&gradeByCourse.get(d.course_id)===grade);
+    const subjectId=subjectIdByCode.get(clean(r.subject_code));
+    const courseSubject=(courseSubjects??[]).find(cs=>gradeByCourse.get(cs.course_id)===grade&&cs.subject_id===subjectId);
+    if(type==="prefect"&&!division){fail(i,"No se encontró la división indicada para el preceptor.");continue;}
+    if(type==="teacher"&&!courseSubject){fail(i,"No se encontró la materia del curso para el docente.");continue;}
+    const {error}=await supabase.rpc("assign_staff_to_structure",{p_institution_id:inst.id,p_membership_id:member.membership_id,p_assignment_type:type,p_division_id:division?.id??null,p_course_subject_id:courseSubject?.id??null});
+    if(error)fail(i,"No se pudo guardar la asignación.");else imported++;
    }
   }else if(dataset==="personal_institucional"||dataset==="tutores"){
    const batch=rows.slice(0,20);
