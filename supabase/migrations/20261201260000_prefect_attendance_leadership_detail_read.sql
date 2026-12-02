@@ -41,8 +41,9 @@ begin
     raise exception 'Authentication required' using errcode = '28000';
   end if;
 
-  if not private.can_supervise_attendance(p_institution_id) then
-    raise exception 'Attendance read permission required' using errcode = '42501';
+  if not private.can_supervise_attendance(p_institution_id)
+    or not private.has_institution_permission(p_institution_id, 'students.read') then
+    raise exception 'Attendance and student read permissions required' using errcode = '42501';
   end if;
 
   select s.division_id
