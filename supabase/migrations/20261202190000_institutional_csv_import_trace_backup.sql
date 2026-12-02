@@ -112,7 +112,7 @@ begin
     if coalesce(v_item->>'batch_id','') !~ '^[0-9a-f-]{36}$'
       or jsonb_typeof(v_item->'trace')<>'object'
       or coalesce(v_item->'trace'->>'process_version','')<>'1.0.0'
-      or v_item->'trace'::text ~* '"(password|access_token|refresh_token|token|secret|authorization|email|auth_user_id)"[[:space:]]*:' then
+      or (v_item->'trace')::text ~* '"(password|access_token|refresh_token|token|secret|authorization|email|auth_user_id)"[[:space:]]*:' then
       raise exception using errcode='22023', message='unsafe_import_trace_entry';
     end if;
     if not exists(select 1 from public.audit_logs a
