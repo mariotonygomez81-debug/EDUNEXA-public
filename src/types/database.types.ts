@@ -4908,8 +4908,8 @@ export type Database = {
       add_classroom_assignment_link: {
         Args: {
           p_assignment_id: string
-          p_reason?: string | null | null
-          p_request_id?: string | null | null
+          p_reason?: string | null
+          p_request_id?: string | null
           p_title: string
           p_url: string
         }
@@ -5125,7 +5125,7 @@ export type Database = {
         Args: {
           p_academic_year_id: string
           p_campus_id: string | null
-          p_capacity: number | null
+          p_capacity: number | null | null
           p_course_id: string
           p_institution_id: string
           p_name: string
@@ -5234,7 +5234,7 @@ export type Database = {
           p_description: string | null
           p_division_id: string
           p_institution_id: string
-          p_owner_membership_id: string | null
+          p_owner_membership_id: string
           p_title: string
         }
         Returns: string
@@ -6078,6 +6078,10 @@ export type Database = {
         Returns: Json
       }
       platform_get_audit_event: { Args: { p_event_id: string }; Returns: Json }
+      platform_get_workspace_director_dashboard: {
+        Args: { p_institution_id: string }
+        Returns: Json
+      }
       platform_invite_institution_admin: {
         Args: {
           p_idempotency_key: string
@@ -6700,22 +6704,22 @@ export type Database = {
       }
       save_education_level: {
         Args: {
-          p_code?: string | null
+          p_code?: string
           p_institution_id: string
-          p_level_id?: string | null
-          p_name?: string | null
-          p_sort_order?: number | null
+          p_level_id?: string
+          p_name?: string
+          p_sort_order?: number
         }
         Returns: string
       }
       save_education_orientation: {
         Args: {
-          p_code?: string | null
+          p_code?: string
           p_education_level_id: string
           p_institution_id: string
-          p_is_active?: boolean | null
-          p_name?: string | null
-          p_orientation_id?: string | null
+          p_is_active?: boolean
+          p_name?: string
+          p_orientation_id?: string
         }
         Returns: string
       }
@@ -6904,7 +6908,7 @@ export type Database = {
         Returns: undefined
       }
       update_teacher_owned_classroom: {
-        Args: { p_classroom_id: string; p_description: string | null; p_title: string }
+        Args: { p_classroom_id: string; p_description: string; p_title: string }
         Returns: undefined
       }
       update_virtual_classroom: {
