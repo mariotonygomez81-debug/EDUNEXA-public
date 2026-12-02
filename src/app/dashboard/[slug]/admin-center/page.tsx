@@ -17,6 +17,7 @@ const cards = [
   { title: "Documentación", detail: "Circulares, resoluciones y archivos.", href: "admin-documents", icon: FileText, tone: "slate" },
   { title: "Gestión administrativa", detail: "Trámites internos, seguimiento, vencimientos y registros de la institución.", href: "administrative", icon: ClipboardList, tone: "slate" },
   { title: "Importación masiva", detail: "Cargá padrones y estructura académica desde archivos CSV con validación por etapas.", href: "import", icon: Users, tone: "violet" },
+  { title: "Backup y restauración", detail: "Copias verificables y recuperación incremental de los datos de esta institución.", href: "backup", icon: ShieldCheck, tone: "slate" },
 ] as const;
 
 export default async function InstitutionAdminCenter({ params }: { params: Promise<{ slug: string }> }) {
