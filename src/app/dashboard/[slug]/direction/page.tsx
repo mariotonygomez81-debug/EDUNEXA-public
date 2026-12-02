@@ -154,7 +154,7 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
         {prefectRows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Fecha</th><th className="px-5 py-3">Curso / división</th><th className="px-5 py-3">Turno</th><th className="px-5 py-3">Estado</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{prefectRows.map(row=><tr key={row.id}>
-            <td className="px-5 py-3">{new Date(`${row.held_on}T12:00:00`).toLocaleDateString("es-AR")}</td>
+            <td className="px-5 py-3"><Link href={`/dashboard/${slug}/direction/prefect-attendance/${row.id}`} className="font-semibold text-violet-700 underline-offset-4 hover:underline">{new Date(`${row.held_on}T12:00:00`).toLocaleDateString("es-AR")} · Ver detalle</Link></td>
             <td className="px-5 py-3 font-medium">{courseNames.get(divisionRows?.find(d=>d.id===row.division_id)?.course_id ?? "") ?? "Curso"} · {divisionNames.get(row.division_id) ?? "División"}</td>
             <td className="px-5 py-3 text-slate-600">{row.period_label || "—"}</td>
             <td className="px-5 py-3"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{row.status==="open"?"Abierta":row.status==="closed"?"Cerrada":row.status}</span></td>
