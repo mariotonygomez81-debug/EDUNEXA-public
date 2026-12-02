@@ -320,7 +320,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(!guardianId||!studentId){deferred++;fail(i,"Vínculo pendiente: no se encontró la correspondencia externa del tutor o alumno, o el tutor aún no está activo.");continue;}
     const pair=studentId+"|"+guardianId;
     if(existingPairs.has(pair)){skipped++;continue;}
-    const {error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"link_guardian",slug,student_id:studentId,guardian_id:guardianId,can_view_grades:r.can_view_grades!=="false",can_view_attendance:r.can_view_attendance!=="false",is_primary:r.is_primary==="true"}});
+    const {error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"link_guardian",slug,student_id:studentId,guardian_id:guardianId,can_view_grades:r.can_view_grades!=="false",can_view_attendance:r.can_view_attendance!=="false",can_view_report_cards:r.can_view_report_cards==="true",is_primary:r.is_primary==="true"}});
     if(error)fail(i,"No se pudo vincular; verificá que la cuenta Tutor esté activa.");else{imported++;existingPairs.add(pair);}
    }
   }else if(dataset==="asignaciones_personal_propuesta"){
