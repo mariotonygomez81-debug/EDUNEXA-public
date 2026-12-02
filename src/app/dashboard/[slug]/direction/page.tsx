@@ -160,6 +160,7 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
     const common = [
       {title:"Seguimiento de alumnos",detail:"Consultar legajos y trayectorias escolares.",href:"students",permission:"students.read",icon:GraduationCap},
       {title:"Aulas virtuales",detail:"Supervisar espacios, materiales y actividades.",href:"classroom",permission:"classroom.read",icon:BookOpen},
+      {title:"Gestión administrativa",detail:"Consultar y dar seguimiento a trámites y registros institucionales.",href:"administrative",permission:"administrative_records.read",icon:ClipboardList},
     ];
     switch (membership?.director_subprofile) {
       case "secretaria":
