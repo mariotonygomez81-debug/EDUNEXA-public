@@ -81,7 +81,7 @@ export default async function PrefectAttendanceDetailPage({
     ]);
     const roleKeys = (roleRows ?? []).map(row => row.roles?.key);
     if (roleError || !roleKeys.some(role => role === "director" || role === "institution_admin") ||
-      !permissions.has("attendance.read") || !permissions.has("students.read)) redirect(`/dashboard/${slug}`);
+      !permissions.has("attendance.read") || !permissions.has("students.read")) redirect(`/dashboard/${slug}`);
   }
 
   const { error: auditError } = await rpc.rpc("audit_prefect_attendance_detail_read", {
@@ -121,8 +121,6 @@ export default async function PrefectAttendanceDetailPage({
   const marked = students.filter(student => records.has(student.id)).length;
   const statusCounts = new Map<string, number>();
   for (const record of recordRows ?? []) statusCounts.set(record.status, (statusCounts.get(record.status) ?? 0) + 1);
-  const summaryStatuses = ["present", "absent", "late", "justified", "early_departure", "half_absence"]
-    .filter(status => (statusCounts.get(status) ?? 0) > 0);
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
