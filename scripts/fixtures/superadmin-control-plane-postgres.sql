@@ -294,3 +294,19 @@ CREATE TABLE IF NOT EXISTS public.divisions (
   FOREIGN KEY(campus_id,institution_id) REFERENCES public.campuses(id,institution_id),
   FOREIGN KEY(academic_year_id,institution_id) REFERENCES public.academic_years(id,institution_id)
 );
+
+-- Minimal read model consumed by the authenticated Directivos dashboard E2E.
+-- Production schema and policies are owned by 20261125012000_create_prefect_independent_attendance.sql.
+CREATE TABLE IF NOT EXISTS public.prefect_attendance_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  division_id uuid NOT NULL,
+  held_on date NOT NULL,
+  period_label text,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','closed')),
+  created_by uuid,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (division_id,institution_id)
+    REFERENCES public.divisions(id,institution_id) ON DELETE CASCADE
+);
+GRANT SELECT ON public.prefect_attendance_sessions TO authenticated;
