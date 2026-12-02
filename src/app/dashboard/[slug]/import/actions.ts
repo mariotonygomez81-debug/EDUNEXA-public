@@ -124,17 +124,17 @@ async function persistImportTrace(
   const {data:guardianRows,error:guardianError}=await supabase.from("guardians").select("id,membership_id").eq("institution_id",institutionId);
   if(guardianError)throw new Error("No se pudieron resolver los tutores de la institución.");
   const guardianByMembership=new Map((guardianRows??[]).map(item=>[item.membership_id,item.id]));
-  const {data:links,error:linksError}=await supabase.from("student_guardians").select("student_id,guardian_id,is_primary,can_view_grades,can_view_attendance").eq("institution_id",institutionId);
+  const {data:links,error:linksError}=await supabase.from("student_guardians").select("student_id,guardian_id,is_primary,can_view_grades,can_view_attendance,can_view_report_cards").eq("institution_id",institutionId);
   if(linksError)throw new Error("No se pudieron consultar las relaciones tutor-alumno.");
   const linkByPair=new Map((links??[]).map(item=>[item.student_id+"|"+item.guardian_id,item]));
   for(const row of rows){
    const guardianExternal=clean(row.guardian_external_id),studentExternal=clean(row.student_external_id);
    const tutor=tutorMap.get(guardianExternal),student=studentMap.get(studentExternal);
    const membershipId=tutor?.target_id??"",guardianId=guardianByMembership.get(membershipId),studentId=student?.target_id??"";
-   if(!guardianExternal||!studentExternal||!membershipId||!guardianId||!studentId)continue;
+   if(!guardianExternal||!studentExternal||guardianExternal.includes("@")||studentExternal.includes("@")||guardianExternal.length>128||studentExternal.length>128||!membershipId||!guardianId||!studentId)continue;
    const link=linkByPair.get(studentId+"|"+guardianId);
    if(!link)continue;
-   mappings.push({source_external_id:guardianExternal+":"+studentExternal,source_guardian_external_id:guardianExternal,source_student_external_id:studentExternal,target_type:"student_guardian",target_id:studentId+":"+guardianId,target_membership_id:membershipId,target_guardian_id:guardianId,target_student_id:studentId,target_status:"linked",is_primary:link.is_primary,can_view_grades:link.can_view_grades,can_view_attendance:link.can_view_attendance});
+   mappings.push({source_external_id:guardianExternal+":"+studentExternal,source_guardian_external_id:guardianExternal,source_student_external_id:studentExternal,target_type:"student_guardian",target_id:studentId+":"+guardianId,target_membership_id:membershipId,target_guardian_id:guardianId,target_student_id:studentId,target_status:"linked",target_membership_status:"active",is_primary:link.is_primary,can_view_grades:link.can_view_grades,can_view_attendance:link.can_view_attendance,can_view_report_cards:link.can_view_report_cards});
   }
  } else if (dataset === "asignaciones_personal_propuesta") {
   const prior=await readInstitutionImportMappings(supabase,institutionId);
@@ -148,7 +148,7 @@ async function persistImportTrace(
    const staff=staffMap.get(staffExternal),division=divisionExternal?divisionMap.get(divisionExternal):undefined;
    const courseSubject=courseExternal&&subjectExternal?subjectMap.get(courseExternal+":"+subjectExternal):undefined;
    const membershipId=staff?.target_id??"",divisionId=division?.target_id??null,courseSubjectId=courseSubject?.target_id??null;
-   if(!staffExternal||!membershipId||!type)continue;
+   if(!staffExternal||staffExternal.includes("@")||staffExternal.length>128||!membershipId||!type)continue;
    const assignment=(assignments??[]).find(item=>item.membership_id===membershipId&&item.assignment_type===type&&(type==="prefect"?item.division_id===divisionId:item.course_subject_id===courseSubjectId));
    if(!assignment)continue;
    const today=new Date().toISOString().slice(0,10);
