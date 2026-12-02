@@ -335,11 +335,17 @@ export default function PlatformOperationsPanel({ institutions }: { institutions
                 </div>
               </details>
               <div className="mt-3 flex flex-wrap gap-2">
-                {item.status === "pending" && <button type="button" disabled={!!busy} onClick={() => void send(`/api/platform/copilot/plans/${item.id}/approve`, {}, true)} className="rounded-lg border border-emerald-300/20 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50">Aprobar plan (requiere otro Superadministrador)</button>}
+                {item.status === "pending" && <button type="button" disabled={!!busy} onClick={() => {
+                  const steps = (item.plan.steps ?? []).map((step, index) => `${index + 1}. ${step.system}/${step.action}`).join("\n");
+                  const resources = (item.plan.affectedResources ?? []).join(", ") || "No declarados";
+                  const accepted = window.confirm(`APROBACIÓN DE PLAN · ${item.id}\n\nResumen: ${item.plan.summary ?? item.instruction}\nRiesgo declarado: ${item.plan.risk ?? "alto"}\nRecursos afectados: ${resources}\nPasos propuestos:\n${steps || "Sin pasos declarados"}\n\nTu aprobación NO ejecuta el plan. Autoriza que otro Superadministrador distinto del solicitante pueda aprobarlo según las reglas del servidor. Revisá el detalle completo antes de continuar. ¿Confirmás tu aprobación?`);
+                  if (accepted) void send(`/api/platform/copilot/plans/${item.id}/approve`, {}, true);
+                }} className="rounded-lg border border-emerald-300/20 px-3 py-2 text-xs font-semibold text-emerald-200 disabled:opacity-50">Revisar y aprobar plan</button>}
                 {item.status === "approved" && <button type="button" disabled={!!busy} onClick={() => {
-                  const accepted = window.confirm("El plan ya fue aprobado por otro Superadministrador. ¿Ejecutar ahora las acciones GitHub allowlisted? Puede despachar CI y no es reversible.");
+                  const steps = (item.plan.steps ?? []).map((step, index) => `${index + 1}. ${step.system}/${step.action}`).join("\n");
+                  const accepted = window.confirm(`EJECUCIÓN DE PLAN APROBADO · ${item.id}\n\nRiesgo declarado: ${item.plan.risk ?? "alto"}\nModo: ${item.plan.executionMode ?? "review_only"}\nAcciones allowlisted:\n${steps || "Sin pasos declarados"}\n\nLa ejecución puede despachar CI y producir cambios en GitHub dentro de la rama autorizada. No opera sobre Supabase ni Render. Esta acción no se revierte automáticamente. ¿Confirmás la ejecución?`);
                   if (accepted) void send(`/api/platform/copilot/plans/${item.id}/execute`);
-                }} className="rounded-lg border border-cyan-300/20 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">Ejecutar plan aprobado</button>}
+                }} className="rounded-lg border border-cyan-300/20 px-3 py-2 text-xs font-semibold text-cyan-100 disabled:opacity-50">Revisar y ejecutar plan aprobado</button>}
               </div>
             </div>) : <p className="text-sm text-slate-500">Todavía no hay planes de Groq.</p>}
           </div>
