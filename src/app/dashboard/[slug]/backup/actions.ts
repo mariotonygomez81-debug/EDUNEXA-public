@@ -21,6 +21,22 @@ const TABLES = [
   "enrollments",
   "student_guardians",
   "staff_assignments",
+  "grading_periods",
+  "attendance_sessions",
+  "attendance_records",
+  "assessments",
+  "grade_records",
+  "virtual_classrooms",
+  "classroom_members",
+  "classroom_materials",
+  "assignments",
+  "submissions",
+  "announcements",
+  "conversations",
+  "conversation_members",
+  "messages",
+  "subscriptions",
+  "public_site_pages",
 ] as const;
 type TableName = typeof TABLES[number];
 const ORDER: TableName[] = [...TABLES];
