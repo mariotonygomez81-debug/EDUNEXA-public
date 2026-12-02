@@ -43,7 +43,8 @@ export default async function AdministrativeOffice({ params }: { params: Promise
     { title: "Habilitación de boletines", detail: "Acceso al circuito de revisión y publicación de boletines.", href: "report-cards", icon: FileText, enabled: permissions.has("grades.read") },
     { title: "Personal institucional", detail: "Consulta de usuarios y perfiles habilitados.", href: "users", icon: Users, enabled: permissions.has("memberships.manage") },
     { title: "Gestión administrativa", detail: "Trámites, documentación y registros internos.", href: "administrative", icon: FileText, enabled: permissions.has("administrative_records.read") },
-    { title: "Calendario académico", detail: "Consulta de fechas y períodos institucionales.", href: "settings/academic-calendar", icon: CalendarCheck, enabled: permissions.has("institution.manage") },
+    { title: "Archivo documental", detail: "Circulares, resoluciones y archivos institucionales privados.", href: "admin-documents", icon: FileText, enabled: permissions.has("admin_documents.read") },
+    { title: "Calendario académico", detail: "Consulta de fechas y períodos institucionales.", href: "settings/academic-calendar", icon: CalendarCheck, enabled: permissions.has("institution.manage") && (roles ?? []).some((row) => row.roles?.key === "institution_admin") },
   ].filter((item) => item.enabled);
   return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
     <div className="mx-auto max-w-6xl space-y-7">
