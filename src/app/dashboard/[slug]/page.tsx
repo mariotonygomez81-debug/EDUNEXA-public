@@ -104,8 +104,14 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
   const roleKeys = isSuperadminWorkspace
     ? []
     : (roleRows ?? []).map((row) => row.roles?.key).filter(Boolean) as string[];
+  const workspacePermissions = isSuperadminWorkspace
+    ? await platformRpc.rpc("platform_list_workspace_permissions", { p_institution_id: institution.id })
+    : null;
+  if (workspacePermissions?.error) redirect("/dashboard/platform");
   const permissions = isSuperadminWorkspace
-    ? new Set(["classroom.read","students.read","attendance.read","institution.read","reports.read","grades.read","administrative_records.read","administrative_records.manage","prefect_notes.manage","appointments.read","appointments.manage","messages.read","messages.manage","institution.manage","memberships.manage","academic_calendar.manage","admin_documents.read","announcements.manage","support.create"])
+    ? new Set(Array.isArray(workspacePermissions?.data)
+      ? workspacePermissions.data.filter((value): value is string => typeof value === "string")
+      : [])
     : await getMembershipPermissions(supabase, membership!.id);
   const superadminModuleHrefs = new Set(["teaching", "prefect", "student", "portal", "direction", "administrative", "admin-center"]);
   const visibleModules = modules.filter((module) =>
