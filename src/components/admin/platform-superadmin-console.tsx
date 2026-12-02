@@ -584,6 +584,12 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
           <a href="#platform-institution-admins" className="inline-flex items-center gap-2 rounded-xl border border-cyan-200/30 bg-cyan-200/10 px-3 py-2 text-xs font-bold text-cyan-100 transition hover:bg-cyan-200/15"><Users size={14}/> Administración de colegios <ArrowUpRight size={13}/></a>
         </div>
       </div>
+      <div className="relative mt-8 grid gap-3 border-t border-white/10 pt-6 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric label="Plataformas registradas" value={loadError ? "—" : institutions.length} detail="Instituciones visibles según RLS" icon={Building2}/>
+        <Metric label="Plataformas activas" value={loadError ? "—" : active} detail="Estado activo en el registro" icon={CheckCircle2}/>
+        <Metric label="Plataformas suspendidas" value={loadError ? "—" : suspended} detail="Requieren seguimiento" icon={ShieldAlert}/>
+        <Metric label="Otros estados" value={loadError ? "—" : other} detail="Pendientes o inactivas" icon={Activity}/>
+      </div>
     </section>
 
     <section id="platform-tools" className="scroll-mt-6 space-y-5 rounded-3xl border border-white/10 bg-slate-900/35 p-4 sm:p-6">
@@ -648,12 +654,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
 
     <SuperadminWorkspaceSelector institutions={institutions} />
 
-    <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <Metric label="Plataformas registradas" value={loadError ? "—" : institutions.length} detail="Instituciones visibles según RLS" icon={Building2}/>
-      <Metric label="Plataformas activas" value={loadError ? "—" : active} detail="Estado activo en el registro" icon={CheckCircle2}/>
-      <Metric label="Plataformas suspendidas" value={loadError ? "—" : suspended} detail="Requieren seguimiento" icon={ShieldAlert}/>
-      <Metric label="Otros estados" value={loadError ? "—" : other} detail="Pendientes o inactivas" icon={Activity}/>
-    </section>
+
 
     {loadError && <div role="alert" className="flex gap-3 rounded-2xl border border-amber-300/20 bg-amber-300/10 p-4 text-sm text-amber-100"><AlertTriangle className="mt-0.5 shrink-0" size={18}/><div><strong className="block">Inventario global no disponible</strong><span className="mt-1 block text-amber-100/80">{loadError} Para habilitar la lectura multiplataforma se necesita una política/RPC auditada para el rol global.</span></div></div>}
 
