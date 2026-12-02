@@ -22,7 +22,7 @@ export default async function InstitutionBackupPage({ params }: { params: Promis
 
   const permissions = await getMembershipPermissions(supabase, membership.id);
   const { data: roleRows } = await supabase.from("membership_roles")
-    .select("roles(key)").eq("membership_id", membership.id);
+    .select("roles(key)").eq("membership_id", membership.id).eq("institution_id", institution.id);
   const isInstitutionAdmin = (roleRows ?? []).some((row) => {
     const role = Array.isArray(row.roles) ? row.roles[0] : row.roles;
     return role?.key === "institution_admin";
