@@ -185,6 +185,11 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
   if (roleKeys.some((role) => ["institution_admin","administrative","director","prefect","guardian"].includes(role))) {
     addQuick(roleKeys.includes("guardian") ? "Mi perfil de tutor" : "Mi perfil", "Foto, nombre visible y datos de contacto", "profile", "profile", "quick-mint");
   }
+  if (roleKeys.includes("guardian")) {
+    addQuick("Mis citaciones", "Consultar entrevistas y responder solicitudes", "appointments", "appointments", "quick-orange");
+    addQuick("Mensajes", "Conversaciones con docentes y equipo institucional", "messages", "messages", "quick-cyan");
+    addQuick("Comunicados", "Leer novedades y avisos del colegio", "announcements", "announcements", "quick-violet");
+  }
   if (roleKeys.includes("student")) {
     addQuick("Mi perfil de alumno", "Fotografía, avatar y datos personales", "student/profile", "profile", "quick-mint");
   }
