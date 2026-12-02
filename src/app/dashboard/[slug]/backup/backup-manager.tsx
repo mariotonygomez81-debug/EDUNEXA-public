@@ -18,6 +18,10 @@ type Preview = {
   import_summary: null | { batches:number; first_recorded_at:string|null; last_recorded_at:string|null; source_rows:number; imported:number; skipped:number; pending:number; errors:number; mapping_count:number; by_dataset:Record<string,{source_rows:number;imported:number;skipped:number;pending:number;errors:number}> };
   can_restore: boolean;
   policy: string;
+  correspondence_report: {
+    groups: Record<string, Array<Record<string, unknown>>>;
+    totals: { total: number; current: number; missing: number; conflicts: number };
+  };
 };
 
 export default function InstitutionBackupManager({ slug, institutionName }: { slug: string; institutionName: string }) {
@@ -73,6 +77,41 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
     } catch {
       setError("La restauración no pudo completarse. Consultá la auditoría antes de reintentar.");
     } finally { setBusy(null); }
+  }
+
+
+  function downloadCorrespondence(format: "json" | "csv") {
+    if (!preview) return;
+    const report = preview.correspondence_report;
+    const rows = Object.entries(report.groups).flatMap(([group, items]) => items.map(item => ({ categoria: group, ...item })));
+    let content = "";
+    let mime = "";
+    let extension = format;
+    if (format === "json") {
+      content = JSON.stringify({
+        format: "EDUNEXA_BACKUP_CORRESPONDENCE_REPORT",
+        institution_slug: slug,
+        generated_at: new Date().toISOString(),
+        totals: report.totals,
+        groups: report.groups,
+        privacy: "Sin correos electrónicos ni identificadores Auth.",
+      }, null, 2);
+      mime = "application/json;charset=utf-8";
+    } else {
+      const keys = [...new Set(rows.flatMap(row => Object.keys(row)))];
+      const cell = (value: unknown) => {
+        const text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+        return '"' + text.replace(/"/g, '""') + '"';
+      };
+      content = [keys.map(cell).join(","), ...rows.map(row => keys.map(key => cell(row[key])).join(","))].join("\r\n");
+      mime = "text/csv;charset=utf-8";
+    }
+    const blob = new Blob(["\uFEFF", content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `EDUNEXA-correspondencias-${slug}-${new Date().toISOString().slice(0,10)}.${extension}`;
+    document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
   }
 
   const totalRows = preview ? Object.values(preview.counts).reduce((sum, count) => sum + count, 0) : 0;
@@ -136,6 +175,69 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
             {Object.entries(preview.import_summary.by_dataset).map(([dataset,counts]) => <div key={dataset} className="flex justify-between gap-3 border-b border-slate-100 py-1"><span className="text-slate-600">{dataset.replaceAll("_"," ")}</span><span className="text-right text-xs tabular-nums">+{counts.imported} · omitidas {counts.skipped} · pendientes {counts.pending} · errores {counts.errors}</span></div>)}
           </div>
         </div>}
+
+        <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Correspondencias externas e internas</p>
+              <p className="mt-1 text-sm text-slate-600">Comparación de solo lectura con los registros actuales de esta institución. No se modifican datos.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => downloadCorrespondence("json")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Descargar JSON</button>
+              <button type="button" onClick={() => downloadCorrespondence("csv")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Descargar CSV</button>
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-lg bg-slate-50 p-3"><p className="text-xs text-slate-500">Correspondencias</p><p className="text-xl font-bold tabular-nums">{preview.correspondence_report.totals.total}</p></div>
+            <div className="rounded-lg bg-emerald-50 p-3"><p className="text-xs text-emerald-700">Vigentes</p><p className="text-xl font-bold tabular-nums text-emerald-800">{preview.correspondence_report.totals.current}</p></div>
+            <div className="rounded-lg bg-amber-50 p-3"><p className="text-xs text-amber-700">Referencias faltantes</p><p className="text-xl font-bold tabular-nums text-amber-800">{preview.correspondence_report.totals.missing}</p></div>
+            <div className="rounded-lg bg-red-50 p-3"><p className="text-xs text-red-700">Conflictos</p><p className="text-xl font-bold tabular-nums text-red-800">{preview.correspondence_report.totals.conflicts}</p></div>
+          </div>
+          {([
+            ["alumnos", "Alumnos"],
+            ["tutores", "Tutores"],
+            ["vinculos_tutor_alumno", "Vínculos tutor-alumno"],
+            ["asignaciones_personal", "Personal y asignaciones"],
+          ] as const).map(([key, title]) => {
+            const items = preview.correspondence_report.groups[key] ?? [];
+            return <details key={key} className="mt-3 rounded-lg border border-slate-200">
+              <summary className="cursor-pointer px-3 py-3 text-sm font-semibold text-slate-800">{title} · {items.length} correspondencias</summary>
+              <div className="space-y-3 border-t border-slate-100 p-3">
+                {items.length === 0 && <p className="text-sm text-slate-500">No hay correspondencias registradas en esta categoría.</p>}
+                {items.map((item, index) => <article key={String(item.lote ?? "") + ":" + String(item.identificador_externo ?? "") + ":" + index} className="rounded-lg bg-slate-50 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">ID externo: <span className="font-mono font-normal">{String(item.identificador_externo ?? "—")}</span></p>
+                    <span className={`rounded-full px-2 py-1 text-xs font-semibold ${item.estado_revision === "vigente" ? "bg-emerald-100 text-emerald-800" : item.estado_revision === "conflicto" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-800"}`}>{String(item.estado_revision ?? "sin revisar")}</span>
+                  </div>
+                  <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
+                    {([
+                      ["ID interno", item.id_destino],
+                      ["ID membresía", item.id_membresia],
+                      ["ID alumno", item.id_alumno],
+                      ["ID relación/tutor", item.id_tutor_relacion],
+                      ["ID asignación", item.id_asignacion],
+                      ["Perfil", item.perfil],
+                      ["Estado membresía", item.estado_membresia],
+                      ["Estado alumno", item.estado_alumno],
+                      ["Estado relación", item.estado_relacion],
+                      ["Estado asignación", item.estado_asignacion],
+                      ["Tipo asignación", item.tipo_asignacion],
+                      ["División", item.division_id],
+                      ["Materia/curso", item.materia_curso_id],
+                      ["Inicio / fin", [item.inicio, item.fin].filter(Boolean).join(" — ")],
+                      ["Referencias externas", item.referencias_externas],
+                      ["Permisos de relación", item.permisos_relacion],
+                    ] as const).filter(([, value]) => value !== null && value !== undefined && value !== "").map(([label, value]) =>
+                      <div key={label} className="flex min-w-0 gap-2"><dt className="shrink-0 text-slate-500">{label}:</dt><dd className="break-all font-medium text-slate-800">{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>
+                    )}
+                  </dl>
+                  <p className="mt-2 text-xs text-slate-600">{String(item.detalle_revision ?? "")}</p>
+                </article>)}
+              </div>
+            </details>;
+          })}
+          <p className="mt-3 text-xs text-slate-500">El informe no contiene correos electrónicos ni IDs Auth. Los identificadores externos inválidos o que parezcan correos se omiten.</p>
+        </div>
         <p className="mt-4 text-sm leading-6 text-slate-700">{preview.policy}</p>
         <p className="mt-2 break-all text-xs text-slate-500">SHA-256: {preview.checksum}</p>
         {preview.can_restore ? <>
