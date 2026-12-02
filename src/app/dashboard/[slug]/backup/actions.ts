@@ -110,7 +110,7 @@ type Archive = {
   profile_snapshots: JsonRow[];
   import_trace?: JsonRow[];
   import_summary?: ImportSummary;
-  manifest: { checksum_sha256: string; counts: Record<string, number>; excluded: string[] };
+  manifest: { checksum_sha256: string; counts: Record<string, number>; import_summary?: ImportSummary; excluded: string[] };
 };
 
 function archivePayload(archive: Archive) {
@@ -266,6 +266,7 @@ export async function exportInstitutionBackup(slug: string) {
       manifest: {
         checksum_sha256: checksum,
         counts,
+        import_summary: importSummary,
         excluded: ["contraseñas", "tokens", "sesiones", "secretos", "credenciales Auth", "archivos privados binarios y sus rutas de almacenamiento", "perfiles globales no vinculados a esta institución", "identificadores externos de facturación", "historial de auditoría preexistente"],
       },
     };
