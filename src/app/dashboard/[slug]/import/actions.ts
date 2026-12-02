@@ -165,7 +165,8 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
 type PreflightRow = Record<string, string>;
 type PreflightInput = Record<string, PreflightRow[]>;
 type PreflightBucket = "importable" | "skipped" | "deferred" | "blocked";
-type PreflightReport = { ok:false; message:string; datasets:PreflightDataset[] } | { ok:true; institution:string; generated_at:string; expected_files:number; loaded_files:number; missing_files:string[]; permissions:{institution_manage:boolean;students_manage:boolean;memberships_manage:boolean}; totals:{files:number;rows:number;importable:number;skipped:number;deferred:number;blocked:number}; datasets:PreflightDataset[]; user_reset_context:{active:number;invited:number;suspended:number;ended:number;note:string}; limitations:string[] };\ntype PreflightDataset = {
+type PreflightReport = { ok:false; message:string; datasets:PreflightDataset[] } | { ok:true; institution:string; generated_at:string; expected_files:number; loaded_files:number; missing_files:string[]; permissions:{institution_manage:boolean;students_manage:boolean;memberships_manage:boolean}; totals:{files:number;rows:number;importable:number;skipped:number;deferred:number;blocked:number}; datasets:PreflightDataset[]; user_reset_context:{active:number;invited:number;suspended:number;ended:number;note:string}; limitations:string[] };
+type PreflightDataset = {
   key: string; label: string; total: number;
   importable: number; skipped: number; deferred: number; blocked: number;
   issues: { row: number; status: PreflightBucket; message: string }[];
@@ -240,12 +241,14 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
       userLookupAvailable = true;
     }
   }
-  const activeGuardians = new Set<string>();\n  const guardianIdsByEmail = new Map<string,string>();
+  const activeGuardians = new Set<string>();
+  const guardianIdsByEmail = new Map<string,string>();
   if (perms.has("students.manage")) {
     const { data, error } = await supabase.functions.invoke("manage-institution-users",{body:{action:"list_guardians",slug}});
     if (!error && Array.isArray(data?.guardians)) for (const guardian of data.guardians as {id?:string;email?:string}[]) { const email=(guardian.email??"").toLowerCase(); if(email){activeGuardians.add(email);if(guardian.id)guardianIdsByEmail.set(email,guardian.id);} }
   }
-  const existingEmails = new Set(institutionalUsers.map(u=>u.email).filter(Boolean));\n  const memberByEmail = new Map(institutionalUsers.map(u=>[u.email,u]));
+  const existingEmails = new Set(institutionalUsers.map(u=>u.email).filter(Boolean));
+  const memberByEmail = new Map(institutionalUsers.map(u=>[u.email,u]));
   const roleKeys = new Set(["teacher","prefect","student","guardian","director","administrative","institution_admin"]);
   const summaries: PreflightDataset[] = [];
   const planned = (key:string) => input[key] ?? [];
@@ -262,7 +265,13 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   const levelByCode = new Map(levels.map(l=>[l.code,l]));
   const subjectByCode = new Map(subjects.map(s=>[s.code,s]));
   const campusByCode = new Map(campuses.map(c=>[c.code,c]));
-  const studentNumbers = new Set(students.map(s=>s.student_number).filter(Boolean));\n  const studentIdsByNumber = new Map(students.map(s=>[s.student_number,s.id]));\n  const guardianLinksQuery = perms.has("students.manage")\n    ? await supabase.from("student_guardians").select("student_id,guardian_id").eq("institution_id",institution.id)\n    : { data: [], error: null };\n  if (guardianLinksQuery.error) return fail("No se pudieron consultar los vínculos tutor-alumno existentes.");\n  const existingGuardianLinks = new Set((guardianLinksQuery.data??[]).map(link=>link.student_id+"|"+link.guardian_id));
+  const studentNumbers = new Set(students.map(s=>s.student_number).filter(Boolean));
+  const studentIdsByNumber = new Map(students.map(s=>[s.student_number,s.id]));
+  const guardianLinksQuery = perms.has("students.manage")
+    ? await supabase.from("student_guardians").select("student_id,guardian_id").eq("institution_id",institution.id)
+    : { data: [], error: null };
+  if (guardianLinksQuery.error) return fail("No se pudieron consultar los vínculos tutor-alumno existentes.");
+  const existingGuardianLinks = new Set((guardianLinksQuery.data??[]).map(link=>link.student_id+"|"+link.guardian_id));
   const courseForRow = (r:PreflightRow) => {
     const levelCode = r.course_level_code || plannedCourse.get(r.course_code)?.level_code || "";
     const grade = Number(r.course_grade_number || plannedCourse.get(r.course_code)?.grade_number || 0);
