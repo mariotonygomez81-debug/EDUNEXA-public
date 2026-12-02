@@ -15,6 +15,7 @@ const cards = [
   { title: "Aulas virtuales", detail: "Supervisión de espacios de aprendizaje.", href: "classroom", icon: BookOpen, tone: "indigo" },
   { title: "Comunicaciones", detail: "Anuncios y mensajes institucionales.", href: "announcements", icon: FileText, tone: "rose" },
   { title: "Documentación", detail: "Circulares, resoluciones y archivos.", href: "admin-documents", icon: FileText, tone: "slate" },
+  { title: "Gestión administrativa", detail: "Trámites internos, seguimiento, vencimientos y registros de la institución.", href: "administrative", icon: ClipboardList, tone: "slate" },
 ] as const;
 
 export default async function InstitutionAdminCenter({ params }: { params: Promise<{ slug: string }> }) {
@@ -75,6 +76,7 @@ export default async function InstitutionAdminCenter({ params }: { params: Promi
     if (card.href === "students") return permissions.has("students.read");
     if (card.href === "grades" || card.href === "report-cards") return permissions.has("grades.read");
     if (card.href === "classroom") return permissions.has("classroom.read");
+    if (card.href === "administrative") return permissions.has("administrative_records.read");
     if (card.href === "announcements") return permissions.has("announcements.manage") || permissions.has("institution.read");
     return permissions.has("admin_documents.read");
   });
