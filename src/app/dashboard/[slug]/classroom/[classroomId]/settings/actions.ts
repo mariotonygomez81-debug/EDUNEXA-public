@@ -28,7 +28,7 @@ export async function updateTeacherOwnedClassroom(formData: FormData): Promise<C
   const { error } = await supabase.rpc("update_teacher_owned_classroom", {
     p_classroom_id: classroomId,
     p_title: title,
-    p_description: description || null,
+    p_description: description,
   });
   if (error) return { ok: false, message: "No se pudieron guardar los cambios. Solo el docente titular puede modificar estos datos." };
 
