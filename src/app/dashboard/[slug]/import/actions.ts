@@ -165,7 +165,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
 type PreflightRow = Record<string, string>;
 type PreflightInput = Record<string, PreflightRow[]>;
 type PreflightBucket = "importable" | "skipped" | "deferred" | "blocked";
-type PreflightReport = { ok:false; message:string; datasets:PreflightDataset[] } | { ok:true; institution:string; generated_at:string; expected_files:number; loaded_files:number; missing_files:string[]; permissions:{institution_manage:boolean;students_manage:boolean;memberships_manage:boolean}; totals:{files:number;rows:number;importable:number;skipped:number;deferred:number;blocked:number}; datasets:PreflightDataset[]; user_reset_context:{available:boolean;active:number;invited:number;suspended:number;ended:number;note:string}; limitations:string[] };
+type PreflightReport = { ok:false; message:string; datasets:PreflightDataset[] } | { ok:true; institution:string; generated_at:string; expected_files:number; loaded_files:number; missing_files:string[]; permissions:{institution_manage:boolean;students_manage:boolean;memberships_manage:boolean}; totals:{files:number;rows:number;importable:number;skipped:number;deferred:number;blocked:number}; datasets:PreflightDataset[]; user_reset_context:{available:boolean;active:number;invited:number;suspended:number;ended:number;protected_global_accounts:number;note:string}; limitations:string[] };
 type PreflightDataset = {
   key: string; label: string; total: number;
   importable: number; skipped: number; deferred: number; blocked: number;
@@ -234,11 +234,19 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
     : { data: [], error: null };
   if (studentsQ.error) return fail("No se pudieron consultar los legajos existentes.");
   const students=studentsQ.data??[];
-  const membershipsQ = perms.has("memberships.manage")
-    ? await supabase.from("memberships").select("id,user_id,status").eq("institution_id",institution.id)
-    : { data: [], error: null };
-  if (membershipsQ.error) return fail("No se pudieron consultar las membresías institucionales.");
-  const memberships=membershipsQ.data??[];
+  let resetPreview: {active:number;invited:number;suspended:number;protected_global_accounts:number}|null = null;
+  if (perms.has("memberships.manage")) {
+    const { data, error } = await supabase.functions.invoke("manage-institution-users",{
+      body:{action:"reset_preview",slug,reset_scope:"all"},
+    });
+    if (error || !data?.preview) return fail("No se pudo consultar el alcance exacto del reseteo institucional. El informe no mostrará cifras aproximadas.");
+    resetPreview = {
+      active:Number(data.preview.active??0),
+      invited:Number(data.preview.invited??0),
+      suspended:Number(data.preview.suspended??0),
+      protected_global_accounts:Number(data.protected_global_accounts??0),
+    };
+  }
 
   let institutionalUsers: {email:string;status:string;role_keys:string[]}[] = [];
   let userLookupAvailable = false;
@@ -388,14 +396,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   };
   for (const def of preflightDefs) if(selected.has(def.key)) addSummary(def.key,input[def.key]??[]);
 
-  const membershipCounts = memberships.filter(m=>m.user_id!==user.id).reduce((acc,m)=>{
-    const status=m.status as string;
-    if(status==="active")acc.active++;
-    else if(status==="invited")acc.invited++;
-    else if(status==="suspended")acc.suspended++;
-    else if(status==="ended")acc.ended++;
-    return acc;
-  },{active:0,invited:0,suspended:0,ended:0});
+
   const totals=summaries.reduce((acc,item)=>({
     files:acc.files+1,rows:acc.rows+item.total,importable:acc.importable+item.importable,
     skipped:acc.skipped+item.skipped,deferred:acc.deferred+item.deferred,blocked:acc.blocked+item.blocked,
@@ -405,7 +406,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
     expected_files:14, loaded_files:selected.size, missing_files:preflightDefs.filter(d=>!selected.has(d.key)).map(d=>d.key+".csv"),
     permissions:{institution_manage:perms.has("institution.manage"),students_manage:perms.has("students.manage"),memberships_manage:perms.has("memberships.manage")},
     totals, datasets:summaries,
-    user_reset_context:{available:perms.has("memberships.manage"),...membershipCounts, note:"El reseteo solo finaliza membresías institucionales. No elimina alumnos, estructura académica ni historiales; el informe vuelve a detectar duplicados aunque se hayan reseteado usuarios. La membresía del administrador que consulta queda excluida."},
+    user_reset_context:{available:Boolean(resetPreview),active:resetPreview?.active??0,invited:resetPreview?.invited??0,suspended:resetPreview?.suspended??0,ended:0,protected_global_accounts:resetPreview?.protected_global_accounts??0,note:"El alcance coincide con el previsualizador del reseteo: excluye tu cuenta y las cuentas globales Superadministrador. Solo finaliza membresías de esta institución; no elimina cuentas Auth, alumnos, estructura académica ni historiales."},
     limitations:[...(!userLookupAvailable?["No se pudo consultar el padrón de usuarios de la institución; las invitaciones quedan diferidas para evitar duplicados."]:[]),
       "Las cuentas Auth globales que no tienen membresía en esta institución no se pueden descartar desde este informe.",
       "El preinforme es una fotografía de solo lectura; el estado puede cambiar antes de una importación posterior.",
