@@ -5616,6 +5616,24 @@ export type Database = {
           role_keys: string[]
         }[]
       }
+      list_my_child_assignment_progress: {
+        Args: { p_institution_id: string; p_student_id: string }
+        Returns: {
+          assignment_id: string
+          assignment_title: string
+          can_view_grade: boolean
+          classroom_id: string
+          classroom_title: string
+          due_at: string
+          max_score: number
+          published_at: string
+          review_status: string
+          score: number
+          subject_name: string
+          submitted: boolean
+          submitted_at: string
+        }[]
+      }
       list_my_conversations: {
         Args: { p_institution_id: string }
         Returns: {
