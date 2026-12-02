@@ -97,9 +97,10 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     const division=(divisions??[]).find(d=>d.name===divName&&courseGrade.get(d.course_id)===grade);if(!division){fail(i,"División no encontrada. Importá antes cursos y divisiones.");continue;}
     const {data:student,error}=await supabase.from("students").insert({institution_id:inst.id,student_number:number,first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null,status:"active"}).select("id").single();
     if(error||!student){fail(i,"No se pudo crear el legajo.");continue;}
+    known.add(number); imported++;
     const start=(years??[]).find(y=>y.id===division.academic_year_id)?.starts_on??"2026-03-02";
     const {error:enrollmentError}=await supabase.rpc("create_student_enrollment",{p_institution_id:inst.id,p_student_id:student.id,p_division_id:division.id,p_enrolled_on:start});
-    if(enrollmentError){fail(i,"Legajo creado; matrícula pendiente: "+enrollmentError.message.slice(0,120));imported++;}else{known.add(number);imported++;}
+    if(enrollmentError)fail(i,"Legajo creado; matrícula pendiente: "+enrollmentError.message.slice(0,120));
    }
   }else if(dataset==="personal_institucional"||dataset==="tutores"){
    const batch=rows.slice(0,20);
