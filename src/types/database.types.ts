@@ -6908,7 +6908,7 @@ export type Database = {
         Returns: undefined
       }
       update_teacher_owned_classroom: {
-        Args: { p_classroom_id: string; p_description: string; p_title: string }
+        Args: { p_classroom_id: string; p_description: string | null; p_title: string }
         Returns: undefined
       }
       update_virtual_classroom: {
