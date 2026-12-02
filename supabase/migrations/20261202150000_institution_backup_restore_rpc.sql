@@ -1,0 +1,166 @@
+-- Tenant-scoped institutional restore.
+-- Repository migration only; do not apply to hosted Supabase without explicit authorization.
+-- Restores only missing institutional rows. Auth users, membership status and global profiles are never created or changed.
+
+create or replace function public.restore_institution_backup(
+  p_institution_id uuid,
+  p_archive jsonb,
+  p_checksum text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_slug text;
+  v_membership_id uuid;
+  v_count bigint;
+  v_counts jsonb := '{}'::jsonb;
+  v_table text;
+  v_expected text[] := array[
+    'campuses','academic_years','education_levels','courses','subjects','divisions',
+    'course_subjects','students','guardians','enrollments','student_guardians','staff_assignments'
+  ];
+  v_row jsonb;
+  v_membership jsonb;
+  v_role jsonb;
+begin
+  if v_actor is null or coalesce(auth.jwt()->'app_metadata'->>'platform_role','') = 'superadmin' then
+    raise exception using errcode='42501', message='institution_admin_session_required';
+  end if;
+  if p_checksum is null or p_checksum !~ '^[0-9a-f]{64}$'
+    or jsonb_typeof(p_archive) <> 'object'
+    or p_archive->>'format' <> 'EDUNEXA_INSTITUTION_BACKUP'
+    or p_archive->>'schema_version' <> '1.0.0'
+    or (p_archive->'institution'->>'id')::uuid is distinct from p_institution_id
+    or jsonb_typeof(p_archive->'data') <> 'object' then
+    raise exception using errcode='22023', message='invalid_institution_backup_archive';
+  end if;
+
+  select i.slug into v_slug from public.institutions i
+    where i.id=p_institution_id and i.status='active';
+  if v_slug is null then
+    raise exception using errcode='P0002', message='institution_not_found';
+  end if;
+
+  select m.id into v_membership_id
+  from public.memberships m
+  join public.membership_roles mr on mr.membership_id=m.id
+  join public.roles r on r.id=mr.role_id
+  where m.institution_id=p_institution_id and m.user_id=v_actor
+    and m.status='active' and r.key='institution_admin'
+  limit 1;
+  if v_membership_id is null then
+    raise exception using errcode='42501', message='institution_admin_role_required';
+  end if;
+
+  -- Every archived membership must still resolve to the exact same Auth identity.
+  if jsonb_typeof(p_archive->'memberships') <> 'array' then
+    raise exception using errcode='22023', message='backup_memberships_missing';
+  end if;
+  for v_membership in select value from jsonb_array_elements(p_archive->'memberships')
+  loop
+    if (v_membership->>'institution_id')::uuid is distinct from p_institution_id
+      or not exists (
+        select 1 from public.memberships m
+        where m.id=(v_membership->>'id')::uuid
+          and m.institution_id=p_institution_id
+          and m.user_id=(v_membership->>'user_id')::uuid
+      ) then
+      raise exception using errcode='23503', message='archived_membership_identity_not_present';
+    end if;
+  end loop;
+
+  -- Verify that the profile snapshots refer only to users already linked to this tenant.
+  if jsonb_typeof(p_archive->'profile_snapshots') <> 'array' then
+    raise exception using errcode='22023', message='backup_profiles_missing';
+  end if;
+  for v_row in select value from jsonb_array_elements(p_archive->'profile_snapshots')
+  loop
+    if not exists (
+      select 1 from public.memberships m
+      where m.institution_id=p_institution_id and m.user_id=(v_row->>'id')::uuid
+    ) then
+      raise exception using errcode='23503', message='profile_snapshot_outside_institution';
+    end if;
+  end loop;
+
+  -- Validate all data arrays and institution boundaries before making any changes.
+  foreach v_table in array v_expected loop
+    if jsonb_typeof(p_archive->'data'->v_table) <> 'array' then
+      raise exception using errcode='22023', message='backup_table_missing: ' || v_table;
+    end if;
+    for v_row in select value from jsonb_array_elements(p_archive->'data'->v_table)
+    loop
+      if (v_row->>'institution_id')::uuid is distinct from p_institution_id then
+        raise exception using errcode='42501', message='cross_institution_row_blocked: ' || v_table;
+      end if;
+    end loop;
+  end loop;
+
+  insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
+  values(p_institution_id,v_actor,'institution.backup.restore_started','institution_backup',p_checksum,
+    jsonb_build_object('checksum_sha256',p_checksum,'source_created_at',p_archive->>'created_at'));
+
+  insert into public.campuses select * from jsonb_populate_recordset(null::public.campuses,p_archive->'data'->'campuses') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('campuses',v_count);
+  insert into public.academic_years select * from jsonb_populate_recordset(null::public.academic_years,p_archive->'data'->'academic_years') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('academic_years',v_count);
+  insert into public.education_levels select * from jsonb_populate_recordset(null::public.education_levels,p_archive->'data'->'education_levels') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('education_levels',v_count);
+  insert into public.courses select * from jsonb_populate_recordset(null::public.courses,p_archive->'data'->'courses') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('courses',v_count);
+  insert into public.subjects select * from jsonb_populate_recordset(null::public.subjects,p_archive->'data'->'subjects') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('subjects',v_count);
+  insert into public.divisions select * from jsonb_populate_recordset(null::public.divisions,p_archive->'data'->'divisions') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('divisions',v_count);
+  insert into public.course_subjects select * from jsonb_populate_recordset(null::public.course_subjects,p_archive->'data'->'course_subjects') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('course_subjects',v_count);
+  insert into public.students select * from jsonb_populate_recordset(null::public.students,p_archive->'data'->'students') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('students',v_count);
+  insert into public.guardians select * from jsonb_populate_recordset(null::public.guardians,p_archive->'data'->'guardians') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('guardians',v_count);
+  insert into public.enrollments select * from jsonb_populate_recordset(null::public.enrollments,p_archive->'data'->'enrollments') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('enrollments',v_count);
+  insert into public.student_guardians select * from jsonb_populate_recordset(null::public.student_guardians,p_archive->'data'->'student_guardians') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('student_guardians',v_count);
+  insert into public.staff_assignments select * from jsonb_populate_recordset(null::public.staff_assignments,p_archive->'data'->'staff_assignments') on conflict do nothing;
+  get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('staff_assignments',v_count);
+
+  -- Restore only missing role links for existing memberships; do not reactivate or create accounts.
+  if jsonb_typeof(p_archive->'membership_roles') <> 'array' then
+    raise exception using errcode='22023', message='backup_membership_roles_missing';
+  end if;
+  for v_role in select value from jsonb_array_elements(p_archive->'membership_roles')
+  loop
+    if not exists (
+      select 1 from public.memberships m
+      where m.id=(v_role->>'membership_id')::uuid and m.institution_id=p_institution_id
+    ) or not exists (select 1 from public.roles r where r.id=(v_role->>'role_id')::uuid) then
+      raise exception using errcode='23503', message='membership_role_reference_not_found';
+    end if;
+  end loop;
+  insert into public.membership_roles(membership_id,role_id)
+    select (value->>'membership_id')::uuid,(value->>'role_id')::uuid
+    from jsonb_array_elements(p_archive->'membership_roles')
+    on conflict do nothing;
+  get diagnostics v_count = row_count;
+  v_counts:=v_counts||jsonb_build_object('membership_roles',v_count);
+
+  v_counts:=v_counts||jsonb_build_object(
+    'memberships_snapshot_only',jsonb_array_length(p_archive->'memberships'),
+    'profile_snapshots_only',jsonb_array_length(p_archive->'profile_snapshots')
+  );
+  insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
+  values(p_institution_id,v_actor,'institution.backup.restored','institution_backup',p_checksum,
+    jsonb_build_object('checksum_sha256',p_checksum,'restored_counts',v_counts,
+      'auth_accounts_changed',false,'membership_status_changed',false,'global_profiles_changed',false));
+  return jsonb_build_object('ok',true,'checksum_sha256',p_checksum,'restored',v_counts,
+    'message','Restauración transaccional completada; los registros existentes se conservaron.');
+end;
+$$;
+
+revoke all on function public.restore_institution_backup(uuid,jsonb,text) from public,anon;
+grant execute on function public.restore_institution_backup(uuid,jsonb,text) to authenticated;
