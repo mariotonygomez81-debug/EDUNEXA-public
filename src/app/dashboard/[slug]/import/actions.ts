@@ -205,7 +205,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   const selected = new Set(entries.map(([key])=>key));
   if (entries.some(([key])=>!preflightDefs.some(def=>def.key===key))) return fail("El paquete contiene un archivo no reconocido.");
   const input = Object.fromEntries(entries) as PreflightInput;
-  const permissionByKey = new Map(preflightDefs.map(def=>[def.key,def.permission]));
+  const permissionByKey = new Map<string,string>(preflightDefs.map(def=>[def.key,def.permission]));
   const can = (key:string) => {
     const required = permissionByKey.get(key);
     if (required === "none") return true;
@@ -240,12 +240,12 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
       userLookupAvailable = true;
     }
   }
-  const activeGuardians = new Set<string>();
+  const activeGuardians = new Set<string>();\n  const guardianIdsByEmail = new Map<string,string>();
   if (perms.has("students.manage")) {
     const { data, error } = await supabase.functions.invoke("manage-institution-users",{body:{action:"list_guardians",slug}});
-    if (!error && Array.isArray(data?.guardians)) for (const guardian of data.guardians as {email?:string}[]) activeGuardians.add((guardian.email??"").toLowerCase());
+    if (!error && Array.isArray(data?.guardians)) for (const guardian of data.guardians as {id?:string;email?:string}[]) { const email=(guardian.email??"").toLowerCase(); if(email){activeGuardians.add(email);if(guardian.id)guardianIdsByEmail.set(email,guardian.id);} }
   }
-  const existingEmails = new Set(institutionalUsers.map(u=>u.email).filter(Boolean));
+  const existingEmails = new Set(institutionalUsers.map(u=>u.email).filter(Boolean));\n  const memberByEmail = new Map(institutionalUsers.map(u=>[u.email,u]));
   const roleKeys = new Set(["teacher","prefect","student","guardian","director","administrative","institution_admin"]);
   const summaries: PreflightDataset[] = [];
   const planned = (key:string) => input[key] ?? [];
@@ -262,7 +262,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   const levelByCode = new Map(levels.map(l=>[l.code,l]));
   const subjectByCode = new Map(subjects.map(s=>[s.code,s]));
   const campusByCode = new Map(campuses.map(c=>[c.code,c]));
-  const studentNumbers = new Set(students.map(s=>s.student_number).filter(Boolean));
+  const studentNumbers = new Set(students.map(s=>s.student_number).filter(Boolean));\n  const studentIdsByNumber = new Map(students.map(s=>[s.student_number,s.id]));\n  const guardianLinksQuery = perms.has("students.manage")\n    ? await supabase.from("student_guardians").select("student_id,guardian_id").eq("institution_id",institution.id)\n    : { data: [], error: null };\n  if (guardianLinksQuery.error) return fail("No se pudieron consultar los vínculos tutor-alumno existentes.");\n  const existingGuardianLinks = new Set((guardianLinksQuery.data??[]).map(link=>link.student_id+"|"+link.guardian_id));
   const courseForRow = (r:PreflightRow) => {
     const levelCode = r.course_level_code || plannedCourse.get(r.course_code)?.level_code || "";
     const grade = Number(r.course_grade_number || plannedCourse.get(r.course_code)?.grade_number || 0);
