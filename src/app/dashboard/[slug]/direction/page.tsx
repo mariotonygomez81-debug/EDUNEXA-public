@@ -5,10 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
 import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
-type Division = {id:string;name:string;course_id:string};
-type Course = {id:string;name:string};
-type Session = {id:string;division_id:string;held_on:string;period_label:string|null;status:string};
-type PrefectSession = {id:string;division_id:string;held_on:string;period_label:string|null;status:string};
+type Session = {id:string;division_id:string;held_on:string;period_label:string|null;status:string;division_name?:string|null;course_name?:string|null};
+type PrefectSession = {id:string;division_id:string;held_on:string;period_label:string|null;status:string;division_name?:string|null;course_name?:string|null};
 
 function Metric({label,value,detail,icon:Icon}:{label:string;value:number|string;detail:string;icon:typeof Users}) {
   return <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -51,60 +49,112 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
   const directorTitle=isSuperadminWorkspace?"Superadministrador global":membership?.director_subprofile
     ? subprofileLabels[membership.director_subprofile] ?? "Directivo"
     : "Equipo Directivo";
-  const permissions=isSuperadminWorkspace?new Set(["reports.read","students.read","attendance.read","grades.read"])
-    : await getMembershipPermissions(supabase,membership!.id);
+  let permissions: Set<string>;
+  if(isSuperadminWorkspace){
+    const {data:effectivePermissions,error:permissionsError}=await supabase.rpc(
+      "platform_list_workspace_permissions",{p_institution_id:institution.id},
+    );
+    if(permissionsError||!Array.isArray(effectivePermissions)||!effectivePermissions.every(item=>typeof item==="string")) {
+      redirect("/dashboard/platform");
+    }
+    permissions=new Set(effectivePermissions);
+  }else{
+    permissions=await getMembershipPermissions(supabase,membership!.id);
+  }
   if(!permissions.has("reports.read") || !permissions.has("students.read") ||
-     !permissions.has("attendance.read") || !permissions.has("grades.read")) redirect(`/dashboard/${slug}`);
+     !permissions.has("attendance.read") || !permissions.has("grades.read")) {
+    redirect(isSuperadminWorkspace?"/dashboard/platform":`/dashboard/${slug}`);
+  }
+
+  const metrics={students:0,enrollments:0,courses:0,divisions:0,sessions:0,absences:0,assessments:0,gradeRecords:0};
+  let recentRows:Session[]=[];
+  let prefectRows:PrefectSession[]=[];
+  const divisionNames=new Map<string,string>();
+  const courseNames=new Map<string,string>();
 
   if(isSuperadminWorkspace){
-    const {error:auditError}=await supabase.rpc("platform_audit_workspace_attendance_read",{p_institution_id:institution.id});
-    if(auditError) throw new Error("No se pudo registrar la consulta de asistencia del Superadministrador.");
+    const {data,error}=await supabase.rpc("platform_get_workspace_director_dashboard",{
+      p_institution_id:institution.id,
+    });
+    if(error||!data||typeof data!=="object"||Array.isArray(data)){
+      throw new Error("No se pudieron cargar los indicadores directivos auditados del espacio Superadministrador.");
+    }
+    const dashboard=data as {
+      students_count?:number; enrollments_count?:number; courses_count?:number; divisions_count?:number;
+      attendance_sessions_count?:number; absences_count?:number; assessments_count?:number; grade_records_count?:number;
+      recent_sessions?:Session[]; recent_prefect_sessions?:PrefectSession[];
+    };
+    Object.assign(metrics,{
+      students:Number(dashboard.students_count??0),
+      enrollments:Number(dashboard.enrollments_count??0),
+      courses:Number(dashboard.courses_count??0),
+      divisions:Number(dashboard.divisions_count??0),
+      sessions:Number(dashboard.attendance_sessions_count??0),
+      absences:Number(dashboard.absences_count??0),
+      assessments:Number(dashboard.assessments_count??0),
+      gradeRecords:Number(dashboard.grade_records_count??0),
+    });
+    recentRows=Array.isArray(dashboard.recent_sessions)?dashboard.recent_sessions:[];
+    prefectRows=Array.isArray(dashboard.recent_prefect_sessions)?dashboard.recent_prefect_sessions:[];
+    for(const row of [...recentRows,...prefectRows]){
+      if(row.division_name) divisionNames.set(row.division_id,row.division_name);
+      if(row.course_name) courseNames.set(row.division_id,row.course_name);
+    }
+  }else{
+    const since=new Date();
+    since.setDate(since.getDate()-30);
+    const sinceDate=since.toISOString().slice(0,10);
+    const [
+      students,enrollments,courses,divisions,sessions,absences,assessments,gradeRecords,recentSessions,prefectSessions,
+    ]=await Promise.all([
+      supabase.from("students").select("id",{count:"exact",head:true}).eq("institution_id",institution.id).eq("status","active"),
+      supabase.from("enrollments").select("id",{count:"exact",head:true}).eq("institution_id",institution.id).eq("status","active"),
+      supabase.from("courses").select("id",{count:"exact",head:true}).eq("institution_id",institution.id),
+      supabase.from("divisions").select("id",{count:"exact",head:true}).eq("institution_id",institution.id),
+      supabase.from("attendance_sessions").select("id",{count:"exact",head:true}).eq("institution_id",institution.id).gte("held_on",sinceDate),
+      supabase.from("attendance_records").select("id",{count:"exact",head:true}).eq("institution_id",institution.id).eq("status","absent"),
+      supabase.from("assessments").select("id",{count:"exact",head:true}).eq("institution_id",institution.id),
+      supabase.from("grade_records").select("id",{count:"exact",head:true}).eq("institution_id",institution.id),
+      supabase.from("attendance_sessions").select("id,division_id,held_on,period_label,status")
+        .eq("institution_id",institution.id).order("held_on",{ascending:false}).limit(8),
+      supabase.from("prefect_attendance_sessions").select("id,division_id,held_on,period_label,status")
+        .eq("institution_id",institution.id).order("held_on",{ascending:false}).limit(8),
+    ]);
+    const indicatorResults=[
+      ["students",students],["enrollments",enrollments],["courses",courses],["divisions",divisions],
+      ["attendance_sessions",sessions],["attendance_records",absences],["assessments",assessments],
+      ["grade_records",gradeRecords],["recent_attendance_sessions",recentSessions],
+      ["recent_prefect_attendance_sessions",prefectSessions],
+    ] as const;
+    const failures=indicatorResults.flatMap(([name,result])=>result.error?[{name,code:result.error.code,message:result.error.message}]:[]);
+    if(failures.length){
+      console.error("[director-dashboard] indicator queries failed", {institutionId:institution.id,failures});
+      throw new Error("No se pudieron cargar los indicadores institucionales: "+failures.map(item=>`${item.name} (${item.code ?? "unknown"})`).join(", "));
+    }
+    metrics.students=students.count??0;
+    metrics.enrollments=enrollments.count??0;
+    metrics.courses=courses.count??0;
+    metrics.divisions=divisions.count??0;
+    metrics.sessions=sessions.count??0;
+    metrics.absences=absences.count??0;
+    metrics.assessments=assessments.count??0;
+    metrics.gradeRecords=gradeRecords.count??0;
+    recentRows=(recentSessions.data??[]) as Session[];
+    prefectRows=(prefectSessions.data??[]) as PrefectSession[];
+    const divisionIds=[...new Set([...recentRows,...prefectRows].map(row=>row.division_id))];
+    const {data:divisionRows}=divisionIds.length
+      ? await supabase.from("divisions").select("id,name,course_id").eq("institution_id",institution.id).in("id",divisionIds)
+      : {data:[]};
+    const courseIds=[...new Set((divisionRows??[]).map(row=>row.course_id))];
+    const {data:courseRows}=courseIds.length
+      ? await supabase.from("courses").select("id,name").eq("institution_id",institution.id).in("id",courseIds)
+      : {data:[]};
+    const courseNamesById=new Map((courseRows??[]).map(row=>[row.id,row.name]));
+    for(const row of divisionRows??[]){
+      divisionNames.set(row.id,row.name);
+      courseNames.set(row.id,courseNamesById.get(row.course_id)??"Curso");
+    }
   }
-
-  const since=new Date();
-  since.setDate(since.getDate()-30);
-  const sinceDate=since.toISOString().slice(0,10);
-
-  const [
-    students,enrollments,courses,divisions,sessions,absences,assessments,gradeRecords,recentSessions,prefectSessions,
-  ]=await Promise.all([
-    supabase.from("students").select("id",{count:"exact",head:true}).eq("institution_id",institution.id).eq("status","active"),
-    supabase.from("enrollments").select("id",{count:"exact",head:true}).eq("institution_id",institution.id).eq("status","active"),
-    supabase.from("courses").select("id",{count:"exact",head:true}).eq("institution_id",institution.id),
-    supabase.from("divisions").select("id",{count:"exact",head:true}).eq("institution_id",institution.id),
-    supabase.from("attendance_sessions").select("id",{count:"exact",head:true}).eq("institution_id",institution.id).gte("held_on",sinceDate),
-    supabase.from("attendance_records").select("id",{count:"exact",head:true}).eq("institution_id",institution.id).eq("status","absent"),
-    supabase.from("assessments").select("id",{count:"exact",head:true}).eq("institution_id",institution.id),
-    supabase.from("grade_records").select("id",{count:"exact",head:true}).eq("institution_id",institution.id),
-    supabase.from("attendance_sessions").select("id,division_id,held_on,period_label,status")
-      .eq("institution_id",institution.id).order("held_on",{ascending:false}).limit(8),
-    supabase.from("prefect_attendance_sessions").select("id,division_id,held_on,period_label,status")
-      .eq("institution_id",institution.id).order("held_on",{ascending:false}).limit(8),
-  ]);
-  const indicatorResults=[
-    ["students",students],["enrollments",enrollments],["courses",courses],["divisions",divisions],
-    ["attendance_sessions",sessions],["attendance_records",absences],["assessments",assessments],
-    ["grade_records",gradeRecords],["recent_attendance_sessions",recentSessions],
-    ["recent_prefect_attendance_sessions",prefectSessions],
-  ] as const;
-  const failures=indicatorResults.flatMap(([name,result])=>result.error?[{name,code:result.error.code,message:result.error.message}]:[]);
-  if(failures.length){
-    console.error("[director-dashboard] indicator queries failed", {institutionId:institution.id,failures});
-    throw new Error("No se pudieron cargar los indicadores institucionales: "+failures.map(item=>`${item.name} (${item.code ?? "unknown"})`).join(", "));
-  }
-
-  const recentRows=(recentSessions.data ?? []) as Session[];
-  const prefectRows=(prefectSessions.data ?? []) as PrefectSession[];
-  const divisionIds=[...new Set([...recentRows,...prefectRows].map(row=>row.division_id))];
-  const {data:divisionRows}=divisionIds.length
-    ? await supabase.from("divisions").select("id,name,course_id").eq("institution_id",institution.id).in("id",divisionIds)
-    : {data:[] as Division[]};
-  const courseIds=[...new Set((divisionRows ?? []).map(row=>row.course_id))];
-  const {data:courseRows}=courseIds.length
-    ? await supabase.from("courses").select("id,name").eq("institution_id",institution.id).in("id",courseIds)
-    : {data:[] as Course[]};
-  const divisionNames=new Map((divisionRows ?? []).map(row=>[row.id,row.name]));
-  const courseNames=new Map((courseRows ?? []).map(row=>[row.id,row.name]));
   const sessionStatus:Record<string,string>={open:"Abierta",submitted:"Presentada",locked:"Cerrada"};
 
   return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
@@ -117,22 +167,22 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
       </header>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Alumnos activos" value={students.count ?? 0} detail="Legajos activos en la institución" icon={GraduationCap}/>
-        <Metric label="Matrículas activas" value={enrollments.count ?? 0} detail="Inscripciones vigentes" icon={Users}/>
-        <Metric label="Cursos y divisiones" value={`${courses.count ?? 0} / ${divisions.count ?? 0}`} detail="Estructura académica" icon={BookOpen}/>
-        <Metric label="Sesiones de asistencia" value={sessions.count ?? 0} detail="Últimos 30 días" icon={CalendarCheck}/>
+        <Metric label="Alumnos activos" value={metrics.students} detail="Legajos activos en la institución" icon={GraduationCap}/>
+        <Metric label="Matrículas activas" value={metrics.enrollments} detail="Inscripciones vigentes" icon={Users}/>
+        <Metric label="Cursos y divisiones" value={`${metrics.courses} / ${metrics.divisions}`}  detail="Estructura académica" icon={BookOpen}/>
+        <Metric label="Sesiones de asistencia" value={metrics.sessions} detail="Últimos 30 días" icon={CalendarCheck}/>
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-sm font-medium text-slate-500">Ausencias registradas</p>
-          <p className="mt-2 text-3xl font-bold">{absences.count ?? 0}</p>
+          <p className="mt-2 text-3xl font-bold">{metrics.absences}</p>
           <p className="mt-1 text-xs text-slate-500">Total histórico de registros de inasistencia disponibles para supervisión.</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-sm font-medium text-slate-500">Actividad de evaluación</p>
-          <p className="mt-2 text-3xl font-bold">{assessments.count ?? 0}</p>
-          <p className="mt-1 text-xs text-slate-500">{gradeRecords.count ?? 0} calificaciones registradas en evaluaciones.</p>
+          <p className="mt-2 text-3xl font-bold">{metrics.assessments}</p>
+          <p className="mt-1 text-xs text-slate-500">{metrics.gradeRecords} calificaciones registradas en evaluaciones.</p>
         </div>
       </section>
 
@@ -142,7 +192,7 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
           <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-5 py-3">Fecha</th><th className="px-5 py-3">Curso / división</th><th className="px-5 py-3">Turno</th><th className="px-5 py-3">Estado</th></tr></thead>
           <tbody className="divide-y divide-slate-100">{recentRows.map(row=><tr key={row.id}>
             <td className="px-5 py-3">{new Date(`${row.held_on}T12:00:00`).toLocaleDateString("es-AR")}</td>
-            <td className="px-5 py-3 font-medium">{courseNames.get(divisionRows?.find(d=>d.id===row.division_id)?.course_id ?? "") ?? "Curso"} · {divisionNames.get(row.division_id) ?? "División"}</td>
+            <td className="px-5 py-3 font-medium">{courseNames.get(row.division_id) ?? "Curso"} · {divisionNames.get(row.division_id) ?? "División"}</td>
             <td className="px-5 py-3 text-slate-600">{row.period_label || "—"}</td>
             <td className="px-5 py-3"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{sessionStatus[row.status] ?? row.status}</span></td>
           </tr>)}</tbody>
