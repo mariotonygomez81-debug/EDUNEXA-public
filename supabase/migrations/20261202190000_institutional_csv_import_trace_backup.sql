@@ -20,9 +20,10 @@ begin
   select m.id into v_membership
   from public.memberships m
   join public.membership_roles mr on mr.membership_id=m.id
-  join public.roles r on r.id=mr.role_id
+  join public.role_permissions rp on rp.role_id=mr.role_id
+  join public.permissions p on p.id=rp.permission_id
   where m.institution_id=p_institution_id and m.user_id=v_actor
-    and m.status='active' and r.key='institution_admin'
+    and m.status='active' and p.key='memberships.manage'
   limit 1;
   if v_membership is null then
     raise exception using errcode='42501', message='institution_admin_role_required';
