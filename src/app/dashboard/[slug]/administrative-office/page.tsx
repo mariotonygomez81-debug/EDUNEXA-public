@@ -21,10 +21,21 @@ export default async function AdministrativeOffice({ params }: { params: Promise
   const allowedRole = (roles ?? []).some((row) => ["administrative", "director"].includes(row.roles?.key ?? ""));
   if (!allowedRole) redirect(`/dashboard/${slug}`);
 
+  const canReadAnnouncements = permissions.has("institution.read");
+  const canReadWorkflows = permissions.has("grades.read");
+  const canReadStaff = permissions.has("memberships.manage");
+  const canOpenAdminCenter = permissions.has("institution.manage")
+    && (roles ?? []).some((row) => row.roles?.key === "institution_admin");
   const [announcements, workflows, staff] = await Promise.all([
-    supabase.from("announcements").select("id", { count: "exact", head: true }).eq("institution_id", institution.id),
-    supabase.from("report_card_workflows").select("id", { count: "exact", head: true }).eq("institution_id", institution.id),
-    supabase.from("memberships").select("id", { count: "exact", head: true }).eq("institution_id", institution.id),
+    canReadAnnouncements
+      ? supabase.from("announcements").select("id", { count: "exact", head: true }).eq("institution_id", institution.id)
+      : Promise.resolve({ count: null }),
+    canReadWorkflows
+      ? supabase.from("report_card_workflows").select("id", { count: "exact", head: true }).eq("institution_id", institution.id)
+      : Promise.resolve({ count: null }),
+    canReadStaff
+      ? supabase.from("memberships").select("id", { count: "exact", head: true }).eq("institution_id", institution.id)
+      : Promise.resolve({ count: null }),
   ]);
   const items = [
     { title: "Comunicados institucionales", detail: "Publicaciones para familias y personal.", href: "announcements", icon: BellRing, enabled: permissions.has("institution.read") },
@@ -36,7 +47,10 @@ export default async function AdministrativeOffice({ params }: { params: Promise
   ].filter((item) => item.enabled);
   return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
     <div className="mx-auto max-w-6xl space-y-7">
-      <Link href={`/dashboard/${slug}`} className="text-sm font-medium text-slate-500 hover:text-violet-700">← Volver al espacio institucional</Link>
+      <nav className="flex flex-wrap items-center gap-3">
+  <Link href={`/dashboard/${slug}`} className="text-sm font-medium text-slate-500 hover:text-violet-700">← Volver al espacio institucional</Link>
+  {canOpenAdminCenter && <Link href={`/dashboard/${slug}/admin-center`} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-cyan-300 hover:text-cyan-800">Centro de control institucional</Link>}
+</nav>
       <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-blue-950 to-cyan-900 p-7 text-white shadow-lg sm:p-9">
         <span className="text-xs font-bold tracking-[.18em] text-cyan-100">DIRECTIVOS · ADMINISTRACIÓN</span>
         <h1 className="mt-4 text-3xl font-bold">Panel administrativo</h1>
