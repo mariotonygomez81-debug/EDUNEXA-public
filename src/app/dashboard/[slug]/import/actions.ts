@@ -224,13 +224,21 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
     supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",institution.id),
     supabase.from("course_subjects").select("id,course_id,subject_id").eq("institution_id",institution.id),
     supabase.from("grading_periods").select("id,academic_year_id,name").eq("institution_id",institution.id),
-    supabase.from("students").select("id,student_number").eq("institution_id",institution.id),
-    supabase.from("memberships").select("id,user_id,status,membership_roles(roles(key))").eq("institution_id",institution.id),
   ]);
   const queryError = queries.find(q=>q.error)?.error;
-  if (queryError) return fail("No se pudo consultar el estado institucional de forma completa. No se generó un informe parcial.");
-  const [yearsQ,campusesQ,levelsQ,coursesQ,subjectsQ,divisionsQ,courseSubjectsQ,periodsQ,studentsQ,membershipsQ] = queries;
-  const years=yearsQ.data??[], campuses=campusesQ.data??[], levels=levelsQ.data??[], courses=coursesQ.data??[], subjects=subjectsQ.data??[], divisions=divisionsQ.data??[], courseSubjects=courseSubjectsQ.data??[], periods=periodsQ.data??[], students=studentsQ.data??[], memberships=membershipsQ.data??[];
+  if (queryError) return fail("No se pudo consultar la estructura académica de la institución. No se generó un informe parcial.");
+  const [yearsQ,campusesQ,levelsQ,coursesQ,subjectsQ,divisionsQ,courseSubjectsQ,periodsQ] = queries;
+  const years=yearsQ.data??[], campuses=campusesQ.data??[], levels=levelsQ.data??[], courses=coursesQ.data??[], subjects=subjectsQ.data??[], divisions=divisionsQ.data??[], courseSubjects=courseSubjectsQ.data??[], periods=periodsQ.data??[];
+  const studentsQ = perms.has("students.manage")
+    ? await supabase.from("students").select("id,student_number").eq("institution_id",institution.id)
+    : { data: [], error: null };
+  if (studentsQ.error) return fail("No se pudieron consultar los legajos existentes.");
+  const students=studentsQ.data??[];
+  const membershipsQ = perms.has("memberships.manage")
+    ? await supabase.from("memberships").select("id,status").eq("institution_id",institution.id)
+    : { data: [], error: null };
+  if (membershipsQ.error) return fail("No se pudieron consultar las membresías institucionales.");
+  const memberships=membershipsQ.data??[];
 
   let institutionalUsers: {email:string;status:string;role_keys:string[]}[] = [];
   let userLookupAvailable = false;
