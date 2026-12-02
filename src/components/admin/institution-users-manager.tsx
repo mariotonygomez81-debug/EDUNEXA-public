@@ -324,7 +324,7 @@ export default function InstitutionUsersManager({ slug }: { slug: string }) {
           <label>Alcance del reseteo
             <select value={resetRoleKey} onChange={event=>{setResetRoleKey(event.target.value);setResetPreview(null);}} disabled={resetBusy}>
               <option value="">Todos los perfiles · reseteo general</option>
-              {roles.filter(role=>role.key!=="institution_admin").map(role=><option key={role.key} value={role.key}>{role.name}</option>)}
+              {roles.map(role=><option key={role.key} value={role.key}>{role.name}</option>)}
             </select>
           </label>
           <button type="button" className="users-status-action danger" onClick={()=>void previewReset()} disabled={resetBusy || loading}>
