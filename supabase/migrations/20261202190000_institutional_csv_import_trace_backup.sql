@@ -29,7 +29,9 @@ begin
   end if;
   if jsonb_typeof(p_trace)<>'object'
     or coalesce((p_trace->>'process_version'),'')<>'1.0.0'
-    or jsonb_typeof(p_trace->'datasets')<>'array'
+    or coalesce(p_trace->>'dataset','') not in ('ciclos_lectivos','sedes','niveles','cursos','materias','divisiones','materias_por_curso','periodos_calificacion_propuesta','alumnos','personal_institucional','tutores','vinculos_tutor_alumno','asignaciones_personal_propuesta','personas_resumen')
+    or jsonb_typeof(p_trace->'errors')<>'array'
+    or jsonb_typeof(p_trace->'external_to_internal')<>'array'
     or pg_catalog.pg_column_size(p_trace)>1048576
     or p_trace::text ~* '"(password|access_token|refresh_token|token|secret|authorization|email|auth_user_id)"[[:space:]]*:' then
     raise exception using errcode='22023', message='unsafe_or_invalid_import_trace';
