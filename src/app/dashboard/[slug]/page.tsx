@@ -205,7 +205,8 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
     addQuick("Panel de Dirección", "Indicadores y seguimiento institucional", "direction", "direction", "quick-violet");
   }
   if (roleKeys.includes("prefect")) {
-    addQuick("Espacio de preceptoría", "Divisiones, nóminas y asistencia", "prefect", "prefect", "quick-blue");
+    addQuick("Espacio de preceptoría", "Divisiones, nóminas y seguimiento", "prefect", "prefect", "quick-blue");
+    addQuick("Tomar asistencia", "Abrir el calendario y registrar asistencia por división", "prefect/attendance", "attendance", "quick-green");
     addQuick("Citaciones a tutores", "Convocar familias y seguir entrevistas", "appointments", "appointments", "quick-orange");
   }
   if (permissions.has("academic_calendar.manage")) addQuick("Programar eventos", "Crear jornadas, ferias, exámenes y reuniones", "calendar", "calendar", "quick-orange");
