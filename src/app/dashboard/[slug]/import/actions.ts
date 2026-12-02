@@ -165,7 +165,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
 type PreflightRow = Record<string, string>;
 type PreflightInput = Record<string, PreflightRow[]>;
 type PreflightBucket = "importable" | "skipped" | "deferred" | "blocked";
-type PreflightDataset = {
+type PreflightReport = { ok:false; message:string; datasets:PreflightDataset[] } | { ok:true; institution:string; generated_at:string; expected_files:number; loaded_files:number; missing_files:string[]; permissions:{institution_manage:boolean;students_manage:boolean;memberships_manage:boolean}; totals:{files:number;rows:number;importable:number;skipped:number;deferred:number;blocked:number}; datasets:PreflightDataset[]; user_reset_context:{active:number;invited:number;suspended:number;ended:number;note:string}; limitations:string[] };\ntype PreflightDataset = {
   key: string; label: string; total: number;
   importable: number; skipped: number; deferred: number; blocked: number;
   issues: { row: number; status: PreflightBucket; message: string }[];
@@ -187,7 +187,7 @@ const preflightDefs = [
   { key:"personas_resumen", label:"Padrón consolidado", permission:"none", required:["external_id","tipo","first_name","last_name"], unique:"external_id" },
 ] as const;
 
-export async function previewInstitutionalImport(slug: string, datasets: PreflightInput) {
+export async function previewInstitutionalImport(slug: string, datasets: PreflightInput): Promise<PreflightReport> {
   const fail = (message: string) => ({ ok:false, message, datasets:[] as PreflightDataset[] });
   if (!/^[a-z0-9-]{2,80}$/i.test(slug) || !datasets || typeof datasets !== "object") return fail("Solicitud de preimportación inválida.");
   const entries = Object.entries(datasets);
