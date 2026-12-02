@@ -21,14 +21,14 @@ begin
   from public.memberships m
   where m.institution_id=p_institution_id and m.user_id=v_actor and m.status='active'
     and (
-      (p_trace->>'dataset' in ('alumnos','tutores','vinculos_tutor_alumno')
+      (p_trace->>'dataset' in ('alumnos','vinculos_tutor_alumno')
         and exists(
           select 1 from public.membership_roles mr
           join public.role_permissions rp on rp.role_id=mr.role_id
           join public.permissions p on p.id=rp.permission_id
           where mr.membership_id=m.id and mr.institution_id=m.institution_id and p.key='students.manage'
         ))
-      or (p_trace->>'dataset' in ('personal_institucional','personas_resumen')
+      or (p_trace->>'dataset' in ('personal_institucional','tutores','personas_resumen')
         and exists(
           select 1 from public.membership_roles mr
           join public.role_permissions rp on rp.role_id=mr.role_id
