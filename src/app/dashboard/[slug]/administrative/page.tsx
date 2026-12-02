@@ -51,13 +51,19 @@ export default async function AdministrativeWorkspace({
   if(roleError) redirect(`/dashboard/${slug}`);
   const roleKeys=isSuperadminWorkspace?[]:(roleRows ?? []).map(row=>row.roles?.key);
   if(!isSuperadminWorkspace&&!roleKeys.some(role=>role==="administrative" || role==="institution_admin")) redirect(`/dashboard/${slug}`);
-  const permissions=isSuperadminWorkspace?new Set(["administrative_records.read","administrative_records.manage"])
-    :await getMembershipPermissions(supabase,membership!.id);
-  if(!permissions.has("administrative_records.read")) redirect(`/dashboard/${slug}`);
-  const canManage=isSuperadminWorkspace||permissions.has("administrative_records.manage");
+  let permissions: Set<string>;
   if(isSuperadminWorkspace){
-    const {error:auditError}=await supabase.rpc("platform_audit_workspace_administrative_records_read",{p_institution_id:institution.id});
-    if(auditError) throw new Error("No se pudo registrar la consulta de registros administrativos.");
+    const {data:effectivePermissions,error:permissionsError}=await supabase.rpc("platform_list_workspace_permissions",{p_institution_id:institution.id});
+    if(permissionsError||!Array.isArray(effectivePermissions)||!effectivePermissions.every((item)=>typeof item==="string")) redirect("/dashboard/platform");
+    permissions=new Set(effectivePermissions as string[]);
+  }else{
+    permissions=await getMembershipPermissions(supabase,membership!.id);
+  }
+  if(!permissions.has("administrative_records.read")) redirect(isSuperadminWorkspace?"/dashboard/platform":`/dashboard/${slug}`);
+  const canManage=permissions.has("administrative_records.manage");
+  if(isSuperadminWorkspace){
+    const {data:auditResult,error:auditError}=await supabase.rpc("platform_audit_workspace_administrative_records_read",{p_institution_id:institution.id});
+    if(auditError||auditResult!==true) redirect("/dashboard/platform");
   }
 
   let recordsQuery=supabase.from("administrative_records").select("*")
@@ -77,11 +83,12 @@ export default async function AdministrativeWorkspace({
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        <Link href={`/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700"><ArrowLeft size={16}/> Volver al espacio institucional</Link>
+        <Link href={isSuperadminWorkspace?"/dashboard/platform":`/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700"><ArrowLeft size={16}/> Volver al espacio institucional</Link>
         <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-900 p-7 text-white shadow-sm">
           <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-indigo-100"><ClipboardCheck size={15}/> GESTIÓN INSTITUCIONAL</span>
           <h1 className="mt-4 text-3xl font-bold">Gestión administrativa</h1>
-          <p className="mt-2 text-sm text-indigo-100">{institution.display_name} · Documentación, trámites y registros internos.{isSuperadminWorkspace ? " Supervisión temporal con identidad global y auditoría obligatoria." : ""}</p>
+          <p className="mt-2 text-sm text-indigo-100">{institution.display_name} · Documentación, trámites y registros internos.</p>
+          {isSuperadminWorkspace ? <p className="mt-3 inline-flex rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs font-semibold">Contexto global Superadministrador · Permisos efectivos y auditoría obligatoria</p> : null}
         </header>
 
         <section className="grid gap-3 sm:grid-cols-3">
