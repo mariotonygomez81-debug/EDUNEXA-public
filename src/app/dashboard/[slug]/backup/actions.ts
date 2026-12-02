@@ -324,7 +324,7 @@ async function buildCorrespondenceReport(supabase: Awaited<ReturnType<typeof cre
     supabase.from("memberships").select("id,status").eq("institution_id", institutionId),
     supabase.from("students").select("id,status").eq("institution_id", institutionId),
     supabase.from("guardians").select("id,membership_id").eq("institution_id", institutionId),
-    supabase.from("student_guardians").select("student_id,guardian_id,is_primary,can_view_grades,can_view_attendance,can_view_report_cards").eq("institution_id", institutionId),
+    supabase.from("student_guardians").select("student_id,guardian_id,is_primary,can_view_grades,can_view_attendance,can_view_report_cards,created_at").eq("institution_id", institutionId),
     supabase.from("staff_assignments").select("id,membership_id,assignment_type,division_id,course_subject_id,starts_on,ends_on").eq("institution_id", institutionId),
     supabase.from("membership_roles").select("membership_id,roles(key)").eq("institution_id", institutionId),
   ]);
@@ -357,11 +357,15 @@ async function buildCorrespondenceReport(supabase: Awaited<ReturnType<typeof cre
     const targetId = safeId(mapping.target_id);
     let profile: string[] = [];
     let membershipStatus: string | null = null;
+    const differences: string[] = [];
     let studentStatus: string | null = null;
     if (group === "alumnos") {
       const target = students.get(targetId);
       if (!target) { status = "referencia_faltante"; detail = "No existe el alumno interno indicado."; }
-      else studentStatus = target.status ?? null;
+      else {
+        studentStatus = target.status ?? null;
+        if (mapping.target_status && mapping.target_status !== studentStatus) differences.push("Cambió el estado del alumno.");
+      }
     } else if (group === "tutores" || group === "asignaciones_personal") {
       const isStaffMembership = group === "asignaciones_personal" && mapping.target_type === "staff_membership";
       const membership = memberships.get(group === "tutores" || isStaffMembership ? targetId : membershipId);
@@ -369,12 +373,16 @@ async function buildCorrespondenceReport(supabase: Awaited<ReturnType<typeof cre
       else {
         membershipStatus = membership.status ?? null;
         profile = rolesByMembership.get(membership.id) ?? [];
+        if (mapping.target_membership_status && mapping.target_membership_status !== membershipStatus) differences.push("Cambió el estado de la membresía.");
+        if (Array.isArray(mapping.target_roles) && JSON.stringify([...mapping.target_roles].sort()) !== JSON.stringify([...profile].sort())) differences.push("Cambió el perfil o los roles de la membresía.");
         if (group === "asignaciones_personal" && !isStaffMembership) {
           const assignment = assignments.get(targetId);
           if (!assignment) { status = "referencia_faltante"; detail = "No existe la asignación interna indicada."; }
           else if (assignment.membership_id !== membershipId || assignment.assignment_type !== mapping.assignment_type ||
             (assignment.division_id ?? null) !== (mapping.target_division_id ?? null) ||
-            (assignment.course_subject_id ?? null) !== (mapping.target_course_subject_id ?? null)) {
+            (assignment.course_subject_id ?? null) !== (mapping.target_course_subject_id ?? null) ||
+            (assignment.starts_on ?? null) !== (mapping.starts_on ?? null) ||
+            (assignment.ends_on ?? null) !== (mapping.ends_on ?? null)) {
             status = "conflicto"; detail = "La asignación existe, pero sus referencias o perfil no coinciden con el manifiesto.";
           }
         }
@@ -393,7 +401,17 @@ async function buildCorrespondenceReport(supabase: Awaited<ReturnType<typeof cre
         membershipStatus = membership.status ?? null;
         studentStatus = student.status ?? null;
         profile = rolesByMembership.get(membershipId) ?? [];
+        if (mapping.target_membership_status && mapping.target_membership_status !== membershipStatus) differences.push("Cambió el estado de la membresía del tutor.");
+        if (mapping.target_status && mapping.target_status !== "linked") differences.push("El estado archivado de la relación no es linked.");
+        if (link.is_primary !== mapping.is_primary || link.can_view_grades !== mapping.can_view_grades ||
+            link.can_view_attendance !== mapping.can_view_attendance || link.can_view_report_cards !== mapping.can_view_report_cards) {
+          differences.push("Cambió la configuración de permisos o relación tutor-alumno.");
+        }
       }
+    }
+    if (status === "vigente" && differences.length) {
+      status = "conflicto";
+      detail = differences.join(" ");
     }
     totals.total++;
     if (status === "vigente") totals.current++;
@@ -426,6 +444,7 @@ async function buildCorrespondenceReport(supabase: Awaited<ReturnType<typeof cre
         ver_boletines: mapping.can_view_report_cards ?? false,
       } : null,
       estado_revision: status,
+      diferencias: differences,
       detalle_revision: detail,
     });
   };
