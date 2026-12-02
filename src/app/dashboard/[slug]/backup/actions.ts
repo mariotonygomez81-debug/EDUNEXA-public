@@ -235,6 +235,7 @@ export async function exportInstitutionBackup(slug: string) {
       bucket.source_rows+=n(trace.source_rows);bucket.imported+=n(trace.imported);bucket.skipped+=n(trace.skipped);bucket.pending+=n(trace.pending);bucket.errors+=errors;
       sourceRows+=n(trace.source_rows);importedRows+=n(trace.imported);skippedRows+=n(trace.skipped);pendingRows+=n(trace.pending);errorRows+=errors;
     }
+    const mappingCount = importTrace.reduce((sum, entry) => sum + (isObject(entry) && isObject(entry.trace) && Array.isArray(entry.trace.external_to_internal) ? entry.trace.external_to_internal.length : 0), 0);
     const importSummary: ImportSummary = {
       process_version:"1.0.0", batches:importTrace.length,
       first_recorded_at:timestamps[0]??null,last_recorded_at:timestamps[timestamps.length-1]??null,
@@ -260,11 +261,14 @@ export async function exportInstitutionBackup(slug: string) {
     }
     counts.memberships = payload.memberships.length;
     counts.membership_roles = payload.membership_roles.length;
-    counts.profile_snapshots = payload.profile_snapshots.length;\n    counts.import_trace_batches = payload.import_trace?.length ?? 0;
+    counts.profile_snapshots = payload.profile_snapshots.length;
+    counts.import_trace_batches = payload.import_trace?.length ?? 0;
     counts.imported_rows = importSummary.imported;
     counts.skipped_rows = importSummary.skipped;
     counts.pending_rows = importSummary.pending;
-    counts.import_errors = importSummary.errors;\n    counts.import_trace_mappings = importSummary.mapping_count;\n
+    counts.import_errors = importSummary.errors;
+    counts.import_trace_mappings = importSummary.mapping_count;
+
     const checksum = digest(payload);
     const archive: Archive = {
       ...payload,
