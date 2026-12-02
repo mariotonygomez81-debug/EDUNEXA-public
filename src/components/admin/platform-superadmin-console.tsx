@@ -7,7 +7,6 @@ import PlatformOperationsPanel from "@/components/admin/platform-operations-pane
 import SuperadminWorkspaceSelector from "@/components/admin/superadmin-workspace-selector";
 import PlatformBackupsPanel from "@/components/admin/platform-backups-panel";
 import PlatformGlobalSettingsPanel from "@/components/admin/platform-global-settings-panel";
-import PlatformInstitutionAdminsPanel from "@/components/admin/platform-institution-admins-panel";
 import PlatformGlobalIdentitiesPanel from "@/components/admin/platform-global-identities-panel";
 import PlatformUserImportHistoryPanel from "@/components/admin/platform-user-import-history-panel";
 import {
@@ -583,7 +582,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         <div className="flex flex-wrap gap-2">
           <span className="inline-flex items-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-300/10 px-3 py-2 text-xs font-semibold text-emerald-200"><LockKeyhole size={14}/> Acceso restringido</span>
           <span className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-semibold text-slate-300"><Globe2 size={14}/> Alcance multiplataforma</span>
-          <a href="#platform-institution-admins" className="inline-flex items-center gap-2 rounded-xl border border-cyan-200/30 bg-cyan-200/10 px-3 py-2 text-xs font-bold text-cyan-100 transition hover:bg-cyan-200/15"><Users size={14}/> Administración de colegios <ArrowUpRight size={13}/></a>
+          <Link href="/dashboard/platform/administrators" className="inline-flex items-center gap-2 rounded-xl border border-cyan-200/30 bg-cyan-200/10 px-3 py-2 text-xs font-bold text-cyan-100 transition hover:bg-cyan-200/15"><Users size={14}/> Administración de colegios <ArrowUpRight size={13}/></Link>
         </div>
       </div>
       <div className="relative mt-8 grid gap-3 border-t border-white/10 pt-6 sm:grid-cols-2 xl:grid-cols-4">
@@ -685,8 +684,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
       <PlatformGlobalIdentitiesPanel institutions={institutions} />
       <PlatformUserImportPanel institutions={institutions} />
       <PlatformUserImportHistoryPanel institutions={institutions} />
-      <div id="platform-institution-admins" className="scroll-mt-6"><PlatformInstitutionAdminsPanel institutions={institutions} /></div>
-    </section>
+          </section>
 
 
     <PlatformOperationsPanel institutions={institutions} />
