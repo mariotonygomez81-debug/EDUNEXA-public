@@ -120,12 +120,29 @@ export default async function ClassroomDetailPage({
   const { data: membership } = isSuperadminWorkspace ? { data: null } : await supabase.from("memberships")
     .select("id").eq("institution_id", institution.id).eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
+  if (isSuperadminWorkspace) {
+    const { data: permissionData, error: permissionError } = await supabase.rpc(
+      "platform_list_workspace_permissions",
+      { p_institution_id: institution.id },
+    );
+    const effectivePermissions = Array.isArray(permissionData)
+      ? permissionData.filter((permission): permission is string => typeof permission === "string")
+      : [];
+    if (permissionError || !effectivePermissions.includes("classroom.read")) redirect("/dashboard/platform");
+    const { data: auditResult, error: auditError } = await supabase.rpc(
+      "platform_audit_workspace_classroom_read",
+      { p_institution_id: institution.id, p_classroom_id: classroomId },
+    );
+    if (auditError || auditResult !== true) redirect("/dashboard/platform");
+  }
   const { data: roleRows } = isSuperadminWorkspace ? { data: [] as { roles: { key: string } | null }[] }
     : await supabase.from("membership_roles").select("roles(key)").eq("membership_id", membership!.id);
   const roles = isSuperadminWorkspace ? [] : (roleRows ?? []).map((row) => row.roles?.key);
-  const { data: capabilityData } = await supabase.rpc("get_classroom_capabilities", {
+  const { data: capabilityData, error: capabilityError } = await supabase.rpc("get_classroom_capabilities", {
     p_classroom_id: classroomId,
   });
+  if (capabilityError || !capabilityData || typeof capabilityData !== "object" ||
+      (capabilityData as { can_read?: boolean }).can_read !== true) notFound();
   const capabilities = (capabilityData ?? {}) as {
     can_read?: boolean;
     can_manage?: boolean;
