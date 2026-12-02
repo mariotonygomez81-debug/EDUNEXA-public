@@ -295,6 +295,12 @@ export async function exportInstitutionBackup(slug: string) {
 
 type CorrespondenceItem = {
   source_external_id: string;
+  source_guardian_external_id?: string | null;
+  source_student_external_id?: string | null;
+  source_staff_external_id?: string | null;
+  source_division_external_id?: string | null;
+  source_course_external_id?: string | null;
+  source_subject_external_id?: string | null;
   source_related_external_ids?: { tutor?: string; alumno?: string; personal?: string; division?: string; curso?: string; materia?: string };
   target_type: string;
   target_id: string;
@@ -495,8 +501,9 @@ export async function previewInstitutionRestore(slug: string, value: unknown) {
     return Boolean(current && current.user_id !== row.user_id);
   }).length;
   const counts = Object.fromEntries(TABLES.map((table) => [table, archive.data[table].length]));
-  const { data: existingCounts } = await supabase.from("students").select("id", { count: "exact", head: true })
+  const { count: existingStudentCount, error: existingStudentCountError } = await supabase.from("students").select("id", { count: "exact", head: true })
     .eq("institution_id", institution.id);
+  if (existingStudentCountError) return fail("No se pudo contar los alumnos existentes.");
   const correspondenceReport = await buildCorrespondenceReport(supabase, institution.id, archive.import_trace ?? []);
   return {
     ok: true as const,
@@ -507,7 +514,7 @@ export async function previewInstitutionRestore(slug: string, value: unknown) {
     memberships: archivedMemberships.length,
     missing_memberships: missingMemberships,
     existing_membership_count: existingMemberships?.length ?? 0,
-    existing_student_count: existingCounts.count ?? 0,
+    existing_student_count: existingStudentCount ?? 0,
     profile_snapshots: archive.profile_snapshots.length,
     import_trace_batches: archive.import_trace?.length ?? 0,
     import_summary: archive.import_summary ?? null,
