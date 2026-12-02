@@ -4908,8 +4908,8 @@ export type Database = {
       add_classroom_assignment_link: {
         Args: {
           p_assignment_id: string
-          p_reason?: string | null
-          p_request_id?: string | null
+          p_reason?: string | null | null
+          p_request_id?: string | null | null
           p_title: string
           p_url: string
         }
@@ -4975,7 +4975,7 @@ export type Database = {
           p_enrollment_id: string
           p_final_status: string
           p_institution_id: string
-          p_reason?: string
+          p_reason?: string | null
         }
         Returns: string
       }
@@ -5048,8 +5048,8 @@ export type Database = {
           p_instructions: string
           p_max_score: number | null
           p_publish?: boolean
-          p_reason?: string
-          p_request_id?: string
+          p_reason?: string | null
+          p_request_id?: string | null
           p_title: string
         }
         Returns: string
@@ -5060,8 +5060,8 @@ export type Database = {
           p_byte_size: number
           p_mime_type: string
           p_original_filename: string
-          p_reason?: string
-          p_request_id?: string
+          p_reason?: string | null
+          p_request_id?: string | null
         }
         Returns: {
           object_path: string
@@ -5086,8 +5086,8 @@ export type Database = {
           p_body: string | null
           p_classroom_id: string
           p_publish?: boolean
-          p_reason?: string
-          p_request_id?: string
+          p_reason?: string | null
+          p_request_id?: string | null
           p_title: string
         }
         Returns: string
@@ -5177,7 +5177,7 @@ export type Database = {
           p_division_id: string
           p_enrolled_on?: string
           p_institution_id: string
-          p_reason?: string
+          p_reason?: string | null
           p_student_id: string
         }
         Returns: string
@@ -5265,8 +5265,8 @@ export type Database = {
       }
       finalize_classroom_assignment_resource_upload: {
         Args: {
-          p_reason?: string
-          p_request_id?: string
+          p_reason?: string | null
+          p_request_id?: string | null
           p_resource_id: string
         }
         Returns: string
@@ -6123,7 +6123,7 @@ export type Database = {
           p_before_id?: string
           p_limit?: number
           p_membership_id: string
-          p_request_id?: string
+          p_request_id?: string | null
         }
         Returns: {
           action: string
@@ -6156,8 +6156,8 @@ export type Database = {
           p_before_created_at?: string
           p_before_id?: string
           p_limit?: number
-          p_reason?: string
-          p_request_id?: string
+          p_reason?: string | null
+          p_request_id?: string | null
           p_user_id: string
         }
         Returns: Json
@@ -6169,8 +6169,8 @@ export type Database = {
           p_institution_id?: string
           p_limit?: number
           p_membership_status?: string
-          p_reason?: string
-          p_request_id?: string
+          p_reason?: string | null
+          p_request_id?: string | null
           p_role_key?: string
           p_search?: string
         }
@@ -6209,7 +6209,7 @@ export type Database = {
           p_before_id?: string
           p_identity_user_id: string
           p_limit?: number
-          p_request_id?: string
+          p_request_id?: string | null
         }
         Returns: {
           action: string
@@ -6700,22 +6700,22 @@ export type Database = {
       }
       save_education_level: {
         Args: {
-          p_code?: string
+          p_code?: string | null
           p_institution_id: string
-          p_level_id?: string
-          p_name?: string
-          p_sort_order?: number
+          p_level_id?: string | null
+          p_name?: string | null
+          p_sort_order?: number | null
         }
         Returns: string
       }
       save_education_orientation: {
         Args: {
-          p_code?: string
+          p_code?: string | null
           p_education_level_id: string
           p_institution_id: string
-          p_is_active?: boolean
-          p_name?: string
-          p_orientation_id?: string
+          p_is_active?: boolean | null
+          p_name?: string | null
+          p_orientation_id?: string | null
         }
         Returns: string
       }
@@ -6819,7 +6819,7 @@ export type Database = {
           p_effective_on: string
           p_institution_id: string
           p_new_division_id: string
-          p_reason?: string
+          p_reason?: string | null
           p_student_id: string
         }
         Returns: string
@@ -6828,24 +6828,24 @@ export type Database = {
         Args: {
           p_assignment_id: string
           p_classroom_id: string
-          p_due_at: string
+          p_due_at: string | null
           p_instructions: string
-          p_max_score: number
+          p_max_score: number | null
           p_publish: boolean
-          p_reason?: string
-          p_request_id?: string
+          p_reason?: string | null
+          p_request_id?: string | null
           p_title: string
         }
         Returns: string
       }
       update_classroom_material: {
         Args: {
-          p_body: string
+          p_body: string | null
           p_classroom_id: string
           p_material_id: string
           p_publish: boolean
-          p_reason?: string
-          p_request_id?: string
+          p_reason?: string | null
+          p_request_id?: string | null
           p_title: string
         }
         Returns: string
