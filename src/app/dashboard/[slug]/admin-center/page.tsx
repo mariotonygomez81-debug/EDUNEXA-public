@@ -16,6 +16,7 @@ const cards = [
   { title: "Comunicaciones", detail: "Anuncios y mensajes institucionales.", href: "announcements", icon: FileText, tone: "rose" },
   { title: "Documentación", detail: "Circulares, resoluciones y archivos.", href: "admin-documents", icon: FileText, tone: "slate" },
   { title: "Gestión administrativa", detail: "Trámites internos, seguimiento, vencimientos y registros de la institución.", href: "administrative", icon: ClipboardList, tone: "slate" },
+  { title: "Importación masiva", detail: "Cargá padrones y estructura académica desde archivos CSV con validación por etapas.", href: "import", icon: Users, tone: "violet" },
 ] as const;
 
 export default async function InstitutionAdminCenter({ params }: { params: Promise<{ slug: string }> }) {
@@ -79,6 +80,7 @@ export default async function InstitutionAdminCenter({ params }: { params: Promi
     if (card.href === "grades" || card.href === "report-cards") return !isSuperadminWorkspace && permissions.has("grades.read");
     if (card.href === "classroom") return !isSuperadminWorkspace && permissions.has("classroom.read");
     if (card.href === "administrative") return permissions.has("administrative_records.read");
+    if (card.href === "import") return !isSuperadminWorkspace && (permissions.has("institution.manage") || permissions.has("students.manage") || permissions.has("memberships.manage"));
     if (card.href === "announcements") return isSuperadminWorkspace ? permissions.has("announcements.manage") : permissions.has("announcements.manage") || permissions.has("institution.read");
     return !isSuperadminWorkspace && permissions.has("admin_documents.read");
   });
