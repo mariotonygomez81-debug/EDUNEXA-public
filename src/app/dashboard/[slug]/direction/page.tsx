@@ -156,6 +156,61 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
     }
   }
   const sessionStatus:Record<string,string>={open:"Abierta",submitted:"Presentada",locked:"Cerrada"};
+  const subprofileTools: {title:string;detail:string;href:string;permission:string;icon:typeof BookOpen}[] = (() => {
+    const common = [
+      {title:"Seguimiento de alumnos",detail:"Consultar legajos y trayectorias escolares.",href:"students",permission:"students.read",icon:GraduationCap},
+      {title:"Aulas virtuales",detail:"Supervisar espacios, materiales y actividades.",href:"classroom",permission:"classroom.read",icon:BookOpen},
+    ];
+    switch (membership?.director_subprofile) {
+      case "secretaria":
+        return [
+          {title:"Legajos de alumnos",detail:"Consultar información académica habilitada.",href:"students",permission:"students.read",icon:GraduationCap},
+          {title:"Boletines",detail:"Consultar el estado de publicación de boletines.",href:"report-cards",permission:"reports.read",icon:FileText},
+          {title:"Repositorio documental",detail:"Consultar documentación y archivos institucionales.",href:"admin-documents",permission:"admin_documents.read",icon:FolderOpen},
+          {title:"Personal institucional",detail:"Consultar perfiles y accesos autorizados.",href:"users",permission:"memberships.manage",icon:Users},
+        ];
+      case "director_proyectos":
+        return [
+          {title:"Calendario institucional",detail:"Coordinar jornadas, proyectos y fechas escolares.",href:"calendar",permission:"academic_calendar.manage",icon:CalendarDays},
+          ...common,
+          {title:"Comunicados",detail:"Difundir novedades de proyectos y actividades.",href:"announcements",permission:"announcements.manage",icon:Megaphone},
+        ];
+      case "director_deportes":
+        return [
+          {title:"Calendario institucional",detail:"Organizar encuentros, jornadas y actividades deportivas.",href:"calendar",permission:"academic_calendar.manage",icon:CalendarDays},
+          ...common,
+          {title:"Asistencia",detail:"Consultar registros institucionales de asistencia.",href:"attendance",permission:"attendance.read",icon:CalendarCheck},
+        ];
+      case "representante_legal":
+        return [
+          {title:"Repositorio documental",detail:"Consultar documentación institucional autorizada.",href:"admin-documents",permission:"admin_documents.read",icon:FolderOpen},
+          {title:"Personal institucional",detail:"Consultar perfiles y accesos autorizados.",href:"users",permission:"memberships.manage",icon:Users},
+          {title:"Comunicados",detail:"Consultar y gestionar comunicaciones institucionales.",href:"announcements",permission:"announcements.manage",icon:Megaphone},
+        ];
+      case "pedagoga":
+        return [
+          ...common,
+          {title:"Calificaciones",detail:"Consultar evaluaciones y registros de aprendizaje.",href:"grades",permission:"grades.read",icon:ClipboardList},
+          {title:"Boletines",detail:"Acompañar el seguimiento de informes académicos.",href:"report-cards",permission:"reports.read",icon:FileText},
+        ];
+      case "vicerrector":
+        return [
+          ...common,
+          {title:"Asistencia",detail:"Supervisar la asistencia institucional.",href:"attendance",permission:"attendance.read",icon:CalendarCheck},
+          {title:"Calificaciones",detail:"Consultar evaluaciones y resultados académicos.",href:"grades",permission:"grades.read",icon:ClipboardList},
+          {title:"Calendario institucional",detail:"Consultar y organizar el calendario escolar.",href:"calendar",permission:"academic_calendar.manage",icon:CalendarDays},
+        ];
+      case "rector":
+      default:
+        return [
+          ...common,
+          {title:"Asistencia",detail:"Supervisar registros de asistencia.",href:"attendance",permission:"attendance.read",icon:CalendarCheck},
+          {title:"Calificaciones",detail:"Consultar evaluaciones y resultados académicos.",href:"grades",permission:"grades.read",icon:ClipboardList},
+          {title:"Boletines",detail:"Supervisar informes académicos publicados.",href:"report-cards",permission:"reports.read",icon:FileText},
+          {title:"Calendario institucional",detail:"Organizar fechas y actividades escolares.",href:"calendar",permission:"academic_calendar.manage",icon:CalendarDays},
+        ];
+    }
+  })().filter((tool,index,all) => permissions.has(tool.permission) && all.findIndex(item=>item.href===tool.href)===index);
 
   return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
     <div className="mx-auto max-w-7xl space-y-6">
@@ -165,6 +220,20 @@ export default async function DirectorDashboard({params}:{params:Promise<{slug:s
         <h1 className="mt-3 text-3xl font-bold">Panel directivo</h1>
         <p className="mt-2 text-sm text-indigo-100">{institution.display_name} · {directorTitle} · Indicadores generales de actividad académica e institucional.</p>
       </header>
+
+      {subprofileTools.length > 0 && <section className="rounded-2xl border border-violet-100 bg-white p-5 shadow-sm">
+        <div className="mb-4">
+          <p className="text-xs font-bold tracking-widest text-violet-700">HERRAMIENTAS SEGÚN TU FUNCIÓN</p>
+          <h2 className="mt-1 text-lg font-bold text-slate-950">Accesos prioritarios · {directorTitle}</h2>
+          <p className="mt-1 text-sm text-slate-500">Se muestran únicamente las herramientas habilitadas por los permisos efectivos de tu cuenta.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {subprofileTools.map(({title,detail,href,icon:Icon}) => <Link key={href} href={`/dashboard/${slug}/${href}`} className="group flex items-start gap-3 rounded-xl border border-slate-200 p-4 transition hover:border-violet-300 hover:bg-violet-50/40">
+            <span className="rounded-lg bg-violet-50 p-2.5 text-violet-700"><Icon size={19}/></span>
+            <span><strong className="text-sm text-slate-900">{title}</strong><span className="mt-1 block text-xs leading-5 text-slate-500">{detail}</span></span>
+          </Link>)}
+        </div>
+      </section>}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric label="Alumnos activos" value={metrics.students} detail="Legajos activos en la institución" icon={GraduationCap}/>
