@@ -34,7 +34,7 @@ async function persistImportTrace(
  rows: Row[],
  outcome: Outcome,
 ) {
- const mappings: { source_external_id: string; target_type: string; target_id: string; target_status?: string; target_roles?: string[] }[] = [];
+ const mappings: { source_external_id: string; target_type: string; target_id: string; target_status?: string; target_roles?: string[]; [key: string]: unknown }[] = [];
  const addMapping=(source:string,targetType:string,targetId:string)=>{
   if(source && !source.includes("@") && source.length<=128 && targetId) mappings.push({source_external_id:source,target_type:targetType,target_id:targetId});
  };
