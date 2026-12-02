@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getMembershipPermissions } from "@/lib/auth/permissions";
 
 function field(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -20,6 +21,8 @@ async function adminContext(slug: string) {
     .select("id").eq("institution_id", institution.id)
     .eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (!membership) redirect("/dashboard");
+  const permissions = await getMembershipPermissions(supabase, membership.id);
+  if (!permissions.has("institution.manage")) redirect(`/dashboard/${slug}`);
   const { data: roles } = await supabase.from("membership_roles")
     .select("roles(key)").eq("membership_id", membership.id);
   if (!(roles ?? []).some((row) => row.roles?.key === "institution_admin")) {
