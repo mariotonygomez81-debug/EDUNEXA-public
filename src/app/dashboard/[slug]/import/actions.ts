@@ -227,7 +227,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
   }else if(dataset==="sedes"){
    for(let i=0;i<rows.length;i++){const r=rows[i],code=clean(r.campus_code),name=clean(r.name);if(!code||name.length<2){fail(i,"Código o nombre de sede inválido.");continue;}
     const {data:old}=await supabase.from("campuses").select("id").eq("institution_id",inst.id).eq("code",code).maybeSingle();if(old){skipped++;continue;}
-    const {error}=await supabase.rpc("create_campus",{p_institution_id:inst.id,p_name:name,p_code:code,p_address:clean(r.address)||null,p_phone:clean(r.phone)||null,p_is_main:r.is_main==="true"});
+    const {error}=await supabase.rpc("create_campus",{p_institution_id:inst.id,p_name:name,p_code:code,p_address:clean(r.address)||undefined,p_phone:clean(r.phone)||undefined,p_is_main:r.is_main==="true"});
     if(error)fail(i,"No se pudo crear la sede.");else imported++;
    }
   }else if(dataset==="niveles"){
@@ -239,7 +239,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
    const {data:levels}=await supabase.from("education_levels").select("id,code").eq("institution_id",inst.id);const map=new Map((levels??[]).map(x=>[x.code,x.id]));
    for(let i=0;i<rows.length;i++){const r=rows[i],level=map.get(clean(r.level_code)),name=clean(r.name),grade=Number(r.grade_number);if(!level||name.length<2||!Number.isInteger(grade)){fail(i,"Nivel no encontrado o curso inválido.");continue;}
     const {data:old}=await supabase.from("courses").select("id").eq("institution_id",inst.id).eq("level_id",level).eq("name",name).maybeSingle();if(old){skipped++;continue;}
-    const {error}=await supabase.rpc("create_course",{p_institution_id:inst.id,p_level_id:level,p_name:name,p_grade_number:grade,p_shift:clean(r.shift)||null});if(error)fail(i,"No se pudo crear el curso.");else imported++;
+    const {error}=await supabase.rpc("create_course",{p_institution_id:inst.id,p_level_id:level,p_name:name,p_grade_number:grade,p_shift:clean(r.shift)||undefined});if(error)fail(i,"No se pudo crear el curso.");else imported++;
    }
   }else if(dataset==="materias"){
    for(let i=0;i<rows.length;i++){const r=rows[i],code=clean(r.subject_code).toUpperCase(),name=clean(r.name);if(!/^[A-Z0-9_-]{2,20}$/.test(code)||name.length<2){fail(i,"Código o nombre de materia inválido.");continue;}
@@ -257,7 +257,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(!course||!year||year.status==="closed"||!clean(r.name)){fail(i,"Curso/nivel/ciclo inexistente o ambiguo; revisá el código del curso y su nivel.");continue;}
     const {data:old}=await supabase.from("divisions").select("id").eq("institution_id",inst.id).eq("course_id",course.id).eq("academic_year_id",year.id).eq("name",clean(r.name)).maybeSingle();if(old){skipped++;continue;}
     if(clean(r.campus_code)&&!campus){fail(i,"Sede no encontrada para el código indicado.");continue;}
-    const {error}=await supabase.rpc("create_division",{p_institution_id:inst.id,p_course_id:course.id,p_academic_year_id:year.id,p_campus_id:campus?.id??null,p_name:clean(r.name),p_capacity:Number(r.capacity)||null});if(error)fail(i,"No se pudo crear la división.");else imported++;
+    const {error}=await supabase.rpc("create_division",{p_institution_id:inst.id,p_course_id:course.id,p_academic_year_id:year.id,p_campus_id:campus?.id??undefined,p_name:clean(r.name),p_capacity:Number(r.capacity)||null});if(error)fail(i,"No se pudo crear la división.");else imported++;
    }
   }else if(dataset==="materias_por_curso"){
    const [{data:courses},{data:subjects},{data:levels}]=await Promise.all([supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",inst.id),supabase.from("subjects").select("id,code").eq("institution_id",inst.id),supabase.from("education_levels").select("id,code").eq("institution_id",inst.id)]);
