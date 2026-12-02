@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
 
@@ -26,7 +26,7 @@ async function persistImportTrace(
    for (const row of rows) {
     const source = clean(row.external_id) || clean(row.student_number);
     const target = ids.get(clean(row.student_number));
-    if (source && target) mappings.push({ source_external_id: source, target_type: "student", target_id: target.id, target_status: target.status });
+    if (source && !source.includes("@") && source.length <= 128 && target) mappings.push({ source_external_id: source, target_type: "student", target_id: target.id, target_status: target.status });
    }
   }
  } else if (dataset === "personal_institucional" || dataset === "tutores") {
@@ -35,7 +35,7 @@ async function persistImportTrace(
    const byEmail = new Map((data.users as {membership_id:string;email:string;status:string;role_keys?:string[]}[]).map(item => [item.email.toLowerCase(), item]));
    for (const row of rows) {
     const target = byEmail.get(clean(row.email).toLowerCase());
-    if (clean(row.external_id) && target) mappings.push({ source_external_id: clean(row.external_id), target_type: dataset === "tutores" ? "guardian_membership" : "staff_membership", target_id: target.membership_id, target_status: target.status, target_roles: target.role_keys ?? [] });
+    if (clean(row.external_id) && !clean(row.external_id).includes("@") && clean(row.external_id).length <= 128 && target) mappings.push({ source_external_id: clean(row.external_id), target_type: dataset === "tutores" ? "guardian_membership" : "staff_membership", target_id: target.membership_id, target_status: target.status, target_roles: target.role_keys ?? [] });
    }
   }
  }
@@ -52,8 +52,10 @@ async function persistImportTrace(
   mapping_coverage: mappings.length,
  };
  const rpcClient = supabase as unknown as { rpc: (name:string,args:Record<string,unknown>) => Promise<{data:unknown;error:{message:string}|null}> };
+ const identity = createHash("sha256").update(JSON.stringify({ institutionId, dataset, rows, outcome, mappings })).digest("hex").slice(0,32);
+ const batchId = identity.slice(0,8)+"-"+identity.slice(8,12)+"-"+identity.slice(12,16)+"-"+identity.slice(16,20)+"-"+identity.slice(20);
  const { error } = await rpcClient.rpc("record_institution_import_trace", {
-  p_institution_id: institutionId, p_batch_id: randomUUID(), p_trace: trace,
+  p_institution_id: institutionId, p_batch_id: batchId, p_trace: trace,
  });
  if (error) throw new Error("No se pudo guardar la trazabilidad de la importación: " + error.message);
 }
