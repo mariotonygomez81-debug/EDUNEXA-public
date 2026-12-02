@@ -233,8 +233,8 @@ begin
       raise exception using errcode='23503', message='membership_role_reference_not_found';
     end if;
   end loop;
-  insert into public.membership_roles(membership_id,role_id)
-    select (value->>'membership_id')::uuid,(value->>'role_id')::uuid
+  insert into public.membership_roles(membership_id,institution_id,role_id)
+    select (archived_role.value->>'membership_id')::uuid,p_institution_id,(archived_role.value->>'role_id')::uuid
     from jsonb_array_elements(p_archive->'membership_roles') archived_role
     join public.memberships m on m.id=(archived_role.value->>'membership_id')::uuid
       and m.institution_id=p_institution_id and m.status='active'
