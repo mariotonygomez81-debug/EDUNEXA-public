@@ -247,7 +247,8 @@ begin
   insert into public.public_site_pages select * from jsonb_populate_recordset(null::public.public_site_pages,p_archive->'data'->'public_site_pages') on conflict do nothing;
   get diagnostics v_count = row_count; v_counts:=v_counts||jsonb_build_object('public_site_pages',v_count);
 
-  -- Restore only missing role links for existing memberships; do not reactivate or create accounts.
+  -- Restore missing non-privileged role links even on recreated ended memberships.
+  -- Ended status blocks access until separate institutional approval.
   if jsonb_typeof(p_archive->'membership_roles') <> 'array' then
     raise exception using errcode='22023', message='backup_membership_roles_missing';
   end if;
@@ -264,7 +265,7 @@ begin
     select (archived_role.value->>'membership_id')::uuid,p_institution_id,(archived_role.value->>'role_id')::uuid
     from jsonb_array_elements(p_archive->'membership_roles') archived_role
     join public.memberships m on m.id=(archived_role.value->>'membership_id')::uuid
-      and m.institution_id=p_institution_id and m.status='active'
+      and m.institution_id=p_institution_id
     join public.roles r on r.id=(archived_role.value->>'role_id')::uuid
       and r.key not in ('institution_admin','superadmin')
     on conflict do nothing;
