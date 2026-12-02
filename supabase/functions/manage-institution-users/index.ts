@@ -309,13 +309,25 @@ Deno.serve(async (req: Request) => {
       if (scope === "all" && roleKey) {
         return response({ error: "A profile cannot be combined with a general reset." }, 400, origin);
       }
+      // Global platform accounts are not institution-owned identities and must never be reset here.
+      const globalAccountIds = new Set<string>();
+      for (let page = 1; page <= 10; page++) {
+        const { data, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (usersError) throw usersError;
+        for (const account of data.users) {
+          if (account.app_metadata?.platform_role === "superadmin") globalAccountIds.add(account.id);
+        }
+        if (data.users.length < 1000) break;
+      }
       const { data: candidateRows, error: candidateError } = await admin.from("memberships")
         .select("id,user_id,status,membership_roles(role_id,roles(key))")
         .eq("institution_id", institution.id)
         .neq("status", "ended");
       if (candidateError) throw candidateError;
-      const candidates = (candidateRows ?? []).filter((membership) => {
-        if (membership.user_id === actor.id) return false;
+      const scopedRows = candidateRows ?? [];
+      const protectedGlobalAccounts = scopedRows.filter((membership) => globalAccountIds.has(membership.user_id)).length;
+      const candidates = scopedRows.filter((membership) => {
+        if (membership.user_id === actor.id || globalAccountIds.has(membership.user_id)) return false;
         if (scope === "all") return true;
         return (membership.membership_roles ?? []).some((item) =>
           firstRelation(item.roles)?.key === roleKey
@@ -335,6 +347,7 @@ Deno.serve(async (req: Request) => {
           scope,
           role_key: scope === "profile" ? roleKey : null,
           protected_actor: true,
+          protected_global_accounts: protectedGlobalAccounts,
           account_auth_deletion: false,
           institutional_history_preserved: true,
         }, 200, origin);
