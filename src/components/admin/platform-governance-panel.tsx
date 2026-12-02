@@ -186,6 +186,14 @@ export default function PlatformGovernancePanel({ mode = "all", initialAuditSear
     if(ok){setTargetUserId("");setReason("");}
   }
 
+  const selectedAuditTrail = selectedAuditEvent
+    ? [...events.filter((event) => (
+        (selectedAuditEvent.request_id && event.request_id === selectedAuditEvent.request_id)
+        || (selectedAuditEvent.target_id && event.target_id === selectedAuditEvent.target_id && event.target_type === selectedAuditEvent.target_type)
+      )).filter((event, index, rows) => rows.findIndex((candidate) => candidate.id === event.id) === index),
+      ...(events.some((event) => event.id === selectedAuditEvent.id) ? [] : [selectedAuditEvent])]
+      .sort((left, right) => new Date(left.occurred_at).getTime() - new Date(right.occurred_at).getTime())
+    : [];
   const inputClass="w-full rounded-lg border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-cyan-300/40 focus:outline-none";
   return <div className="space-y-6">
     {mode !== "audit" && (
@@ -274,7 +282,15 @@ export default function PlatformGovernancePanel({ mode = "all", initialAuditSear
           <div className="sm:col-span-2"><dt className="text-slate-500">ID del evento</dt><dd className="mt-1 break-all font-mono text-slate-300">{selectedAuditEvent.id}</dd></div>
           <div className="sm:col-span-2"><dt className="text-slate-500">ID de correlación / solicitud</dt><dd className="mt-1 break-all font-mono text-slate-300">{selectedAuditEvent.request_id||"No informado"}</dd></div>
         </dl>
-        <div className="mt-3"><p className="text-xs font-semibold text-slate-300">Metadata redactada</p><pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/30 p-3 text-[11px] text-slate-400">{JSON.stringify(selectedAuditEvent.metadata_redacted,null,2)}</pre></div>
+        <section className="mt-4 rounded-xl border border-white/10 bg-slate-950/50 p-3">
+<div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-xs font-semibold text-cyan-100">Cronología de eventos correlacionados</h4><span className="text-[10px] text-slate-500">{selectedAuditTrail.length} eventos encontrados en los registros cargados</span></div>
+<p className="mt-1 text-[10px] leading-4 text-slate-500">Se agrupan únicamente eventos que comparten el identificador de solicitud o el mismo objetivo. No se generan etapas si no existe un evento registrado.</p>
+<ol className="mt-3 space-y-2">{selectedAuditTrail.map((event) => <li key={event.id} className="grid gap-2 border-l border-cyan-200/20 pl-3 sm:grid-cols-[150px_1fr]">
+<div><p className="text-[10px] font-semibold text-slate-300">{dateLabel(event.occurred_at)}</p><p className="mt-1 text-[10px] text-slate-500">{event.outcome}</p></div>
+<div><p className="break-all text-xs font-semibold text-cyan-100">{event.action}</p><p className="mt-1 text-[10px] text-slate-400">{event.reason || "Sin motivo registrado"}</p><p className="mt-1 break-all font-mono text-[9px] text-slate-600">Evento {event.id} · Actor {event.actor_user_id}</p>{event.request_id && <p className="mt-1 break-all font-mono text-[9px] text-slate-600">Solicitud {event.request_id}</p>}</div>
+</li>)}</ol>
+</section>
+<div className="mt-3"><p className="text-xs font-semibold text-slate-300">Metadata redactada</p><pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-black/30 p-3 text-[11px] text-slate-400">{JSON.stringify(selectedAuditEvent.metadata_redacted,null,2)}</pre></div>
       </div>}
       {auditHasMore&&events.length>0&&<button type="button" onClick={()=>void loadMoreAuditEvents()} disabled={auditLoadingMore} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">
         {auditLoadingMore?<Loader2 size={13} className="animate-spin"/>:<RefreshCw size={13}/>} Cargar siguiente página
