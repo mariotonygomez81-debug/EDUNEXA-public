@@ -215,3 +215,126 @@ $$;
 
 revoke all on function public.restore_institution_backup(uuid,jsonb,text) from public,anon;
 grant execute on function public.restore_institution_backup(uuid,jsonb,text) to authenticated;
+
+
+-- Export uses a reviewed allowlist under SECURITY DEFINER so tenant administrators can
+-- back up rows even when individual module tables intentionally deny direct table reads.
+create or replace function public.export_institution_backup(p_institution_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_institution record;
+  v_membership_id uuid;
+  v_table text;
+  v_rows jsonb;
+  v_data jsonb := '{}'::jsonb;
+  v_expected text[] := array[
+    'campuses','academic_years','education_levels','courses','subjects','divisions',
+    'course_subjects','students','guardians','enrollments','student_guardians','staff_assignments',
+    'administrative_records','admin_documents','prefect_novelties','teacher_guardian_appointments',
+    'prefect_attendance_sessions','prefect_attendance_records','notifications','notification_preferences',
+    'grading_periods','attendance_sessions','attendance_records','assessments','grade_records',
+    'virtual_classrooms','classroom_members','classroom_materials','assignments','submissions',
+    'announcements','conversations','conversation_members','messages','public_site_pages'
+  ];
+  v_memberships jsonb;
+  v_roles jsonb;
+  v_profiles jsonb;
+begin
+  if v_actor is null or coalesce(auth.jwt()->'app_metadata'->>'platform_role','') = 'superadmin' then
+    raise exception using errcode='42501', message='institution_admin_session_required';
+  end if;
+  select i.id,i.slug,i.display_name into v_institution
+    from public.institutions i where i.id=p_institution_id and i.status='active';
+  if v_institution.id is null then
+    raise exception using errcode='P0002', message='institution_not_found';
+  end if;
+  select m.id into v_membership_id
+    from public.memberships m
+    join public.membership_roles mr on mr.membership_id=m.id
+    join public.roles r on r.id=mr.role_id
+    where m.institution_id=p_institution_id and m.user_id=v_actor
+      and m.status='active' and r.key='institution_admin'
+    limit 1;
+  if v_membership_id is null then
+    raise exception using errcode='42501', message='institution_admin_role_required';
+  end if;
+
+  foreach v_table in array v_expected loop
+    execute pg_catalog.format(
+      'select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from public.%I t where t.institution_id = $1',
+      v_table
+    ) into v_rows using p_institution_id;
+    v_data := v_data || jsonb_build_object(v_table,coalesce(v_rows,'[]'::jsonb));
+  end loop;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id',m.id,'institution_id',m.institution_id,'user_id',m.user_id,'status',m.status
+  )),'[]'::jsonb) into v_memberships
+  from public.memberships m where m.institution_id=p_institution_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'membership_id',mr.membership_id,'role_id',mr.role_id
+  )),'[]'::jsonb) into v_roles
+  from public.membership_roles mr
+  join public.memberships m on m.id=mr.membership_id and m.institution_id=p_institution_id;
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id',p.id,'first_name',p.first_name,'last_name',p.last_name,'display_name',p.display_name
+  )),'[]'::jsonb) into v_profiles
+  from public.profiles p
+  join public.memberships m on m.user_id=p.id and m.institution_id=p_institution_id;
+
+  return jsonb_build_object(
+    'format','EDUNEXA_INSTITUTION_BACKUP',
+    'schema_version','1.0.0',
+    'institution',jsonb_build_object('id',v_institution.id,'slug',v_institution.slug,'display_name',v_institution.display_name),
+    'created_at',pg_catalog.now(),
+    'created_by',v_actor,
+    'data',v_data,
+    'memberships',v_memberships,
+    'membership_roles',v_roles,
+    'profile_snapshots',v_profiles
+  );
+end;
+$$;
+
+create or replace function public.audit_institution_backup_export(
+  p_institution_id uuid,p_checksum text,p_counts jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_actor uuid := auth.uid();
+begin
+  if v_actor is null or coalesce(auth.jwt()->'app_metadata'->>'platform_role','') = 'superadmin'
+    or p_checksum !~ '^[0-9a-f]{64}$' then
+    raise exception using errcode='42501', message='institution_backup_audit_rejected';
+  end if;
+  if not exists (
+    select 1 from public.memberships m
+    join public.membership_roles mr on mr.membership_id=m.id
+    join public.roles r on r.id=mr.role_id
+    where m.institution_id=p_institution_id and m.user_id=v_actor
+      and m.status='active' and r.key='institution_admin'
+  ) then
+    raise exception using errcode='42501', message='institution_admin_role_required';
+  end if;
+  insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
+  values(p_institution_id,v_actor,'institution.backup.exported','institution_backup',p_checksum,
+    jsonb_build_object('checksum_sha256',p_checksum,'counts',coalesce(p_counts,'{}'::jsonb),'schema_version','1.0.0'));
+  return true;
+end;
+$$;
+
+revoke all on function public.export_institution_backup(uuid) from public,anon;
+revoke all on function public.audit_institution_backup_export(uuid,text,jsonb) from public,anon;
+grant execute on function public.export_institution_backup(uuid) to authenticated;
+grant execute on function public.audit_institution_backup_export(uuid,text,jsonb) to authenticated;
