@@ -17,25 +17,25 @@ async function persistImportTrace(
  rows: Row[],
  outcome: Outcome,
 ) {
- const mappings: { source_external_id: string; target_type: string; target_id: string }[] = [];
+ const mappings: { source_external_id: string; target_type: string; target_id: string; target_status?: string; target_roles?: string[] }[] = [];
  if (dataset === "alumnos") {
   const numbers = [...new Set(rows.map(row => clean(row.student_number)).filter(Boolean))];
   if (numbers.length) {
-   const { data } = await supabase.from("students").select("id,student_number").eq("institution_id", institutionId).in("student_number", numbers);
-   const ids = new Map((data ?? []).map(item => [item.student_number, item.id]));
+   const { data } = await supabase.from("students").select("id,student_number,status").eq("institution_id", institutionId).in("student_number", numbers);
+   const ids = new Map((data ?? []).map(item => [item.student_number, item]));
    for (const row of rows) {
     const source = clean(row.external_id) || clean(row.student_number);
     const target = ids.get(clean(row.student_number));
-    if (source && target) mappings.push({ source_external_id: source, target_type: "student", target_id: target });
+    if (source && target) mappings.push({ source_external_id: source, target_type: "student", target_id: target.id, target_status: target.status });
    }
   }
  } else if (dataset === "personal_institucional" || dataset === "tutores") {
   const { data } = await supabase.functions.invoke("manage-institution-users", { body: { action: "list", slug } });
   if (Array.isArray(data?.users)) {
-   const byEmail = new Map((data.users as {membership_id:string;email:string}[]).map(item => [item.email.toLowerCase(), item.membership_id]));
+   const byEmail = new Map((data.users as {membership_id:string;email:string;status:string;role_keys?:string[]}[]).map(item => [item.email.toLowerCase(), item]));
    for (const row of rows) {
     const target = byEmail.get(clean(row.email).toLowerCase());
-    if (clean(row.external_id) && target) mappings.push({ source_external_id: clean(row.external_id), target_type: dataset === "tutores" ? "guardian_membership" : "staff_membership", target_id: target });
+    if (clean(row.external_id) && target) mappings.push({ source_external_id: clean(row.external_id), target_type: dataset === "tutores" ? "guardian_membership" : "staff_membership", target_id: target.membership_id, target_status: target.status, target_roles: target.role_keys ?? [] });
    }
   }
  }
@@ -215,7 +215,11 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
    }
    deferred=Math.max(0,rows.length-batch.length);
   }else return result("Archivo no reconocido.");
- }catch(e){return {ok:false,dataset,imported,skipped,deferred,errors:[...errors,{row:0,message:e instanceof Error?e.message:"Error inesperado."}],message:"Etapa interrumpida; revisá lo ya procesado antes de reintentar."};}
+ }catch(e){
+  const interrupted: Outcome={ok:false,dataset,imported,skipped,deferred,errors:[...errors,{row:0,message:e instanceof Error?e.message:"Error inesperado."}],message:"Etapa interrumpida; revisá lo ya procesado antes de reintentar."};
+  try { await persistImportTrace(supabase,inst.id,slug,dataset,rows,interrupted); } catch { /* Preserve the original processing error. */ }
+  return interrupted;
+ }
  revalidatePath(`/dashboard/${slug}`);revalidatePath(`/dashboard/${slug}/students`);revalidatePath(`/dashboard/${slug}/settings/academic-structure`);
  const outcome: Outcome = {ok:errors.length===0,dataset,imported,skipped,deferred,errors,message:errors.length?"Importación parcial: revisá los errores.":"Etapa procesada."};
  try { await persistImportTrace(supabase, inst.id, slug, dataset, rows, outcome); }
