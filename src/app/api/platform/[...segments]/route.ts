@@ -543,9 +543,9 @@ export async function POST(request: Request, route: RouteContext) {
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const adminSecret = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const appUrl = process.env.EDUNEXA_APP_URL;
-    if (!supabaseUrl || !adminSecret || !appUrl) {
-      return json({ error: "La invitación requiere URL institucional y clave Auth Admin configuradas solo en el servidor." }, 503);
+    const appUrl = process.env.EDUNEXA_APP_URL || "https://edunexa-tutor-preview.onrender.com";
+    if (!supabaseUrl || !adminSecret) {
+      return json({ error: "La invitación requiere una clave Auth Admin configurada solo en el servidor." }, 503);
     }
 
     let redirectTo: string;
