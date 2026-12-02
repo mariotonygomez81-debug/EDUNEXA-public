@@ -50,7 +50,8 @@ export default function InstitutionalImporter({slug,permissions}:{slug:string;pe
   const datasetPreflight=preflightReport.datasets.find(item=>item.key===d.key);
   if(!datasetPreflight||datasetPreflight.total!==entry.rows.length){setError("El informe previo no corresponde a la versión actual del archivo. Volvé a generarlo.");setPreflightReport(null);return;}
   if(datasetPreflight.blocked>0){setError("La etapa tiene "+datasetPreflight.blocked+" filas bloqueadas según el informe previo. Corregí el archivo y generá un nuevo informe antes de importar.");return;}
-  if(!preflightReport.permissions[d.permission as keyof typeof preflightReport.permissions]&&d.permission!=="none"){setError("El informe no confirma el permiso efectivo necesario para esta etapa.");return;}
+  const permissionGranted=d.permission==="none"||(d.permission==="institution.manage"?preflightReport.permissions.institution_manage:d.permission==="students.manage"?preflightReport.permissions.students_manage:d.permission==="memberships.manage"?preflightReport.permissions.memberships_manage:false);
+  if(!permissionGranted){setError("El informe no confirma el permiso efectivo necesario para esta etapa.");return;}
   if(isFictionalPackage&&!fictionalAcknowledged){setError("Confirmá que la institución seleccionada es un entorno de pruebas aislado y sin datos reales antes de importar este paquete ficticio.");return;}
   if(["personal_institucional","tutores"].includes(d.key)&&entry.rows.some(r=>(r.email??"").toLowerCase().endsWith(".test"))){setError("No se enviaron invitaciones: el dominio .test es ficticio y no recibe correo. Reemplazá esas direcciones por cuentas de prueba que puedas controlar.");return;}
   const issues=[...validate(d,entry.rows),...dependencies(d)];
