@@ -560,7 +560,9 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
           <a href="/dashboard/platform/security" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ShieldCheck size={16}/> Seguridad</a>
           <a href="/dashboard/platform/audit" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><ClipboardCheck size={16}/> Auditoría y gobierno</a>
           <a href="#operations-panel" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Network size={16}/> Operaciones</a>
-          <a href="#platform-infrastructure" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Cloud size={16}/> Infraestructura</a>
+          <a href="/dashboard/platform/infrastructure" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Cloud size={16}/> Infraestructura</a>
+          <a href="/dashboard/platform/deployments" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Activity size={16}/> Despliegues</a>
+          <a href="/dashboard/platform/versions" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><GitBranch size={16}/> Versiones y cambios</a>
           <a href="#platform-backups" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Database size={16}/> Backups</a>
           <a href="#platform-tools" className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-slate-300 transition hover:bg-white/[.06] hover:text-white"><Layers3 size={16}/> Herramientas</a>
         </nav>
@@ -620,7 +622,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             <ToolCard title="Auditoría global" description="Consultar eventos append-only con actor, institución, motivo y resultado." icon={ClipboardCheck} tone="amber" href="/dashboard/platform/audit"/>
-            <ToolCard title="Seguridad y accesos" description="Superadministradores, solicitudes de privilegios, accesos delegados y auditoría global." icon={ShieldCheck} tone="amber" href="#platform-security"/>
+            <ToolCard title="Seguridad y accesos" description="Superadministradores, solicitudes de privilegios, accesos delegados y auditoría global." icon={ShieldCheck} tone="amber" href="/dashboard/platform/security"/>
             <ToolCard title="Configuración global" description="Parámetros institucionales existentes, políticas de acceso y capacidades globales pendientes." icon={Settings2} tone="violet" href="#platform-global-settings"/>
           </div>
         </section>
