@@ -78,6 +78,9 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
    const levelIds=new Map((levels??[]).map(x=>[x.code,x.id]));
    for(let i=0;i<rows.length;i++){const r=rows[i],levelId=levelIds.get(clean(r.course_level_code)),matches=(courses??[]).filter(x=>x.grade_number===Number(clean(r.course_grade_number))&&x.level_id===levelId),course=matches.length===1?matches[0]:null,subject=(subjects??[]).find(x=>x.code===clean(r.subject_code)),hours=Number(r.weekly_hours);
     if(!course||!subject||!Number.isFinite(hours)||hours<=0||hours>60){fail(i,"Curso/nivel, materia u horas semanales inválidos o ambiguos.");continue;}
+    const {data:existingAssignment,error:existingAssignmentError}=await supabase.from("course_subjects").select("id").eq("institution_id",inst.id).eq("course_id",course.id).eq("subject_id",subject.id).maybeSingle();
+    if(existingAssignmentError){fail(i,"No se pudo verificar si la materia ya estaba asignada.");continue;}
+    if(existingAssignment){skipped++;continue;}
     const {error}=await supabase.rpc("assign_subject_to_course",{p_institution_id:inst.id,p_course_id:course.id,p_subject_id:subject.id,p_weekly_hours:hours});if(error)fail(i,"No se pudo asignar la materia.");else imported++;
    }
   }else if(dataset==="periodos_calificacion_propuesta"){
