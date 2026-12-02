@@ -290,9 +290,9 @@ begin
 
   foreach v_table in array v_expected loop
     execute pg_catalog.format(
-      'select coalesce(jsonb_agg(to_jsonb(t)), ''[]''::jsonb) from public.%I t where t.institution_id = $1',
+      'select coalesce(jsonb_agg(case when $2 in (''classroom_materials'',''submissions'') then to_jsonb(t)-''file_path'' else to_jsonb(t) end), ''[]''::jsonb) from public.%I t where t.institution_id = $1',
       v_table
-    ) into v_rows using p_institution_id;
+    ) into v_rows using p_institution_id,v_table;
     v_data := v_data || jsonb_build_object(v_table,coalesce(v_rows,'[]'::jsonb));
   end loop;
 
