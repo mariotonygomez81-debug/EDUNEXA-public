@@ -311,7 +311,7 @@ Deno.serve(async (req: Request) => {
       }
       // Global platform accounts are not institution-owned identities and must never be reset here.
       const globalAccountIds = new Set<string>();
-      for (let page = 1; page <= 10; page++) {
+      for (let page = 1; ; page++) {
         const { data, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
         if (usersError) throw usersError;
         for (const account of data.users) {
