@@ -24,6 +24,16 @@ begin
       using errcode = '42501';
   end if;
 
+  if p_conversation_id is not null and not exists (
+    select 1
+    from public.conversations c
+    where c.id = p_conversation_id
+      and c.institution_id = p_institution_id
+  ) then
+    raise exception 'Conversation is outside the active institution workspace'
+      using errcode = '42501';
+  end if;
+
   if p_conversation_id is null then
     v_action := 'platform.superadmin.messages.list.read';
     v_target_type := 'institution_workspace';
