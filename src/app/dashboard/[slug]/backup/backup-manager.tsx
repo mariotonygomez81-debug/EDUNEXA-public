@@ -122,7 +122,7 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
           </div>
         </div>
         {preview.import_summary && <div className="mt-4 rounded-xl bg-white p-4">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Trazabilidad de la primera carga CSV · versión 1.0.0</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Historial de cargas CSV · proceso 1.0.0</p>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
             <div><p className="text-xs text-slate-500">Filas procesadas</p><p className="text-lg font-bold tabular-nums">{preview.import_summary.source_rows}</p></div>
             <div><p className="text-xs text-slate-500">Incorporadas</p><p className="text-lg font-bold tabular-nums">{preview.import_summary.imported}</p></div>
