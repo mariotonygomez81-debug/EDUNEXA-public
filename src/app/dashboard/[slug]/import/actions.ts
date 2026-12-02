@@ -303,39 +303,52 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(enrollmentError)fail(i,"Legajo disponible; matrícula pendiente: "+enrollmentError.message.slice(0,120));
    }
   }else if(dataset==="vinculos_tutor_alumno"){
+   const prior=await readInstitutionImportMappings(supabase,inst.id);
+   const tutorMap=prior.get("tutores")??new Map<string,ImportIdentityMapping>();
+   const studentMap=prior.get("alumnos")??new Map<string,ImportIdentityMapping>();
    const {data:guardianData,error:guardianListError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list_guardians",slug}});
    if(guardianListError||!Array.isArray(guardianData?.guardians))throw new Error("No se pudieron consultar los tutores activos de esta institución.");
-   const guardianByEmail=new Map<string,string>((guardianData.guardians as {id:string;email:string}[]).map(g=>[g.email.toLowerCase(),g.id]));
-   const {data:students}=await supabase.from("students").select("id,student_number").eq("institution_id",inst.id);
-   const studentByNumber=new Map((students??[]).map(s=>[s.student_number,s.id]));
-   for(let i=0;i<rows.length;i++){const r=rows[i],guardianId=guardianByEmail.get(clean(r.tutor_email).toLowerCase()),studentId=studentByNumber.get(clean(r.student_number));
-    if(!guardianId||!studentId){deferred++;fail(i,"Vínculo pendiente: tutor no activo/aprobado o alumno no importado.");continue;}
+   const guardianByMembership=new Map((guardianData.guardians as {id:string;membership_id:string}[]).map(g=>[g.membership_id,g.id]));
+   const {data:existingLinks,error:linksError}=await supabase.from("student_guardians").select("student_id,guardian_id").eq("institution_id",inst.id);
+   if(linksError)throw new Error("No se pudieron consultar los vínculos existentes.");
+   const existingPairs=new Set((existingLinks??[]).map(link=>link.student_id+"|"+link.guardian_id));
+   for(let i=0;i<rows.length;i++){
+    const r=rows[i],guardianExternal=clean(r.guardian_external_id),studentExternal=clean(r.student_external_id);
+    const tutor=tutorMap.get(guardianExternal),student=studentMap.get(studentExternal),membershipId=tutor?.target_id??"";
+    const guardianId=guardianByMembership.get(membershipId),studentId=student?.target_id??"";
+    if(!guardianId||!studentId){deferred++;fail(i,"Vínculo pendiente: no se encontró la correspondencia externa del tutor o alumno, o el tutor aún no está activo.");continue;}
+    const pair=studentId+"|"+guardianId;
+    if(existingPairs.has(pair)){skipped++;continue;}
     const {error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"link_guardian",slug,student_id:studentId,guardian_id:guardianId,can_view_grades:r.can_view_grades!=="false",can_view_attendance:r.can_view_attendance!=="false",is_primary:r.is_primary==="true"}});
-    if(error)fail(i,"No se pudo vincular; verificá que la cuenta Tutor esté activa.");else imported++;
+    if(error)fail(i,"No se pudo vincular; verificá que la cuenta Tutor esté activa.");else{imported++;existingPairs.add(pair);}
    }
   }else if(dataset==="asignaciones_personal_propuesta"){
-   const {data:userData,error:userListError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
-   if(userListError||!Array.isArray(userData?.users))throw new Error("No se pudo consultar el personal institucional.");
-   const members=(userData.users as {membership_id:string;email:string;status:string;role_keys:string[]}[]).filter(m=>m.status==="active");
-   const memberByEmail=new Map(members.map(m=>[m.email.toLowerCase(),m]));
-   const [{data:courseSubjects},{data:courses},{data:subjects},{data:divisions},{data:levels}]=await Promise.all([
-    supabase.from("course_subjects").select("id,course_id,subject_id").eq("institution_id",inst.id),
-    supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",inst.id),
-    supabase.from("subjects").select("id,code").eq("institution_id",inst.id),
-    supabase.from("divisions").select("id,name,course_id").eq("institution_id",inst.id),
-    supabase.from("education_levels").select("id,code").eq("institution_id",inst.id)]);
-   const levelIds=new Map((levels??[]).map(x=>[x.code,x.id]));
-   const subjectIdByCode=new Map((subjects??[]).map(s=>[s.code,s.id]));
-   for(let i=0;i<rows.length;i++){const r=rows[i],member=memberByEmail.get(clean(r.staff_email).toLowerCase()),type=clean(r.assignment_type),grade=Number(clean(r.course_grade_number)),levelId=levelIds.get(clean(r.course_level_code));
-    if(!member||!member.role_keys.includes(type)){deferred++;fail(i,"Asignación pendiente: el integrante debe tener membresía activa y perfil correspondiente.");continue;}
-    const courseMatches=(courses??[]).filter(c=>c.grade_number===grade&&c.level_id===levelId),course=courseMatches.length===1?courseMatches[0]:null;
-    const division=course?(divisions??[]).find(d=>d.name===clean(r.division_code).slice(-1)&&d.course_id===course.id):undefined;
-    const subjectId=subjectIdByCode.get(clean(r.subject_code));
-    const courseSubject=course?(courseSubjects??[]).find(cs=>cs.course_id===course.id&&cs.subject_id===subjectId):undefined;
-    if(type==="prefect"&&!division){fail(i,"No se encontró la división indicada para el preceptor.");continue;}
-    if(type==="teacher"&&!courseSubject){fail(i,"No se encontró la materia del curso para el docente.");continue;}
-    const {error}=await supabase.rpc("assign_staff_to_structure",{p_institution_id:inst.id,p_membership_id:member.membership_id,p_assignment_type:type,p_division_id:division?.id??null,p_course_subject_id:courseSubject?.id??null});
-    if(error)fail(i,"No se pudo guardar la asignación.");else imported++;
+   const prior=await readInstitutionImportMappings(supabase,inst.id);
+   const staffMap=prior.get("personal_institucional")??new Map<string,ImportIdentityMapping>();
+   const divisionMap=prior.get("divisiones")??new Map<string,ImportIdentityMapping>();
+   const subjectMap=prior.get("materias_por_curso")??new Map<string,ImportIdentityMapping>();
+   const staffIds=[...new Set(rows.map(r=>staffMap.get(clean(r.staff_external_id))?.target_id).filter((id):id is string=>Boolean(id)))];
+   const [{data:memberships,error:membershipError},{data:existingAssignments,error:assignmentError}]=await Promise.all([
+    staffIds.length?supabase.from("memberships").select("id,status").eq("institution_id",inst.id).in("id",staffIds):Promise.resolve({data:[],error:null}),
+    supabase.from("staff_assignments").select("id,membership_id,assignment_type,division_id,course_subject_id,starts_on,ends_on").eq("institution_id",inst.id),
+   ]);
+   if(membershipError||assignmentError)throw new Error("No se pudieron consultar membresías y asignaciones existentes.");
+   const activeMemberships=new Set((memberships??[]).filter(m=>m.status==="active").map(m=>m.id));
+   const seen=new Set((existingAssignments??[]).map(a=>[a.membership_id,a.assignment_type,a.division_id??"",a.course_subject_id??""].join("|")));
+   for(let i=0;i<rows.length;i++){
+    const r=rows[i],staffExternal=clean(r.staff_external_id),type=clean(r.assignment_type),member=staffMap.get(staffExternal);
+    const membershipId=member?.target_id??"",divisionExternal=clean(r.division_code),courseExternal=clean(r.course_code),subjectExternal=clean(r.subject_code);
+    if(!membershipId||!activeMemberships.has(membershipId)){deferred++;fail(i,"Asignación pendiente: el personal no tiene una membresía institucional activa.");continue;}
+    if(!Array.isArray(member?.target_roles)||!member.target_roles.includes(type)){deferred++;fail(i,"Asignación pendiente: el perfil institucional no coincide con el tipo de asignación.");continue;}
+    const divisionId=divisionMap.get(divisionExternal)?.target_id??null;
+    const courseSubjectId=subjectMap.get(courseExternal+":"+subjectExternal)?.target_id??null;
+    if(type==="prefect"&&!divisionId){fail(i,"No se encontró el ID interno de la división.");continue;}
+    if(type==="teacher"&&!courseSubjectId){fail(i,"No se encontró el ID interno de la materia asignada al curso.");continue;}
+    if(!["teacher","prefect"].includes(type)){fail(i,"Tipo de asignación no permitido.");continue;}
+    const identity=[membershipId,type,divisionId??"",courseSubjectId??""].join("|");
+    if(seen.has(identity)){skipped++;continue;}
+    const {error}=await supabase.rpc("assign_staff_to_structure",{p_institution_id:inst.id,p_membership_id:membershipId,p_assignment_type:type,p_division_id:divisionId,p_course_subject_id:courseSubjectId});
+    if(error)fail(i,"No se pudo guardar la asignación.");else{imported++;seen.add(identity);}
    }
   }else if(dataset==="personal_institucional"||dataset==="tutores"){
    const batch=rows.slice(0,20);
