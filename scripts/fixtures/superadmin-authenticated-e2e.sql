@@ -64,9 +64,22 @@ ALTER TABLE public.enrollments
 ALTER TABLE IF EXISTS public.attendance_sessions
   ADD COLUMN IF NOT EXISTS held_on date NOT NULL DEFAULT current_date,
   ADD COLUMN IF NOT EXISTS period_label text,
-  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'open';
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'open',
+  ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE IF EXISTS public.attendance_records
   ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'present';
+
+CREATE TABLE IF NOT EXISTS public.prefect_attendance_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
+  division_id uuid,
+  held_on date NOT NULL DEFAULT current_date,
+  period_label text,
+  status text NOT NULL DEFAULT 'open',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.prefect_attendance_sessions
+  ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 
 ALTER TABLE public.memberships ADD COLUMN IF NOT EXISTS director_subprofile text;
 
@@ -161,7 +174,7 @@ CREATE TABLE IF NOT EXISTS public.administrative_records (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 GRANT SELECT ON public.staff_assignments, public.students, public.courses, public.divisions,
-  public.enrollments, public.attendance_sessions, public.attendance_records,
+  public.enrollments, public.attendance_sessions, public.attendance_records, public.prefect_attendance_sessions,
   public.assessments, public.grade_records, public.academic_years,
   public.announcements, public.administrative_records
 TO authenticated, service_role;
