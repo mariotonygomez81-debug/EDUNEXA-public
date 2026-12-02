@@ -140,7 +140,7 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
 
   const profileCard = await (async () => {
     if (isSuperadminWorkspace) return null;
-    const eligibleRoles = ["teacher", "institution_admin", "administrative", "director", "prefect", "student"];
+    const eligibleRoles = ["teacher", "institution_admin", "administrative", "director", "prefect", "student", "guardian"];
     if (!roleKeys.some((role) => eligibleRoles.includes(role))) return null;
     const { data: personalProfile } = await supabase.from("profiles")
       .select("first_name,last_name,display_name,avatar_path,avatar_style")
@@ -156,7 +156,7 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
       : roleKeys.includes("prefect") ? "Preceptor"
       : roleKeys.includes("director") ? "Directivo"
       : roleKeys.includes("administrative") ? "Administrativo"
-      : roleKeys.includes("institution_admin") ? "Administrador" : "Alumno";
+      : roleKeys.includes("institution_admin") ? "Administrador" : roleKeys.includes("guardian") ? "Tutor" : "Alumno";
     const profileHref = roleKeys.includes("teacher") ? "teaching/profile"
       : roleKeys.includes("student") ? "student/profile" : "profile";
     let subjects: string[] = [];
@@ -181,8 +181,8 @@ export default async function InstitutionWorkspace({ params }: { params: Promise
   const quickLinks: { title: string; detail: string; href: string; icon: string; tone: string }[] = [];
   const addQuick = (title: string, detail: string, href: string, icon: string, tone: string) =>
     quickLinks.push({ title, detail, href: `/dashboard/${slug}/${href}`, icon, tone });
-  if (roleKeys.some((role) => ["institution_admin","administrative","director","prefect"].includes(role))) {
-    addQuick("Mi perfil", "Foto, nombre visible y datos de contacto", "profile", "profile", "quick-mint");
+  if (roleKeys.some((role) => ["institution_admin","administrative","director","prefect","guardian"].includes(role))) {
+    addQuick(roleKeys.includes("guardian") ? "Mi perfil de tutor" : "Mi perfil", "Foto, nombre visible y datos de contacto", "profile", "profile", "quick-mint");
   }
   if (roleKeys.includes("student")) {
     addQuick("Mi perfil de alumno", "Fotografía, avatar y datos personales", "student/profile", "profile", "quick-mint");
