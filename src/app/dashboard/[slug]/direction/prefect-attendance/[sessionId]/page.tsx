@@ -81,7 +81,7 @@ export default async function PrefectAttendanceDetailPage({
     ]);
     const roleKeys = (roleRows ?? []).map(row => row.roles?.key);
     if (roleError || !roleKeys.some(role => role === "director" || role === "institution_admin") ||
-      !permissions.has("attendance.read")) redirect(`/dashboard/${slug}`);
+      !permissions.has("attendance.read") || !permissions.has("students.read)) redirect(`/dashboard/${slug}`);
   }
 
   const { error: auditError } = await rpc.rpc("audit_prefect_attendance_detail_read", {
@@ -100,7 +100,7 @@ export default async function PrefectAttendanceDetailPage({
   if (sessionError) throw new Error("No se pudo cargar la planilla de Preceptoría.");
   if (!session) notFound();
 
-  const [{ data: division }, { data: enrollments, error: enrollmentError }, { data: recordRows, error: recordsError }] = await Promise.all([
+  const [{ data: division, error: divisionError }, { data: enrollments, error: enrollmentError }, { data: recordRows, error: recordsError }] = await Promise.all([
     supabase.from("divisions").select("id,name,course_id,courses(name)")
       .eq("id", session.division_id).eq("institution_id", institution.id).maybeSingle(),
     supabase.from("enrollments").select("students(id,first_name,last_name,student_number)")
@@ -110,7 +110,7 @@ export default async function PrefectAttendanceDetailPage({
     db.from("prefect_attendance_records").select("student_id,status,note")
       .eq("institution_id", institution.id).eq("session_id", session.id) as Promise<{ data: AttendanceRecord[] | null; error: { message: string } | null }>,
   ]);
-  if (enrollmentError || recordsError) throw new Error("No se pudo cargar el detalle de alumnos y registros.");
+  if (divisionError || enrollmentError || recordsError) throw new Error("No se pudo cargar el detalle institucional de la planilla.");
 
   const students = (enrollments ?? []).map(row => row.students as unknown as Student | null)
     .filter((student): student is Student => Boolean(student))
@@ -119,6 +119,10 @@ export default async function PrefectAttendanceDetailPage({
   const course = division?.courses && !Array.isArray(division.courses)
     ? (division.courses as { name?: string }).name : null;
   const marked = students.filter(student => records.has(student.id)).length;
+  const statusCounts = new Map<string, number>();
+  for (const record of recordRows ?? []) statusCounts.set(record.status, (statusCounts.get(record.status) ?? 0) + 1);
+  const summaryStatuses = ["present", "absent", "late", "justified", "early_departure", "half_absence"]
+    .filter(status => (statusCounts.get(status) ?? 0) > 0);
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
@@ -141,6 +145,20 @@ export default async function PrefectAttendanceDetailPage({
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
           <div className="flex items-center gap-2"><ShieldCheck size={19}/><div><p className="font-semibold">Consulta de solo lectura</p><p className="text-xs">No hay acciones para editar, guardar ni cerrar esta planilla.</p></div></div>
           <p className="text-sm font-semibold tabular-nums">{marked} de {students.length} alumnos con registro</p>
+        </section>
+
+        <section className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            { label: "Presentes", value: statusCounts.get("present") ?? 0 },
+            { label: "Ausentes", value: statusCounts.get("absent") ?? 0 },
+            { label: "Llegadas tarde", value: statusCounts.get("late") ?? 0 },
+            { label: "Justificadas", value: statusCounts.get("justified") ?? 0 },
+            { label: "Retiros", value: statusCounts.get("early_departure") ?? 0 },
+            { label: "Media falta", value: statusCounts.get("half_absence") ?? 0 },
+          ].map(item => <div key={item.label} className="rounded-xl border border-slate-200 bg-white p-4">
+            <p className="text-xs font-medium text-slate-500">{item.label}</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{item.value}</p>
+          </div>)}
         </section>
 
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
