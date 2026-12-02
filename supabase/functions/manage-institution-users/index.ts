@@ -324,9 +324,9 @@ Deno.serve(async (req: Request) => {
       const counts = candidates.reduce((acc, membership) => {
         acc.total += 1;
         const status = membership.status as string;
-        if (status === "active" || status === "invited" || status === "suspended") {
-          acc[status] += 1;
-        }
+        if (status === "active") acc.active += 1;
+        else if (status === "invited") acc.invited += 1;
+        else if (status === "suspended") acc.suspended += 1;
         return acc;
       }, { total: 0, active: 0, invited: 0, suspended: 0 });
       if (action === "reset_preview") {
