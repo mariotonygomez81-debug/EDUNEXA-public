@@ -20,7 +20,7 @@ begin
     raise exception using errcode='42501', message='institution_session_required';
   end if;
 
-  if jsonb_typeof(p_trace) is distinct from 'object'
+  if p_batch_id is null or jsonb_typeof(p_trace) is distinct from 'object'
     or coalesce(p_trace->>'process_version','')<>'1.0.0'
     or coalesce(v_dataset,'') not in ('ciclos_lectivos','sedes','niveles','cursos','materias','divisiones','materias_por_curso','periodos_calificacion_propuesta','alumnos','personal_institucional','tutores','vinculos_tutor_alumno','asignaciones_personal_propuesta','personas_resumen')
     or jsonb_typeof(p_trace->'errors') is distinct from 'array'
@@ -40,12 +40,13 @@ begin
         join public.permissions p on p.id=rp.permission_id
         where mr.membership_id=m.id and mr.institution_id=m.institution_id and p.key='students.manage'
       ))
-      or (v_dataset in ('personal_institucional','tutores','personas_resumen') and exists(
+      or (v_dataset in ('personal_institucional','tutores') and exists(
         select 1 from public.membership_roles mr
         join public.role_permissions rp on rp.role_id=mr.role_id
         join public.permissions p on p.id=rp.permission_id
         where mr.membership_id=m.id and mr.institution_id=m.institution_id and p.key='memberships.manage'
       ))
+      or v_dataset='personas_resumen'
       or (v_dataset in ('ciclos_lectivos','sedes','niveles','cursos','materias','divisiones','materias_por_curso','periodos_calificacion_propuesta') and exists(
         select 1 from public.membership_roles mr
         join public.role_permissions rp on rp.role_id=mr.role_id
