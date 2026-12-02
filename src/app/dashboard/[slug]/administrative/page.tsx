@@ -61,6 +61,8 @@ export default async function AdministrativeWorkspace({
   }
   if(!permissions.has("administrative_records.read")) redirect(isSuperadminWorkspace?"/dashboard/platform":`/dashboard/${slug}`);
   const canManage=permissions.has("administrative_records.manage");
+  const workspaceReturnHref=isSuperadminWorkspace?"/dashboard/platform":roleKeys.includes("institution_admin")&&permissions.has("institution.manage")?`/dashboard/${slug}/admin-center`:roleKeys.includes("administrative")?`/dashboard/${slug}/administrative-office`:`/dashboard/${slug}`;
+  const workspaceReturnLabel=isSuperadminWorkspace?"Volver al control global":roleKeys.includes("institution_admin")&&permissions.has("institution.manage")?"Volver al centro de control":roleKeys.includes("administrative")?"Volver al panel administrativo":"Volver al espacio institucional";
   if(isSuperadminWorkspace){
     const {data:auditResult,error:auditError}=await supabase.rpc("platform_audit_workspace_administrative_records_read",{p_institution_id:institution.id});
     if(auditError||auditResult!==true) redirect("/dashboard/platform");
@@ -84,7 +86,7 @@ export default async function AdministrativeWorkspace({
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        <Link href={isSuperadminWorkspace?"/dashboard/platform":`/dashboard/${slug}`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700"><ArrowLeft size={16}/> Volver al espacio institucional</Link>
+        <Link href={workspaceReturnHref} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700"><ArrowLeft size={16}/> {workspaceReturnLabel}</Link>
         <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-900 p-7 text-white shadow-sm">
           <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-indigo-100"><ClipboardCheck size={15}/> GESTIÓN INSTITUCIONAL</span>
           <h1 className="mt-4 text-3xl font-bold">Gestión administrativa</h1>
