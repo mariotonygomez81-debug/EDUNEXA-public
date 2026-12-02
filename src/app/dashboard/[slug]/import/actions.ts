@@ -95,19 +95,27 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",inst.id),
     supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",inst.id),
     supabase.from("academic_years").select("id,starts_on").eq("institution_id",inst.id),
-    supabase.from("students").select("student_number").eq("institution_id",inst.id),
+    supabase.from("students").select("id,student_number").eq("institution_id",inst.id),
     supabase.from("education_levels").select("id,code").eq("institution_id",inst.id)]);
-   const levelIds=new Map((levels??[]).map(x=>[x.code,x.id]));const known=new Set((existing??[]).map(x=>x.student_number).filter(Boolean));
+   const levelIds=new Map((levels??[]).map(x=>[x.code,x.id]));
+   const known=new Map((existing??[]).filter(x=>x.student_number).map(x=>[x.student_number,x.id]));
    for(let i=0;i<rows.length;i++){const r=rows[i],number=clean(r.student_number),first=clean(r.first_name),last=clean(r.last_name),birth=clean(r.birth_date),grade=Number(clean(r.course_grade_number)),levelId=levelIds.get(clean(r.course_level_code)),divName=clean(r.division_code).slice(-1);
     if(!number||first.length<2||last.length<2||(birth&&!dateOK(birth))){fail(i,"Legajo, nombre, apellido o fecha inválidos.");continue;}
-    if(known.has(number)){skipped++;continue;}
-    const courseMatches=(courses??[]).filter(c=>c.grade_number===grade&&c.level_id===levelId),course=courseMatches.length===1?courseMatches[0]:null,division=course?(divisions??[]).find(d=>d.name===divName&&d.course_id===course.id):null;if(!division){fail(i,"División no encontrada o curso/nivel ambiguo. Importá primero cursos y divisiones y verificá el nivel.");continue;}
-    const {data:student,error}=await supabase.from("students").insert({institution_id:inst.id,student_number:number,first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null,status:"active"}).select("id").single();
-    if(error||!student){fail(i,"No se pudo crear el legajo.");continue;}
-    known.add(number); imported++;
+    const courseMatches=(courses??[]).filter(c=>c.grade_number===grade&&c.level_id===levelId),course=courseMatches.length===1?courseMatches[0]:null,division=course?(divisions??[]).find(d=>d.name===divName&&d.course_id===course.id):null;
+    if(!division){fail(i,"División no encontrada o curso/nivel ambiguo. Importá primero cursos y divisiones y verificá el nivel.");continue;}
+    let studentId=known.get(number);
+    if(!studentId){
+      const {data:student,error}=await supabase.from("students").insert({institution_id:inst.id,student_number:number,first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null,status:"active"}).select("id").single();
+      if(error||!student){fail(i,"No se pudo crear el legajo.");continue;}
+      studentId=student.id;known.set(number,studentId);imported++;
+    }else skipped++;
+    const {data:existingEnrollment,error:enrollmentLookupError}=await supabase.from("enrollments").select("id")
+      .eq("institution_id",inst.id).eq("student_id",studentId).eq("division_id",division.id).maybeSingle();
+    if(enrollmentLookupError){fail(i,"No se pudo comprobar la matrícula existente.");continue;}
+    if(existingEnrollment){skipped++;continue;}
     const start=(years??[]).find(y=>y.id===division.academic_year_id)?.starts_on??"2026-03-02";
-    const {error:enrollmentError}=await supabase.rpc("create_student_enrollment",{p_institution_id:inst.id,p_student_id:student.id,p_division_id:division.id,p_enrolled_on:start});
-    if(enrollmentError)fail(i,"Legajo creado; matrícula pendiente: "+enrollmentError.message.slice(0,120));
+    const {error:enrollmentError}=await supabase.rpc("create_student_enrollment",{p_institution_id:inst.id,p_student_id:studentId,p_division_id:division.id,p_enrolled_on:start});
+    if(enrollmentError)fail(i,"Legajo disponible; matrícula pendiente: "+enrollmentError.message.slice(0,120));
    }
   }else if(dataset==="vinculos_tutor_alumno"){
    const {data:guardianData,error:guardianListError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list_guardians",slug}});
