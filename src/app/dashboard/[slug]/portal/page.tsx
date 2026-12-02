@@ -223,6 +223,12 @@ export default async function StudentFamilyPortal({ params }: { params: Promise<
     const context = resolved.data && typeof resolved.data === "object" ? resolved.data as { status?: string; identity_mode?: string; institution?: { id?: string; display_name?: string } } : null;
     if (resolved.error || context?.status !== "active" || context.identity_mode !== "global_superadmin" || !context.institution?.id || !context.institution.display_name) redirect("/dashboard/platform");
     const institutionId = context.institution.id;
+    // Student identities and family-link counts are sensitive institutional data.
+    // Require a successful audit before issuing either read.
+    const { error: auditError } = await supabase.rpc("platform_audit_workspace_guardian_links_read", {
+      p_institution_id: institutionId,
+    });
+    if (auditError) redirect("/dashboard/platform");
     const [{ data: studentRows, error: studentError }, { data: linkRows, error: linkError }] = await Promise.all([
       supabase.from("students").select("id,first_name,last_name,student_number").eq("institution_id", institutionId).order("last_name").order("first_name").limit(200),
       supabase.from("student_guardians").select("student_id").eq("institution_id", institutionId),
