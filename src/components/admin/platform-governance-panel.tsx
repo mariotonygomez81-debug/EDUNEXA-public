@@ -58,31 +58,43 @@ export default function PlatformGovernancePanel({ mode = "all" }: { mode?: "all"
   const refresh = useCallback(async () => {
     setLoading(true); setLoadError("");
     try {
-      const responses = await Promise.all([
-        fetch("/api/platform/superadmins",{cache:"no-store"}),
-        fetch("/api/platform/superadmins/requests?limit=50",{cache:"no-store"}),
-        fetch(`/api/platform/audit?${new URLSearchParams({
+      const responses: Response[] = [];
+      if (mode !== "audit") {
+        responses.push(
+          await fetch("/api/platform/superadmins",{cache:"no-store"}),
+          await fetch("/api/platform/superadmins/requests?limit=50",{cache:"no-store"}),
+        );
+      }
+      if (mode !== "security") {
+        responses.push(await fetch(`/api/platform/audit?${new URLSearchParams({
           limit:String(AUDIT_PAGE_SIZE + 1),
           ...(auditSearch.trim()?{search:auditSearch.trim()}:{}),
           ...(auditInstitution.trim()?{institutionId:auditInstitution.trim()}:{}),
           ...(auditAction.trim()?{action:auditAction.trim()}:{}),
           ...(auditActor.trim()?{actorUserId:auditActor.trim()}:{}),
           ...(auditOutcome?{outcome:auditOutcome}:{}),
-        }).toString()}`,{cache:"no-store"}),
-      ]);
-      if(responses.some(response=>!response.ok)) throw new Error("No se pudo consultar el registro global. Verificá que las migraciones versionadas estén disponibles en el entorno.");
-      const [adminsData,requestsData,auditData] = await Promise.all(responses.map(response=>response.json()));
-      setSuperadmins(Array.isArray(adminsData.superadmins)?adminsData.superadmins:[]);
-      setRequests(Array.isArray(requestsData.requests)?requestsData.requests:[]);
-      const auditRows=Array.isArray(auditData.events)?auditData.events:[];
-      setEvents(auditRows.slice(0,AUDIT_PAGE_SIZE));
-      setAuditHasMore(auditRows.length>AUDIT_PAGE_SIZE);
-      setAuditError("");
-      setSelectedAuditEvent(null);
+        }).toString()}`,{cache:"no-store"}));
+      }
+      if(responses.some(response=>!response.ok)) throw new Error("No se pudo consultar el registro solicitado. Verificá que las migraciones versionadas estén disponibles en el entorno.");
+      let responseIndex = 0;
+      if (mode !== "audit") {
+        const [adminsData,requestsData] = await Promise.all(responses.slice(0,2).map(response=>response.json()));
+        setSuperadmins(Array.isArray(adminsData.superadmins)?adminsData.superadmins:[]);
+        setRequests(Array.isArray(requestsData.requests)?requestsData.requests:[]);
+        responseIndex = 2;
+      }
+      if (mode !== "security") {
+        const auditData = await responses[responseIndex].json();
+        const auditRows=Array.isArray(auditData.events)?auditData.events:[];
+        setEvents(auditRows.slice(0,AUDIT_PAGE_SIZE));
+        setAuditHasMore(auditRows.length>AUDIT_PAGE_SIZE);
+        setAuditError("");
+        setSelectedAuditEvent(null);
+      }
     } catch(error) {
       setLoadError(error instanceof Error?error.message:"No se pudo actualizar la consola.");
     } finally { setLoading(false); }
-  },[auditSearch,auditInstitution,auditAction,auditActor,auditOutcome]);
+  },[mode,auditSearch,auditInstitution,auditAction,auditActor,auditOutcome]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void refresh(); }, 350);
