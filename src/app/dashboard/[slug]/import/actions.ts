@@ -97,7 +97,7 @@ async function persistImportTrace(
    for(const row of rows){
     const target=byNumber.get(clean(row.student_number));
     const source=clean(row.external_id)||clean(row.student_number);
-    if(source&&target)mappings.push({source_external_id:source,target_type:"student",target_id:target.id,target_status:target.status});
+    if(source&&!source.includes("@")&&source.length<=128&&target)mappings.push({source_external_id:source,target_type:"student",target_id:target.id,target_status:target.status});
    }
   }
  } else if (dataset === "personal_institucional" || dataset === "tutores") {
