@@ -189,7 +189,7 @@ const preflightDefs = [
 ] as const;
 
 export async function previewInstitutionalImport(slug: string, datasets: PreflightInput): Promise<PreflightReport> {
-  const fail = (message: string) => ({ ok:false, message, datasets:[] as PreflightDataset[] });
+  const fail = (message: string): PreflightReport => ({ ok:false as const, message, datasets:[] });
   if (!/^[a-z0-9-]{2,80}$/i.test(slug) || !datasets || typeof datasets !== "object") return fail("Solicitud de preimportación inválida.");
   const entries = Object.entries(datasets);
   if (entries.length > 14 || entries.some(([, rows]) => !Array.isArray(rows) || rows.length > 500)) return fail("El informe admite hasta 14 archivos y 500 filas por archivo.");
