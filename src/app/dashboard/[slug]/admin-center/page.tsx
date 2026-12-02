@@ -39,7 +39,14 @@ export default async function InstitutionAdminCenter({ params }: { params: Promi
   const { data: membership } = isSuperadminWorkspace ? { data: null } : await supabase.from("memberships").select("id")
     .eq("institution_id", institution.id).eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (!membership && !isSuperadminWorkspace) redirect("/dashboard");
-  const permissions = isSuperadminWorkspace ? new Set(["institution.manage","memberships.manage","students.read","grades.read","classroom.read","announcements.manage","admin_documents.read"])
+  const workspacePermissions = isSuperadminWorkspace
+    ? await platformRpc.rpc("platform_list_workspace_permissions", { p_institution_id: institution.id })
+    : null;
+  if (workspacePermissions?.error) redirect("/dashboard/platform");
+  const permissions = isSuperadminWorkspace
+    ? new Set(Array.isArray(workspacePermissions?.data)
+      ? workspacePermissions.data.filter((value): value is string => typeof value === "string")
+      : [])
     : await getMembershipPermissions(supabase, membership!.id);
   const { data: roleRows } = isSuperadminWorkspace ? { data: [] as { roles: { key: string } | null }[] }
     : await supabase.from("membership_roles").select("roles(key)").eq("membership_id", membership!.id).eq("institution_id", institution.id);
