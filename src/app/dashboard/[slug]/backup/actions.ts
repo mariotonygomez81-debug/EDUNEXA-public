@@ -96,6 +96,7 @@ type ImportSummary = {
   skipped: number;
   pending: number;
   errors: number;
+  mapping_count: number;
   by_dataset: Record<string, { source_rows: number; imported: number; skipped: number; pending: number; errors: number }>;
 };
 type Archive = {
@@ -156,7 +157,7 @@ function validateArchive(value: unknown, institutionId: string) {
   }
   if (value.import_summary !== undefined && (!isObject(value.import_summary) ||
     value.import_summary.process_version !== "1.0.0" || !isObject(value.import_summary.by_dataset) ||
-    !["batches","source_rows","imported","skipped","pending","errors"].every((key) => Number.isInteger(value.import_summary[key]) && Number(value.import_summary[key]) >= 0))) {
+    !["batches","source_rows","imported","skipped","pending","errors","mapping_count"].every((key) => Number.isInteger(value.import_summary[key]) && Number(value.import_summary[key]) >= 0))) {
     return { ok: false as const, message: "El resumen de importación del backup no es válido." };
   }
   if (value.import_summary !== undefined && (!isObject(value.manifest) ||
@@ -237,7 +238,7 @@ export async function exportInstitutionBackup(slug: string) {
     const importSummary: ImportSummary = {
       process_version:"1.0.0", batches:importTrace.length,
       first_recorded_at:timestamps[0]??null,last_recorded_at:timestamps[timestamps.length-1]??null,
-      source_rows:sourceRows,imported:importedRows,skipped:skippedRows,pending:pendingRows,errors:errorRows,by_dataset:byDataset,
+      source_rows:sourceRows,imported:importedRows,skipped:skippedRows,pending:pendingRows,errors:errorRows,mapping_count:mappingCount,by_dataset:byDataset,
     };
     const payload = {
       format: data.format as "EDUNEXA_INSTITUTION_BACKUP",
@@ -263,7 +264,7 @@ export async function exportInstitutionBackup(slug: string) {
     counts.imported_rows = importSummary.imported;
     counts.skipped_rows = importSummary.skipped;
     counts.pending_rows = importSummary.pending;
-    counts.import_errors = importSummary.errors;\n    counts.import_trace_mappings = (payload.import_trace ?? []).reduce((sum, item) => sum + (Array.isArray(item.trace?.external_to_internal) ? item.trace.external_to_internal.length : 0), 0);
+    counts.import_errors = importSummary.errors;\n    counts.import_trace_mappings = importSummary.mapping_count;\n
     const checksum = digest(payload);
     const archive: Archive = {
       ...payload,
