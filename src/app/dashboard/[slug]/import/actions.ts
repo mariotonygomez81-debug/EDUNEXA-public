@@ -160,3 +160,223 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
  revalidatePath(`/dashboard/${slug}`);revalidatePath(`/dashboard/${slug}/students`);revalidatePath(`/dashboard/${slug}/settings/academic-structure`);
  return {ok:errors.length===0,dataset,imported,skipped,deferred,errors,message:errors.length?"Importación parcial: revisá los errores.":"Etapa procesada."};
 }
+
+
+type PreflightRow = Record<string, string>;
+type PreflightInput = Record<string, PreflightRow[]>;
+type PreflightBucket = "importable" | "skipped" | "deferred" | "blocked";
+type PreflightDataset = {
+  key: string; label: string; total: number;
+  importable: number; skipped: number; deferred: number; blocked: number;
+  issues: { row: number; status: PreflightBucket; message: string }[];
+};
+const preflightDefs = [
+  { key:"ciclos_lectivos", label:"Ciclos lectivos", permission:"institution.manage", required:["academic_year","starts_on","ends_on"], unique:"academic_year" },
+  { key:"sedes", label:"Sedes", permission:"institution.manage", required:["campus_code","name"], unique:"campus_code" },
+  { key:"niveles", label:"Niveles", permission:"institution.manage", required:["level_code","name","sort_order"], unique:"level_code" },
+  { key:"cursos", label:"Cursos", permission:"institution.manage", required:["course_code","level_code","name","grade_number"], unique:"course_code" },
+  { key:"materias", label:"Materias", permission:"institution.manage", required:["subject_code","name"], unique:"subject_code" },
+  { key:"divisiones", label:"Divisiones", permission:"institution.manage", required:["division_code","course_code","academic_year","name"], unique:"division_code" },
+  { key:"materias_por_curso", label:"Materias por curso", permission:"institution.manage", required:["course_code","subject_code","weekly_hours"], unique:"course_code+subject_code" },
+  { key:"periodos_calificacion_propuesta", label:"Trimestres", permission:"institution.manage", required:["academic_year","name","starts_on","ends_on"], unique:"academic_year+name" },
+  { key:"alumnos", label:"Alumnos", permission:"students.manage", required:["student_number","first_name","last_name","course_code","division_code"], unique:"student_number" },
+  { key:"personal_institucional", label:"Personal", permission:"memberships.manage", required:["external_id","first_name","last_name","email","role_key"], unique:"email" },
+  { key:"tutores", label:"Tutores", permission:"memberships.manage", required:["external_id","first_name","last_name","email"], unique:"email" },
+  { key:"vinculos_tutor_alumno", label:"Vínculos tutor-alumno", permission:"students.manage", required:["guardian_external_id","student_external_id"], unique:"guardian_external_id+student_external_id" },
+  { key:"asignaciones_personal_propuesta", label:"Asignaciones de personal", permission:"institution.manage", required:["staff_external_id","assignment_type"], unique:"staff_external_id+assignment_type+division_code+subject_code" },
+  { key:"personas_resumen", label:"Padrón consolidado", permission:"none", required:["external_id","tipo","first_name","last_name"], unique:"external_id" },
+] as const;
+
+export async function previewInstitutionalImport(slug: string, datasets: PreflightInput) {
+  const fail = (message: string) => ({ ok:false, message, datasets:[] as PreflightDataset[] });
+  if (!/^[a-z0-9-]{2,80}$/i.test(slug) || !datasets || typeof datasets !== "object") return fail("Solicitud de preimportación inválida.");
+  const entries = Object.entries(datasets);
+  if (entries.length > 14 || entries.some(([, rows]) => !Array.isArray(rows) || rows.length > 500)) return fail("El informe admite hasta 14 archivos y 500 filas por archivo.");
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || user.is_anonymous) return fail("Iniciá sesión para consultar la preimportación.");
+  const { data: institution, error: institutionError } = await supabase.from("institutions")
+    .select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();
+  if (institutionError || !institution) return fail("Institución inexistente o inactiva.");
+  const { data: membership, error: membershipError } = await supabase.from("memberships")
+    .select("id").eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle();
+  if (membershipError || !membership) return fail("No tenés una membresía activa en esta institución.");
+  const perms = await getMembershipPermissions(supabase,membership.id);
+  const selected = new Set(entries.map(([key])=>key));
+  if (entries.some(([key])=>!preflightDefs.some(def=>def.key===key))) return fail("El paquete contiene un archivo no reconocido.");
+  const input = Object.fromEntries(entries) as PreflightInput;
+  const permissionByKey = new Map(preflightDefs.map(def=>[def.key,def.permission]));
+  const can = (key:string) => {
+    const required = permissionByKey.get(key);
+    if (required === "none") return true;
+    if (key === "asignaciones_personal_propuesta") return perms.has("institution.manage") && perms.has("memberships.manage");
+    return Boolean(required && perms.has(required));
+  };
+
+  // Every database read is scoped to the selected institution. No insert, update, delete or mutating RPC is called.
+  const queries = await Promise.all([
+    supabase.from("academic_years").select("id,name,status").eq("institution_id",institution.id),
+    supabase.from("campuses").select("id,code").eq("institution_id",institution.id),
+    supabase.from("education_levels").select("id,code").eq("institution_id",institution.id),
+    supabase.from("courses").select("id,name,grade_number,level_id").eq("institution_id",institution.id),
+    supabase.from("subjects").select("id,code").eq("institution_id",institution.id),
+    supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",institution.id),
+    supabase.from("course_subjects").select("id,course_id,subject_id").eq("institution_id",institution.id),
+    supabase.from("grading_periods").select("id,academic_year_id,name").eq("institution_id",institution.id),
+    supabase.from("students").select("id,student_number").eq("institution_id",institution.id),
+    supabase.from("memberships").select("id,user_id,status,membership_roles(roles(key))").eq("institution_id",institution.id),
+  ]);
+  const queryError = queries.find(q=>q.error)?.error;
+  if (queryError) return fail("No se pudo consultar el estado institucional de forma completa. No se generó un informe parcial.");
+  const [yearsQ,campusesQ,levelsQ,coursesQ,subjectsQ,divisionsQ,courseSubjectsQ,periodsQ,studentsQ,membershipsQ] = queries;
+  const years=yearsQ.data??[], campuses=campusesQ.data??[], levels=levelsQ.data??[], courses=coursesQ.data??[], subjects=subjectsQ.data??[], divisions=divisionsQ.data??[], courseSubjects=courseSubjectsQ.data??[], periods=periodsQ.data??[], students=studentsQ.data??[], memberships=membershipsQ.data??[];
+
+  let institutionalUsers: {email:string;status:string;role_keys:string[]}[] = [];
+  let userLookupAvailable = false;
+  if (perms.has("memberships.manage")) {
+    const { data, error } = await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
+    if (!error && Array.isArray(data?.users)) {
+      institutionalUsers = data.users.map((item:{email?:string;status?:string;role_keys?:string[]})=>({email:(item.email??"").toLowerCase(),status:item.status??"",role_keys:item.role_keys??[]}));
+      userLookupAvailable = true;
+    }
+  }
+  const activeGuardians = new Set<string>();
+  if (perms.has("students.manage")) {
+    const { data, error } = await supabase.functions.invoke("manage-institution-users",{body:{action:"list_guardians",slug}});
+    if (!error && Array.isArray(data?.guardians)) for (const guardian of data.guardians as {email?:string}[]) activeGuardians.add((guardian.email??"").toLowerCase());
+  }
+  const existingEmails = new Set(institutionalUsers.map(u=>u.email).filter(Boolean));
+  const roleKeys = new Set(["teacher","prefect","student","guardian","director","administrative","institution_admin"]);
+  const summaries: PreflightDataset[] = [];
+  const planned = (key:string) => input[key] ?? [];
+  const plannedCourse = new Map(planned("cursos").map(r=>[r.course_code,r]));
+  const plannedYear = new Set(planned("ciclos_lectivos").map(r=>r.academic_year));
+  const plannedLevel = new Set(planned("niveles").map(r=>r.level_code));
+  const plannedSubject = new Set(planned("materias").map(r=>r.subject_code));
+  const plannedCampus = new Set(planned("sedes").map(r=>r.campus_code));
+  const plannedDivision = new Set(planned("divisiones").map(r=>r.division_code));
+  const plannedStaff = new Map(planned("personal_institucional").map(r=>[r.external_id,r]));
+  const plannedTutors = new Map(planned("tutores").map(r=>[r.external_id,r]));
+  const plannedStudents = new Map(planned("alumnos").map(r=>[r.external_id,r]));
+  const yearByName = new Map(years.map(y=>[y.name,y]));
+  const levelByCode = new Map(levels.map(l=>[l.code,l]));
+  const subjectByCode = new Map(subjects.map(s=>[s.code,s]));
+  const campusByCode = new Map(campuses.map(c=>[c.code,c]));
+  const studentNumbers = new Set(students.map(s=>s.student_number).filter(Boolean));
+  const courseForRow = (r:PreflightRow) => {
+    const levelCode = r.course_level_code || plannedCourse.get(r.course_code)?.level_code || "";
+    const grade = Number(r.course_grade_number || plannedCourse.get(r.course_code)?.grade_number || 0);
+    const levelId = levelByCode.get(levelCode)?.id;
+    const found = courses.filter(c=>c.grade_number===grade && c.level_id===levelId);
+    return found.length===1?found[0]:null;
+  };
+  const addSummary = (key:string, rows:PreflightRow[]) => {
+    const def=preflightDefs.find(d=>d.key===key)!;
+    const summary:PreflightDataset={key,label:def.label,total:rows.length,importable:0,skipped:0,deferred:0,blocked:0,issues:[]};
+    const seen=new Set<string>();
+    const put=(status:PreflightBucket,index:number,message:string)=>{
+      summary[status]++;
+      if(summary.issues.length<12)summary.issues.push({row:index+2,status,message});
+    };
+    rows.forEach((r,index)=>{
+      const requiredMissing=def.required.filter(k=>!clean(r[k]));
+      const unique=def.unique.split("+").map(k=>clean(r[k]).toLowerCase()).join("|");
+      if(requiredMissing.length){put("blocked",index,"Faltan campos: "+requiredMissing.join(", "));return;}
+      if(seen.has(unique)){put("blocked",index,"Clave duplicada dentro del CSV: "+def.unique);return;}
+      seen.add(unique);
+      if(!can(key)){put("blocked",index,"Falta permiso efectivo para "+(def.permission==="none"?"consultar este archivo":"ejecutar esta etapa ("+def.permission+")")+".");return;}
+      if(key==="personas_resumen"){put("skipped",index,"Archivo consolidado de referencia; no se importa para evitar duplicar entidades.");return;}
+      if(key==="ciclos_lectivos"){
+        if(!dateOK(r.starts_on)||!dateOK(r.ends_on)||r.ends_on<=r.starts_on)put("blocked",index,"Fechas del ciclo inválidas.");
+        else if(yearByName.has(r.academic_year))put("skipped",index,"El ciclo lectivo ya existe en la institución.");
+        else put("importable",index,"Ciclo nuevo; requiere creación previa a las etapas dependientes.");
+      } else if(key==="sedes"){
+        if(campusByCode.has(r.campus_code))put("skipped",index,"El código de sede ya existe.");
+        else put("importable",index,"Sede nueva.");
+      } else if(key==="niveles"){
+        if(levelByCode.has(r.level_code))put("skipped",index,"El código de nivel ya existe.");
+        else put("importable",index,"Nivel nuevo.");
+      } else if(key==="cursos"){
+        const levelExists=levelByCode.has(r.level_code)||plannedLevel.has(r.level_code);
+        const duplicate= courses.some(c=>c.name===r.name && c.grade_number===Number(r.grade_number) && c.level_id===levelByCode.get(r.level_code)?.id);
+        if(!levelExists)put("blocked",index,"Nivel no encontrado en la institución ni en niveles.csv.");
+        else if(duplicate)put("skipped",index,"Ya existe un curso con el mismo nivel, nombre y año.");
+        else put("importable",index,"Curso nuevo; su nivel está disponible en el paquete o en la institución.");
+      } else if(key==="materias"){
+        if(subjectByCode.has(r.subject_code.toUpperCase()))put("skipped",index,"El código de materia ya existe.");
+        else put("importable",index,"Materia nueva.");
+      } else if(key==="divisiones"){
+        const courseRow=plannedCourse.get(r.course_code),yearExists=yearByName.has(r.academic_year)||plannedYear.has(r.academic_year);
+        const levelExists=Boolean(courseRow && (levelByCode.has(courseRow.level_code)||plannedLevel.has(courseRow.level_code)));
+        const courseExists=Boolean(courseRow && (levelByCode.has(courseRow.level_code) || plannedLevel.has(courseRow.level_code)));
+        if(!courseRow||!levelExists||!yearExists)put("blocked",index,"Falta curso/nivel o ciclo lectivo en el paquete o en la institución.");
+        else if(r.campus_code && !campusByCode.has(r.campus_code) && !plannedCampus.has(r.campus_code))put("blocked",index,"La sede indicada no existe ni está incluida en sedes.csv.");
+        else if(courseExists && divisions.some(d=>d.name===r.name && d.course_id===courseForRow({course_code:r.course_code,course_level_code:courseRow.level_code,course_grade_number:courseRow.grade_number})?.id && d.academic_year_id===yearByName.get(r.academic_year)?.id))put("skipped",index,"La división ya existe para ese curso y ciclo.");
+        else put("importable",index,"División nueva; depende de curso y ciclo.");
+      } else if(key==="materias_por_curso"){
+        const courseRow=plannedCourse.get(r.course_code),courseExists=Boolean(courseRow && (levelByCode.has(courseRow.level_code)||plannedLevel.has(courseRow.level_code)));
+        const subjectExists=subjectByCode.has(r.subject_code)||plannedSubject.has(r.subject_code);
+        const hours=Number(r.weekly_hours);
+        if(!courseExists||!subjectExists||!Number.isFinite(hours)||hours<=0||hours>60)put("blocked",index,"Curso, materia u horas semanales inválidos/no disponibles.");
+        else put("importable",index,"Asignación académica preparada; depende del curso y la materia.");
+      } else if(key==="periodos_calificacion_propuesta"){
+        if(!yearByName.has(r.academic_year)&&!plannedYear.has(r.academic_year))put("blocked",index,"Ciclo lectivo no encontrado.");
+        else if(!dateOK(r.starts_on)||!dateOK(r.ends_on)||r.ends_on<r.starts_on)put("blocked",index,"Fechas del trimestre inválidas.");
+        else if(periods.some(p=>p.name===r.name&&p.academic_year_id===yearByName.get(r.academic_year)?.id))put("skipped",index,"El período ya existe.");
+        else put("importable",index,"Período nuevo; depende del ciclo lectivo.");
+      } else if(key==="alumnos"){
+        if(studentNumbers.has(r.student_number))put("skipped",index,"El número de legajo ya existe en esta institución.");
+        else if(!plannedDivision.has(r.division_code))put("blocked",index,"La división no está incluida en divisiones.csv.");
+        else if(!courseRowForStudent(r,plannedCourse))put("blocked",index,"Curso asociado a la división no encontrado en cursos.csv.");
+        else if(r.birth_date && !dateOK(r.birth_date))put("blocked",index,"Fecha de nacimiento inválida.");
+        else put("importable",index,"Legajo nuevo; matrícula posterior a la creación de la división.");
+      } else if(key==="personal_institucional"||key==="tutores"){
+        const email=clean(r.email).toLowerCase(),role=key==="tutores"?"guardian":clean(r.role_key);
+        if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))put("blocked",index,"Correo inválido.");
+        else if(email.endsWith(".test"))put("blocked",index,"Dominio .test ficticio: las invitaciones se bloquean.");
+        else if(key==="personal_institucional"&&!roleKeys.has(role))put("blocked",index,"Perfil institucional no reconocido.");
+        else if(existingEmails.has(email))put("skipped",index,"La cuenta ya tiene una membresía en esta institución.");
+        else if(!userLookupAvailable)put("deferred",index,"No se pudo consultar el padrón de cuentas institucionales; verificar duplicados antes de invitar.");
+        else put("importable",index,"Invitación posible; la cuenta deberá confirmar correo y aprobación.");
+      } else if(key==="vinculos_tutor_alumno"){
+        const tutor=plannedTutors.get(r.guardian_external_id),student=plannedStudents.get(r.student_external_id);
+        if(!tutor||!student)put("blocked",index,"Referencia externa de tutor o alumno inexistente en los CSV seleccionados.");
+        else if(!activeGuardians.has(clean(tutor.email).toLowerCase())||!studentNumbers.has(student.student_number))put("deferred",index,"Pendiente: requiere Tutor con membresía activa/aprobada y legajo existente.");
+        else put("importable",index,"Tutor activo y alumno existente; vínculo listo para revisar.");
+      } else if(key==="asignaciones_personal_propuesta"){
+        const staff=plannedStaff.get(r.staff_external_id);
+        if(!staff)put("blocked",index,"Personal externo no encontrado en personal_institucional.csv.");
+        else if(!["teacher","prefect"].includes(r.assignment_type))put("blocked",index,"Tipo de asignación no admitido por el flujo actual.");
+        else if(!existingEmails.has(clean(staff.email).toLowerCase()))put("deferred",index,"Pendiente: el personal debe tener cuenta invitada, confirmada y membresía activa.");
+        else put("deferred",index,"Personal activo detectado; requiere resolver curso, división y materia antes de asignar.");
+      } else put("blocked",index,"Etapa no reconocida por el preinforme.");
+    });
+    summaries.push(summary);
+  };
+  const courseRowForStudent = (r:PreflightRow, map:Map<string,PreflightRow>) => map.has(r.course_code);
+  for (const def of preflightDefs) if(selected.has(def.key)) addSummary(def.key,input[def.key]??[]);
+
+  const membershipCounts = memberships.reduce((acc,m)=>{
+    const status=m.status as string;
+    if(status==="active")acc.active++;
+    else if(status==="invited")acc.invited++;
+    else if(status==="suspended")acc.suspended++;
+    else if(status==="ended")acc.ended++;
+    return acc;
+  },{active:0,invited:0,suspended:0,ended:0});
+  const totals=summaries.reduce((acc,item)=>({
+    files:acc.files+1,rows:acc.rows+item.total,importable:acc.importable+item.importable,
+    skipped:acc.skipped+item.skipped,deferred:acc.deferred+item.deferred,blocked:acc.blocked+item.blocked,
+  }),{files:0,rows:0,importable:0,skipped:0,deferred:0,blocked:0});
+  return {
+    ok:true, institution:institution.display_name, generated_at:new Date().toISOString(),
+    expected_files:14, loaded_files:selected.size, missing_files:preflightDefs.filter(d=>!selected.has(d.key)).map(d=>d.key),
+    permissions:{institution_manage:perms.has("institution.manage"),students_manage:perms.has("students.manage"),memberships_manage:perms.has("memberships.manage")},
+    totals, datasets:summaries,
+    user_reset_context:{...membershipCounts, note:"El reseteo solo finaliza membresías institucionales. No elimina alumnos, estructura académica ni historiales; el informe vuelve a detectar duplicados aunque se hayan reseteado usuarios."},
+    limitations:[...(!userLookupAvailable?["No se pudo consultar el padrón de usuarios de la institución; las invitaciones quedan diferidas para evitar duplicados."]:[]),
+      "Las cuentas Auth globales que no tienen membresía en esta institución no se pueden descartar desde este informe.",
+      "El preinforme es una fotografía de solo lectura; el estado puede cambiar antes de una importación posterior.",
+      "Los permisos can_authorize del CSV no se habilitan; se mantiene el bloqueo de seguridad existente."],
+  };
+}
