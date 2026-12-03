@@ -47,7 +47,7 @@ export default async function PlatformRosterImportPage() {
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[.18em] text-violet-200">EDUNEXA GLOBAL · HERRAMIENTA INDEPENDIENTE</p>
               <h1 className="mt-1 text-xl font-bold text-white sm:text-2xl">Importación masiva de padrón institucional</h1>
-              <p className="mt-1 text-xs text-slate-400">Espacio de revisión previa, separado del panel principal de Superadministración.</p>
+              <p className="mt-1 text-xs text-slate-400">Panel independiente para cargar y procesar el padrón por etapas, sin saturar el centro global.</p>
             </div>
           </div>
           <Link href="/dashboard/platform#platform-global-identities" className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-semibold text-slate-200 transition hover:bg-white/10">
@@ -59,7 +59,7 @@ export default async function PlatformRosterImportPage() {
           <ShieldCheck size={19} className="mt-0.5 shrink-0 text-cyan-200" />
           <div>
             <p className="text-sm font-semibold text-cyan-100">Acceso exclusivo de Superadministrador</p>
-            <p className="mt-1 text-xs leading-5 text-slate-300">La revisión usa un contexto institucional temporal, con motivo, vencimiento y auditoría. Esta pantalla no crea membresías ni sustituye al administrador del colegio.</p>
+            <p className="mt-1 text-xs leading-5 text-slate-300">Al seleccionar el colegio, el sistema registra automáticamente el motivo, el vencimiento y la operación en la auditoría global. La importación se ejecuta por etapas y conserva las aprobaciones institucionales pendientes.</p>
           </div>
         </div>
 
