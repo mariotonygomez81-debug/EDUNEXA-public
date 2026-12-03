@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 type Row=Record<string,string>;
 type Outcome={ok:boolean;dataset:string;imported:number;skipped:number;deferred:number;errors:{row:number;message:string}[];message:string};
@@ -413,10 +414,22 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   const { data: institution, error: institutionError } = await supabase.from("institutions")
     .select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();
   if (institutionError || !institution) return fail("Institución inexistente o inactiva.");
-  const { data: membership, error: membershipError } = await supabase.from("memberships")
-    .select("id").eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle();
-  if (membershipError || !membership) return fail("No tenés una membresía activa en esta institución.");
-  const perms = await getMembershipPermissions(supabase,membership.id);
+  let perms:Set<string>;
+  const superadmin = isPlatformSuperAdmin(user);
+  if(superadmin){
+    const rpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
+    const {data:workspace,error:workspaceError}=await rpc.rpc("platform_resolve_institution_workspace_by_slug",{p_slug:slug});
+    const state=workspace as {status?:string;identity_mode?:string;institution_id?:string}|null;
+    if(workspaceError||state?.status!=="active"||state.identity_mode!=="global_superadmin"||state.institution_id!==institution.id) return fail("Ingresá primero al escritorio de esta institución desde Superadministrador.");
+    const keys=["institution.manage","students.manage","memberships.manage"];
+    const checks=await Promise.all(keys.map(async key=>{const {data,error}=await rpc.rpc("has_institution_permission",{p_institution_id:institution.id,p_permission_key:key});return !error&&data===true?key:null;}));
+    perms=new Set(checks.filter((value):value is string=>Boolean(value)));
+  }else{
+    const { data: membership, error: membershipError } = await supabase.from("memberships")
+      .select("id").eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle();
+    if (membershipError || !membership) return fail("No tenés una membresía activa en esta institución.");
+    perms=await getMembershipPermissions(supabase,membership.id);
+  }
   const selected = new Set(entries.map(([key])=>key));
   if (entries.some(([key])=>!preflightDefs.some(def=>def.key===key))) return fail("El paquete contiene un archivo no reconocido.");
   const input = Object.fromEntries(entries) as PreflightInput;
@@ -449,7 +462,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   if (studentsQ.error) return fail("No se pudieron consultar los legajos existentes.");
   const students=studentsQ.data??[];
   let resetPreview: {active:number;invited:number;suspended:number;protected_global_accounts:number}|null = null;
-  if (perms.has("memberships.manage")) {
+  if (perms.has("memberships.manage") && !superadmin) {
     const { data, error } = await supabase.functions.invoke("manage-institution-users",{
       body:{action:"reset_preview",slug,reset_scope:"all"},
     });
@@ -464,7 +477,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
 
   let institutionalUsers: {email:string;status:string;role_keys:string[]}[] = [];
   let userLookupAvailable = false;
-  if (perms.has("memberships.manage")) {
+  if (perms.has("memberships.manage") && !superadmin) {
     const { data, error } = await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
     if (!error && Array.isArray(data?.users)) {
       institutionalUsers = data.users.map((item:{email?:string;status?:string;role_keys?:string[]})=>({email:(item.email??"").toLowerCase(),status:item.status??"",role_keys:item.role_keys??[]}));
@@ -473,7 +486,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   }
   const activeGuardians = new Set<string>();
   const guardianIdsByEmail = new Map<string,string>();
-  if (perms.has("students.manage")) {
+  if (perms.has("students.manage") && !superadmin) {
     const { data, error } = await supabase.functions.invoke("manage-institution-users",{body:{action:"list_guardians",slug}});
     if (!error && Array.isArray(data?.guardians)) for (const guardian of data.guardians as {id?:string;email?:string}[]) { const email=(guardian.email??"").toLowerCase(); if(email){activeGuardians.add(email);if(guardian.id)guardianIdsByEmail.set(email,guardian.id);} }
   }
