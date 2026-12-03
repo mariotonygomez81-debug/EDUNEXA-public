@@ -81,7 +81,7 @@ export default async function InstitutionAdminCenter({ params }: { params: Promi
     if (card.href === "grades" || card.href === "report-cards") return !isSuperadminWorkspace && permissions.has("grades.read");
     if (card.href === "classroom") return !isSuperadminWorkspace && permissions.has("classroom.read");
     if (card.href === "administrative") return permissions.has("administrative_records.read");
-    if (card.href === "import") return !isSuperadminWorkspace && (permissions.has("institution.manage") || permissions.has("students.manage") || permissions.has("memberships.manage"));
+    if (card.href === "import") return permissions.has("institution.manage") || permissions.has("students.manage") || permissions.has("memberships.manage");
     if (card.href === "backup") return !isSuperadminWorkspace && permissions.has("institution.manage") && permissions.has("memberships.manage") && permissions.has("students.read");
     if (card.href === "announcements") return isSuperadminWorkspace ? permissions.has("announcements.manage") : permissions.has("announcements.manage") || permissions.has("institution.read");
     return !isSuperadminWorkspace && permissions.has("admin_documents.read");
