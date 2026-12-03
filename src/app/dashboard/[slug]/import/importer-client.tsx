@@ -114,10 +114,17 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
   if(isFictionalPackage&&!fictionalAcknowledged){setError("Confirmá que la institución seleccionada es un entorno de pruebas aislado.");return;}
   setInviteBusy(d.key);setError("");
   try{
-   const result=await importInstitutionalRows(slug,d.key,chosen.map(index=>entry.rows[index]));
-   setOutcomes(old=>({...old,[d.key]:result}));
+   let imported=0,skipped=0,deferred=0;const errors:{row:number;message:string}[]=[];let ok=true;
+   for(let offset=0;offset<chosen.length;offset+=20){
+    const batchIndexes=chosen.slice(offset,offset+20);
+    const result=await importInstitutionalRows(slug,d.key,batchIndexes.map(index=>entry.rows[index]));
+    imported+=result.imported;skipped+=result.skipped;deferred+=result.deferred;ok=ok&&result.ok;
+    errors.push(...result.errors.map(issue=>({...issue,row:batchIndexes[issue.row-1]!==undefined?batchIndexes[issue.row-1]+2:issue.row+offset})));
+    setProgress({dataset:d.key,completed:Math.min(chosen.length,offset+batchIndexes.length),total:chosen.length,imported,skipped,deferred,errors:errors.length,label:"Envío manual por lotes de hasta 20 invitaciones"});
+   }
+   const aggregate={ok,dataset:d.key,imported,skipped,deferred,errors,message:errors.length?"Envío finalizado con observaciones.":"Invitaciones seleccionadas procesadas."};
+   setOutcomes(old=>({...old,[d.key]:aggregate}));
    setSelectedInvites(old=>({...old,[d.key]:[]}));
-   setProgress({dataset:d.key,completed:result.imported+result.skipped+result.deferred+result.errors.length,total:chosen.length,imported:result.imported,skipped:result.skipped,deferred:result.deferred,errors:result.errors.length,label:"Invitaciones procesadas manualmente"});
   }catch(e){setError(e instanceof Error?e.message:"No se pudieron enviar las invitaciones seleccionadas.");}
   finally{setInviteBusy("");}
  }
