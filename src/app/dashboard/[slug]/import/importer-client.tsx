@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState} from "react";
+import ExcelJS from "exceljs";
 import {useRouter} from "next/navigation";
 import {AlertCircle,CheckCircle2,FileSpreadsheet,FileUp,Loader2,ShieldCheck} from "lucide-react";
 import {importInstitutionalRows,previewInstitutionalImport} from "./actions";
@@ -30,11 +31,66 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false}:
  const [recoveries,setRecoveries]=useState<Record<string,Recovery>>(()=>{if(typeof window==="undefined")return{};try{return JSON.parse(window.localStorage.getItem("edunexa-import-recovery:"+slug)||"{}") as Record<string,Recovery>;}catch{return{};}});
  useEffect(()=>{try{window.localStorage.setItem("edunexa-import-recovery:"+slug,JSON.stringify(recoveries));}catch{}},[recoveries,slug]);
  const permitted=useMemo(()=>new Set(permissions),[permissions]);const visible=defs.filter(d=>d.permission==="none"||permitted.has(d.permission));const isFictionalPackage=useMemo(()=>Object.values(files).some(({rows})=>rows.some(r=>(r.email??"").toLowerCase().endsWith(".test")||(r.dni??"").startsWith("NO-VALIDO")||r.password==="NO_GENERAR"||r.clave==="NO_GENERAR"||/^(ALU|TUT|PER)-/.test(r.external_id??"")||(r.name??"").toLowerCase().includes("ficticia")||/^(CUR|NIV|DIV|SEDE)-/.test(r.course_code??r.level_code??r.division_code??r.campus_code??""))),[files]);
- async function selectFiles(list:FileList|null){if(!list)return;const next={...files};setError("");for(const f of Array.from(list)){const d=defs.find(x=>x.file===f.name);if(!d){setError("Archivo no reconocido: "+f.name);continue;}if(f.size>2*1024*1024){setError(f.name+" supera 2 MB.");continue;}try{const rows=parseCsv(await f.text());if(!rows.length){setError(f.name+" no contiene registros.");continue;}const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(rows)));const fingerprint=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,"0")).join("");const rowKeys=await Promise.all(rows.map(async row=>{const key=recoveryKey(d,row);const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));return Array.from(new Uint8Array(hash)).map(v=>v.toString(16).padStart(2,"0")).join("");}));next[d.key]={rows,name:f.name,fingerprint,rowKeys};}catch{setError("No se pudo leer "+f.name);}}setFiles(next);setOutcomes({});setProgress(null);setFictionalAcknowledged(false);setPreflightReport(null);}
+ const normalizeSheet=(value:string)=>value.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+ const sheetAliases:Record<string,string>={personalinstitucional:"personal_institucional",vinculostutoralumno:"vinculos_tutor_alumno",asignacionesdepersonal:"asignaciones_personal_propuesta",periodosdecalificacion:"periodos_calificacion_propuesta",trimestres:"periodos_calificacion_propuesta",padron:"personas_resumen",padronconsolidado:"personas_resumen"};
+ function excelCellText(value:unknown):string{
+  if(value===null||value===undefined)return "";
+  if(value instanceof Date)return value.toISOString().slice(0,10);
+  if(typeof value==="object"){
+   const cell=value as {text?:unknown;richText?:{text?:string}[];result?:unknown};
+   if(Array.isArray(cell.richText))return cell.richText.map(part=>part.text??"").join("").trim();
+   if(typeof cell.text==="string")return cell.text.trim();
+   if("result" in cell)return excelCellText(cell.result);
+   return "";
+  }
+  return String(value).trim();
+ }
+ async function storeRows(next:typeof files,d:Def,name:string,rows:Row[]){
+  if(!rows.length)throw new Error(name+" no contiene registros.");
+  const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(rows)));
+  const fingerprint=Array.from(new Uint8Array(digest)).map(v=>v.toString(16).padStart(2,"0")).join("");
+  const rowKeys=await Promise.all(rows.map(async row=>{const key=recoveryKey(d,row);const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));return Array.from(new Uint8Array(hash)).map(v=>v.toString(16).padStart(2,"0")).join("");}));
+  next[d.key]={rows,name,fingerprint,rowKeys};
+ }
+ async function selectFiles(list:FileList|null){
+  if(!list)return;
+  const next={...files};setError("");
+  for(const f of Array.from(list)){
+   if(f.size>2*1024*1024){setError(f.name+" supera 2 MB.");continue;}
+   try{
+    if(/\\.xlsx$/i.test(f.name)){
+     const workbook=new ExcelJS.Workbook();
+     await workbook.xlsx.load(await f.arrayBuffer());
+     let loaded=0;const unknown:string[]=[];
+     for(const sheet of workbook.worksheets){
+      const matrix:string[][]=[];
+      sheet.eachRow({includeEmpty:false},row=>{const values=row.values as unknown[];matrix.push(values.slice(1).map(excelCellText));});
+      if(matrix.length<2)continue;
+      const sheetName=normalizeSheet(sheet.name);
+      const mappedKey=sheetAliases[sheetName]??sheetName;
+      const d=defs.find(item=>[item.key,item.file.replace(/\\.csv$/i,""),item.label].some(name=>normalizeSheet(name)===mappedKey));
+      if(!d){unknown.push(sheet.name);continue;}
+      if(next[d.key])throw new Error("La etapa "+d.label+" aparece más de una vez entre los archivos seleccionados.");
+      const headers=matrix[0].map(value=>value.replace(/^\\uFEFF/,"").trim().toLowerCase().replace(/\\s+/g,"_"));
+      const rows=matrix.slice(1).filter(values=>values.some(value=>value.trim())).map(values=>Object.fromEntries(headers.map((header,index)=>[header,values[index]??""]).filter(([header])=>Boolean(header))));
+      if(!rows.length)continue;
+      await storeRows(next,d,f.name+" · "+sheet.name,rows);loaded++;
+     }
+     if(!loaded)throw new Error("El libro no contiene hojas reconocidas. Usá una hoja por conjunto: ciclos_lectivos, sedes, niveles, cursos, materias, divisiones, materias_por_curso, periodos_calificacion_propuesta, alumnos, personal_institucional, tutores, vinculos_tutor_alumno, asignaciones_personal_propuesta o personas_resumen.");
+     if(unknown.length)setError("Se omitieron hojas no reconocidas: "+unknown.join(", ")+". Renombrá esas hojas con el nombre del conjunto correspondiente.");
+    }else{
+     const d=defs.find(item=>item.file.toLowerCase()===f.name.toLowerCase());
+     if(!d){setError("Archivo no reconocido: "+f.name+". Seleccioná un CSV de la plantilla o un libro .xlsx.");continue;}
+     await storeRows(next,d,f.name,parseCsv(await f.text()));
+    }
+   }catch(error){setError(error instanceof Error?error.message:"No se pudo leer "+f.name);}
+  }
+  setFiles(next);setOutcomes({});setProgress(null);setFictionalAcknowledged(false);setPreflightReport(null);
+ }
  function validate(d:Def,rows:Row[]){const issues:string[]=[];const seen=new Set<string>();rows.forEach((r,i)=>{for(const k of d.required)if(!String(r[k]??"").trim())issues.push(`Fila ${i+2}: falta ${k}.`);const key=uniqueKey(r,d.unique);if(key.replaceAll("|","")){if(seen.has(key))issues.push(`Fila ${i+2}: clave duplicada (${d.unique}).`);seen.add(key);}});return issues;}
  function dependencies(d:Def){const has=(k:string)=>Boolean(files[k]);const e:string[]=[];if(d.key==="cursos"&&!has("niveles"))e.push("Primero cargá niveles.csv.");if(d.key==="divisiones"&&(!has("cursos")||!has("ciclos_lectivos")))e.push("Primero cargá cursos.csv y ciclos_lectivos.csv.");if(d.key==="materias_por_curso"&&(!has("cursos")||!has("materias")))e.push("Primero cargá cursos.csv y materias.csv.");if(d.key==="periodos_calificacion_propuesta"&&!has("ciclos_lectivos"))e.push("Primero cargá ciclos_lectivos.csv.");if(d.key==="alumnos"&&!has("divisiones"))e.push("Primero cargá divisiones.csv.");if(d.key==="vinculos_tutor_alumno"&&(!has("tutores")||!has("alumnos")))e.push("Cargá tutores.csv y alumnos.csv.");if(d.key==="vinculos_tutor_alumno"&&has("tutores")&&has("alumnos")){const tutorIds=new Set(files.tutores.rows.map(r=>r.external_id));const studentIds=new Set(files.alumnos.rows.map(r=>r.external_id));files.vinculos_tutor_alumno?.rows.forEach((r,i)=>{if(!tutorIds.has(r.guardian_external_id)||!studentIds.has(r.student_external_id))e.push("Fila "+(i+2)+": referencia externa de tutor o alumno no encontrada.");});}if(d.key==="asignaciones_personal_propuesta"&&(!has("personal_institucional")||!has("materias_por_curso")||!has("divisiones")))e.push("Cargá personal_institucional.csv, materias_por_curso.csv y divisiones.csv.");if(d.key==="asignaciones_personal_propuesta"&&has("personal_institucional")){const staffIds=new Set(files.personal_institucional.rows.map(r=>r.external_id));files.asignaciones_personal_propuesta?.rows.forEach((r,i)=>{if(!staffIds.has(r.staff_external_id))e.push("Fila "+(i+2)+": integrante externo no encontrado.");});}if(d.key==="alumnos"&&files.divisiones){const codes=new Set(files.divisiones.rows.map(r=>r.division_code));files.alumnos?.rows.forEach((r,i)=>{if(!codes.has(r.division_code))e.push(`Fila ${i+2}: división ${r.division_code} no encontrada.`);});}return e;}
  async function runPreflight(){
-  if(!Object.keys(files).length){setError("Seleccioná los CSV del paquete antes de generar el informe.");return;}
+  if(!Object.keys(files).length){setError("Seleccioná los archivos CSV o el libro Excel antes de generar el informe.");return;}
   setPreflightBusy(true);setError("");setPreflightReport(null);
   try{
    const payload=Object.fromEntries(Object.entries(files).map(([key,value])=>[key,value.rows]));
@@ -149,7 +205,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false}:
  return <div className="space-y-6">
   <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950"><div className="flex items-center gap-2 font-semibold"><ShieldCheck size={18}/> Alcance institucional</div><p className="mt-1 leading-6">{readOnly?"Modo Superadministrador · revisión previa de solo lectura. No se importan registros ni se envían invitaciones.":"Los permisos se verifican nuevamente en el servidor. Los datos se cargan solo en esta institución; no se crean contraseñas."}</p></div>
   {isFictionalPackage&&<div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Paquete ficticio detectado · solo para pruebas</strong><p className="mt-1">Este conjunto contiene datos marcadores, DNI NO-VALIDO-PRUEBA y correos @edunexa.test que no reciben mensajes. No debe cargarse en una institución con datos reales. Las invitaciones con ese dominio se bloquearán; los permisos de autorización de tutores se mantienen desactivados por seguridad.</p><label className="mt-3 flex items-start gap-2 font-medium"><input type="checkbox" checked={fictionalAcknowledged} onChange={e=>setFictionalAcknowledged(e.target.checked)} className="mt-1"/>Confirmo que la institución seleccionada es un entorno de pruebas aislado, sin datos reales, y acepto que las invitaciones .test no se enviarán.</label></div>}
-  <label className="flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-slate-300 bg-white px-5 py-8 text-center hover:border-violet-400"><FileUp size={30} className="text-violet-700"/><span className="font-semibold">Seleccionar archivos CSV</span><span className="text-sm text-slate-500">Podés elegir varios archivos del paquete. Máximo 2 MB cada uno.</span><input type="file" accept=".csv,text/csv" multiple className="sr-only" onChange={e=>{void selectFiles(e.target.files);e.currentTarget.value="";}}/></label>
+  <label className="flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-slate-300 bg-white px-5 py-8 text-center hover:border-violet-400"><FileUp size={30} className="text-violet-700"/><span className="font-semibold">Seleccionar archivos CSV o libro Excel (.xlsx)</span><span className="text-sm text-slate-500">Podés elegir varios CSV o un libro Excel con una hoja por conjunto. Máximo 2 MB por archivo.</span><input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple className="sr-only" onChange={e=>{void selectFiles(e.target.files);e.currentTarget.value="";}}/></label>
   <section className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><h2 className="font-semibold text-slate-900">Informe previo de preimportación</h2><p className="mt-1 max-w-3xl text-sm text-slate-600">Consulta permisos efectivos y compara referencias y duplicados con los datos existentes de esta institución. No importa, invita, modifica ni resetea usuarios.</p></div>
