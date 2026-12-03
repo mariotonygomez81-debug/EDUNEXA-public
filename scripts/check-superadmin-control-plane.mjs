@@ -140,7 +140,7 @@ assert.ok(scopedMigration.includes("grant execute on function private.has_active
 assert.ok(!scopedMigration.includes("grant select on private.platform_institution_clone_config"), "Private config registry must not be directly selectable by application roles");
 assert.ok(scopedMigration.includes("update public.academic_years") === false, "Snapshot sync must not mutate live academic settings");
 assert.ok(operationsPanel.includes("moduleScopes") && operationsPanel.includes("execute-next"));
-assert.ok(operationsPanel.includes("/api/platform/copilot/plans") && operationsPanel.includes("Ejecutar plan aprobado"));
+assert.ok(operationsPanel.includes("/api/platform/copilot/plans") && operationsPanel.includes("Revisar y ejecutar plan aprobado"));
 assert.ok(api.includes("platform_list_ai_change_plans"), "Console must list Groq plans for review and approval");
 assert.ok(operationsPanel.includes("/approve"), "Console must expose independent approval controls");
 assert.ok(consoleSource.includes("PlatformOperationsPanel"));
