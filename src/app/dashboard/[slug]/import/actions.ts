@@ -358,6 +358,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
    for(let i=0;i<rows.length;i++){
     const r=rows[i],staffExternal=clean(r.staff_external_id),type=clean(r.assignment_type),member=staffMap.get(staffExternal);
     const membershipId=member?.target_id??"",divisionExternal=clean(r.division_code),courseExternal=clean(r.course_code),subjectExternal=clean(r.subject_code);
+    if(!staffExternal||!type||!courseExternal){fail(i,"Faltan campos obligatorios de asignación: staff_external_id, assignment_type y course_code.");continue;}
     if(!membershipId||!activeMemberships.has(membershipId)){deferred++;fail(i,"Asignación pendiente: el personal no tiene una membresía institucional activa.");continue;}
     if(!Array.isArray(member?.target_roles)||!member.target_roles.includes(type)){deferred++;fail(i,"Asignación pendiente: el perfil institucional no coincide con el tipo de asignación.");continue;}
     const divisionId=divisionMap.get(divisionExternal)?.target_id??null;
@@ -490,7 +491,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   if (studentsQ.error) return fail("No se pudieron consultar los legajos existentes.");
   const students=studentsQ.data??[];
   let resetPreview: {active:number;invited:number;suspended:number;protected_global_accounts:number}|null = null;
-  if (perms.has("memberships.manage")) {
+  if (perms.has("memberships.manage") && !superadmin) {
     const { data, error } = await supabase.functions.invoke("manage-institution-users",{
       body:{action:"reset_preview",slug,reset_scope:"all"},
     });
@@ -505,7 +506,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
 
   let institutionalUsers: {email:string;status:string;role_keys:string[]}[] = [];
   let userLookupAvailable = false;
-  if (perms.has("memberships.manage") && !superadmin) {
+  if (perms.has("memberships.manage")) {
     const { data, error } = await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
     if (!error && Array.isArray(data?.users)) {
       institutionalUsers = data.users.map((item:{email?:string;status?:string;role_keys?:string[]})=>({email:(item.email??"").toLowerCase(),status:item.status??"",role_keys:item.role_keys??[]}));
