@@ -43,6 +43,35 @@ function firstRelation<T>(value: T | T[] | null | undefined): T | null {
 function clean(value: unknown, max = 160) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
+
+/**
+ * Resolve the workspace with the caller's JWT, not the service-role identity.
+ * The RPC enforces global Superadmin status, actor ownership, institution scope,
+ * active status and expiry, and appends the platform audit event.
+ */
+async function requireActiveSuperadminWorkspace(token: string, slug: string, institutionId: string) {
+  const actorScoped = createClient(supabaseUrl, serviceKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data, error } = await actorScoped.rpc("platform_resolve_institution_workspace_by_slug", {
+    p_slug: slug,
+  });
+  if (error || !data || typeof data !== "object" || Array.isArray(data)) return false;
+  const workspace = data as Record<string, unknown>;
+  const expiresAt = typeof workspace.expires_at === "string"
+    ? Date.parse(workspace.expires_at)
+    : Number.NaN;
+  return workspace.status === "active"
+    && workspace.identity_mode === "global_superadmin"
+    && workspace.institution_id === institutionId
+    && typeof workspace.workspace_id === "string"
+    && /^[0-9a-f-]{36}$/i.test(workspace.workspace_id)
+    && Number.isFinite(expiresAt)
+    && expiresAt > Date.now()
+    && typeof workspace.reason === "string"
+    && workspace.reason.trim().length >= 12;
+}
 async function audit(institutionId: string, actorId: string, action: string, entityId: string, metadata: Record<string, unknown>) {
   const { error } = await admin.from("audit_logs").insert({
     institution_id: institutionId, actor_user_id: actorId,
@@ -76,6 +105,14 @@ Deno.serve(async (req: Request) => {
 
     const superadminImportAction = actor.app_metadata?.platform_role === "superadmin"
       && ["list_import_roles", "validate_import_rows", "invite"].includes(action);
+    if (superadminImportAction) {
+      const workspaceAuthorized = await requireActiveSuperadminWorkspace(token, slug, institution.id);
+      if (!workspaceAuthorized) {
+        return response({
+          error: "Se requiere un contexto institucional Superadministrador activo, vigente y auditado para esta operación.",
+        }, 403, origin);
+      }
+    }
     if (action === "list_import_roles") {
       if (!superadminImportAction) return response({ error: "Platform superadministrator access required." }, 403, origin);
       const { data: roleRows, error: roleError } = await admin.from("roles")
