@@ -18,8 +18,9 @@ export default async function InstitutionalImportPage({params}:{params:Promise<{
   const {data:workspace,error:workspaceError}=await rpc.rpc("platform_resolve_institution_workspace_by_slug",{p_slug:slug});
   const state=workspace as {status?:string;identity_mode?:string;institution_id?:string}|null;
   if(workspaceError||state?.status!=="active"||state.identity_mode!=="global_superadmin"||state.institution_id!==institution.id) redirect("/dashboard/platform");
-  const checks=await Promise.all(["institution.manage","students.manage","memberships.manage"].map(async permission=>{const {data,error}=await rpc.rpc("has_institution_permission",{p_institution_id:institution.id,p_permission_key:permission});return !error&&data===true?permission:null;}));
-  available=checks.filter((value):value is string=>Boolean(value));
+  const {data:workspacePermissions,error:permissionsError}=await rpc.rpc("platform_list_workspace_permissions",{p_institution_id:institution.id});
+  if(permissionsError||!Array.isArray(workspacePermissions)) redirect("/dashboard/platform");
+  available=["institution.manage","students.manage","memberships.manage"].filter(permission=>workspacePermissions.includes(permission));
  }else{
   const {data:membership}=await supabase.from("memberships").select("id").eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle();
   if(!membership) redirect("/dashboard");
