@@ -60,29 +60,33 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
   if(u16(eocd+4)!==0||u16(eocd+6)!==0)throw new Error("No se admiten ZIP divididos en varios volúmenes.");
   const entries=u16(eocd+10),centralSize=u32(eocd+12),centralOffset=u32(eocd+16);
   if(entries>100||centralOffset+centralSize>bytes.byteLength)throw new Error("El directorio del ZIP excede los límites permitidos.");
-  const expected=new Set(defs.map(d=>d.file.toLowerCase()));const found=new Map<string,string>();let offset=centralOffset,total=0;
+  const expected=new Set(defs.map(d=>d.file.toLowerCase()));const found=new Map<string,string>();let offset=centralOffset,total=0,rootDirectory:string|null=null;
   for(let index=0;index<entries;index++){
    if(u32(offset)!==0x02014b50)throw new Error("El directorio central del ZIP está incompleto.");
    const flags=u16(offset+8),method=u16(offset+10),compressed=u32(offset+20),uncompressed=u32(offset+24),nameLength=u16(offset+28),extraLength=u16(offset+30),commentLength=u16(offset+32),localOffset=u32(offset+42);
    const name=decoder.decode(new Uint8Array(bytes,offset+46,nameLength));offset+=46+nameLength+extraLength+commentLength;
    if(name.endsWith("/"))continue;
    const normalized=name.replace(/\\/g,"/");
-   if(normalized.includes("/")||normalized.startsWith(".")||normalized.includes(".."))throw new Error("El ZIP contiene rutas o nombres no permitidos: "+name);
-   if(/^(manifest\.json|leeme\.txt)$/i.test(name))continue;
-   if(!/\.csv$/i.test(name))throw new Error("El ZIP contiene un archivo no reconocido: "+name);
-   const key=name.toLowerCase();if(!expected.has(key))throw new Error("CSV no reconocido dentro del ZIP: "+name);
-   if(found.has(key))throw new Error("El ZIP contiene un CSV duplicado: "+name);
+   const parts=normalized.split("/");
+   if(parts.some(part=>!part||part==="."||part==="..")||parts.length>2)throw new Error("El ZIP contiene rutas o nombres no permitidos: "+name);
+   if(parts.length===2){if(rootDirectory&&rootDirectory!==parts[0])throw new Error("El ZIP contiene más de una carpeta raíz.");rootDirectory=parts[0];}
+   else if(rootDirectory)throw new Error("El ZIP mezcla archivos dentro y fuera de su carpeta raíz.");
+   const baseName=parts[parts.length-1];
+   if(/^(manifest\.json|leeme\.txt)$/i.test(baseName))continue;
+   if(!/\.csv$/i.test(baseName))throw new Error("El ZIP contiene un archivo no reconocido: "+name);
+   const key=baseName.toLowerCase();if(!expected.has(key))throw new Error("CSV no reconocido dentro del ZIP: "+name);
+   if(found.has(key))throw new Error("El ZIP contiene un CSV duplicado: "+baseName);
    if(flags&1)throw new Error("El ZIP está cifrado; se requiere un archivo ZIP sin contraseña.");
-   if(method!==0&&method!==8)throw new Error("Método de compresión no admitido en "+name+". Usá ZIP estándar.");
-   if(uncompressed>2*1024*1024)throw new Error(name+" supera 2 MB descomprimido.");
+   if(method!==0&&method!==8)throw new Error("Método de compresión no admitido en "+baseName+". Usá ZIP estándar.");
+   if(uncompressed>2*1024*1024)throw new Error(baseName+" supera 2 MB descomprimido.");
    total+=uncompressed;if(total>10*1024*1024)throw new Error("El contenido descomprimido supera 10 MB.");
-   if(u32(localOffset)!==0x04034b50)throw new Error("No se pudo localizar el contenido de "+name+".");
+   if(u32(localOffset)!==0x04034b50)throw new Error("No se pudo localizar el contenido de "+baseName+".");
    const localName=u16(localOffset+26),localExtra=u16(localOffset+28),dataStart=localOffset+30+localName+localExtra;
-   if(dataStart+compressed>bytes.byteLength)throw new Error("El contenido de "+name+" está truncado.");
+   if(dataStart+compressed>bytes.byteLength)throw new Error("El contenido de "+baseName+" está truncado.");
    const packed=bytes.slice(dataStart,dataStart+compressed);let raw:ArrayBuffer;
    if(method===0)raw=packed;
    else{if(typeof DecompressionStream==="undefined")throw new Error("Este navegador no admite la descompresión segura del ZIP. Actualizá el navegador o seleccioná los CSV extraídos.");const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));raw=await new Response(stream).arrayBuffer();}
-   if(raw.byteLength!==uncompressed)throw new Error("El tamaño descomprimido de "+name+" no coincide con el directorio ZIP.");
+   if(raw.byteLength!==uncompressed)throw new Error("El tamaño descomprimido de "+baseName+" no coincide con el directorio ZIP.");
    found.set(key,decoder.decode(raw));
   }
   const missing=defs.filter(d=>!found.has(d.file.toLowerCase())).map(d=>d.file);
