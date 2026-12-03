@@ -52,13 +52,53 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
   const rowKeys=await Promise.all(rows.map(async row=>{const key=recoveryKey(d,row);const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key));return Array.from(new Uint8Array(hash)).map(v=>v.toString(16).padStart(2,"0")).join("");}));
   next[d.key]={rows,name,fingerprint,rowKeys};
  }
+ async function readZipCsvFiles(file:File):Promise<{name:string;text:string}[]>{
+  const bytes=await file.arrayBuffer();const view=new DataView(bytes);const decoder=new TextDecoder("utf-8",{fatal:true});
+  const u16=(offset:number)=>view.getUint16(offset,true);const u32=(offset:number)=>view.getUint32(offset,true);
+  let eocd=-1;for(let offset=bytes.byteLength-22;offset>=Math.max(0,bytes.byteLength-65557);offset--){if(u32(offset)===0x06054b50){eocd=offset;break;}}
+  if(eocd<0)throw new Error("El ZIP está dañado o no contiene su directorio central.");
+  if(u16(eocd+4)!==0||u16(eocd+6)!==0)throw new Error("No se admiten ZIP divididos en varios volúmenes.");
+  const entries=u16(eocd+10),centralSize=u32(eocd+12),centralOffset=u32(eocd+16);
+  if(entries>100||centralOffset+centralSize>bytes.byteLength)throw new Error("El directorio del ZIP excede los límites permitidos.");
+  const expected=new Set(defs.map(d=>d.file.toLowerCase()));const found=new Map<string,string>();let offset=centralOffset,total=0;
+  for(let index=0;index<entries;index++){
+   if(u32(offset)!==0x02014b50)throw new Error("El directorio central del ZIP está incompleto.");
+   const flags=u16(offset+8),method=u16(offset+10),compressed=u32(offset+20),uncompressed=u32(offset+24),nameLength=u16(offset+28),extraLength=u16(offset+30),commentLength=u16(offset+32),localOffset=u32(offset+42);
+   const name=decoder.decode(new Uint8Array(bytes,offset+46,nameLength));offset+=46+nameLength+extraLength+commentLength;
+   if(name.endsWith("/"))continue;
+   const normalized=name.replace(/\\/g,"/");
+   if(normalized.includes("/")||normalized.startsWith(".")||normalized.includes(".."))throw new Error("El ZIP contiene rutas o nombres no permitidos: "+name);
+   if(/^(manifest\.json|leeme\.txt)$/i.test(name))continue;
+   if(!/\.csv$/i.test(name))throw new Error("El ZIP contiene un archivo no reconocido: "+name);
+   const key=name.toLowerCase();if(!expected.has(key))throw new Error("CSV no reconocido dentro del ZIP: "+name);
+   if(found.has(key))throw new Error("El ZIP contiene un CSV duplicado: "+name);
+   if(flags&1)throw new Error("El ZIP está cifrado; se requiere un archivo ZIP sin contraseña.");
+   if(method!==0&&method!==8)throw new Error("Método de compresión no admitido en "+name+". Usá ZIP estándar.");
+   if(uncompressed>2*1024*1024)throw new Error(name+" supera 2 MB descomprimido.");
+   total+=uncompressed;if(total>10*1024*1024)throw new Error("El contenido descomprimido supera 10 MB.");
+   if(u32(localOffset)!==0x04034b50)throw new Error("No se pudo localizar el contenido de "+name+".");
+   const localName=u16(localOffset+26),localExtra=u16(localOffset+28),dataStart=localOffset+30+localName+localExtra;
+   if(dataStart+compressed>bytes.byteLength)throw new Error("El contenido de "+name+" está truncado.");
+   const packed=bytes.slice(dataStart,dataStart+compressed);let raw:ArrayBuffer;
+   if(method===0)raw=packed;
+   else{if(typeof DecompressionStream==="undefined")throw new Error("Este navegador no admite la descompresión segura del ZIP. Actualizá el navegador o seleccioná los CSV extraídos.");const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));raw=await new Response(stream).arrayBuffer();}
+   if(raw.byteLength!==uncompressed)throw new Error("El tamaño descomprimido de "+name+" no coincide con el directorio ZIP.");
+   found.set(key,decoder.decode(raw));
+  }
+  const missing=defs.filter(d=>!found.has(d.file.toLowerCase())).map(d=>d.file);
+  if(missing.length)throw new Error("El ZIP no contiene los 14 CSV requeridos. Faltan: "+missing.join(", "));
+  return defs.map(d=>({name:d.file,text:found.get(d.file.toLowerCase())!}));
+ }
  async function selectFiles(list:FileList|null){
   if(!list)return;
   const next={...files};setError("");
   for(const f of Array.from(list)){
    if(f.size>2*1024*1024){setError(f.name+" supera 2 MB.");continue;}
    try{
-    if(/\.xlsx$/i.test(f.name)){
+    if(/\.zip$/i.test(f.name)){
+     const entries=await readZipCsvFiles(f);
+     for(const entry of entries){const d=defs.find(item=>item.file.toLowerCase()===entry.name.toLowerCase());if(!d)throw new Error("CSV no reconocido: "+entry.name);if(next[d.key])throw new Error("La etapa "+d.label+" ya estaba seleccionada.");await storeRows(next,d,f.name+" · "+entry.name,parseCsv(entry.text));}
+    }else if(/\.xlsx$/i.test(f.name)){
      const workbook=new ExcelJS.Workbook();
      await workbook.xlsx.load(await f.arrayBuffer());
      let loaded=0;const unknown:string[]=[];
@@ -90,7 +130,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
  function validate(d:Def,rows:Row[]){const issues:string[]=[];const seen=new Set<string>();rows.forEach((r,i)=>{for(const k of d.required)if(!String(r[k]??"").trim())issues.push(`Fila ${i+2}: falta ${k}.`);const key=uniqueKey(r,d.unique);if(key.replaceAll("|","")){if(seen.has(key))issues.push(`Fila ${i+2}: clave duplicada (${d.unique}).`);seen.add(key);}});return issues;}
  function dependencies(d:Def){const has=(k:string)=>Boolean(files[k]);const e:string[]=[];if(d.key==="cursos"&&!has("niveles"))e.push("Primero cargá niveles.csv.");if(d.key==="divisiones"&&(!has("cursos")||!has("ciclos_lectivos")))e.push("Primero cargá cursos.csv y ciclos_lectivos.csv.");if(d.key==="materias_por_curso"&&(!has("cursos")||!has("materias")))e.push("Primero cargá cursos.csv y materias.csv.");if(d.key==="periodos_calificacion_propuesta"&&!has("ciclos_lectivos"))e.push("Primero cargá ciclos_lectivos.csv.");if(d.key==="alumnos"&&!has("divisiones"))e.push("Primero cargá divisiones.csv.");if(d.key==="vinculos_tutor_alumno"&&(!has("tutores")||!has("alumnos")))e.push("Cargá tutores.csv y alumnos.csv.");if(d.key==="vinculos_tutor_alumno"&&has("tutores")&&has("alumnos")){const tutorIds=new Set(files.tutores.rows.map(r=>r.external_id));const studentIds=new Set(files.alumnos.rows.map(r=>r.external_id));files.vinculos_tutor_alumno?.rows.forEach((r,i)=>{if(!tutorIds.has(r.guardian_external_id)||!studentIds.has(r.student_external_id))e.push("Fila "+(i+2)+": referencia externa de tutor o alumno no encontrada.");});}if(d.key==="asignaciones_personal_propuesta"&&(!has("personal_institucional")||!has("materias_por_curso")||!has("divisiones")))e.push("Cargá personal_institucional.csv, materias_por_curso.csv y divisiones.csv.");if(d.key==="asignaciones_personal_propuesta"&&has("personal_institucional")){const staffIds=new Set(files.personal_institucional.rows.map(r=>r.external_id));files.asignaciones_personal_propuesta?.rows.forEach((r,i)=>{if(!staffIds.has(r.staff_external_id))e.push("Fila "+(i+2)+": integrante externo no encontrado.");});}if(d.key==="alumnos"&&files.divisiones){const codes=new Set(files.divisiones.rows.map(r=>r.division_code));files.alumnos?.rows.forEach((r,i)=>{if(!codes.has(r.division_code))e.push(`Fila ${i+2}: división ${r.division_code} no encontrada.`);});}return e;}
  async function runPreflight(){
-  if(!Object.keys(files).length){setError("Seleccioná los archivos CSV o el libro Excel antes de generar el informe.");return;}
+  if(!Object.keys(files).length){setError("Seleccioná el ZIP con los 14 CSV, archivos CSV individuales o un libro Excel antes de generar el informe.");return;}
   setPreflightBusy(true);setError("");setPreflightReport(null);
   try{
    const payload=Object.fromEntries(Object.entries(files).map(([key,value])=>[key,value.rows]));
@@ -235,7 +275,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
  return <div className="space-y-6">
   <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950"><div className="flex items-center gap-2 font-semibold"><ShieldCheck size={18}/> Alcance institucional</div><p className="mt-1 leading-6">{readOnly?"Modo Superadministrador · revisión previa de solo lectura. No se importan registros ni se envían invitaciones.":"Los permisos se verifican nuevamente en el servidor. Los datos se cargan solo en esta institución; no se crean contraseñas."}</p></div>
   {isFictionalPackage&&<div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Paquete ficticio detectado · solo para pruebas</strong><p className="mt-1">Este conjunto contiene datos marcadores, DNI NO-VALIDO-PRUEBA y correos @edunexa.test que no reciben mensajes. No debe cargarse en una institución con datos reales. Las invitaciones con ese dominio se bloquearán; los permisos de autorización de tutores se mantienen desactivados por seguridad.</p><label className="mt-3 flex items-start gap-2 font-medium"><input type="checkbox" checked={fictionalAcknowledged} onChange={e=>setFictionalAcknowledged(e.target.checked)} className="mt-1"/>Confirmo que la institución seleccionada es un entorno de pruebas aislado, sin datos reales, y acepto que las invitaciones .test no se enviarán.</label></div>}
-  <label className="flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-slate-300 bg-white px-5 py-8 text-center hover:border-violet-400"><FileUp size={30} className="text-violet-700"/><span className="font-semibold">Seleccionar archivos CSV o libro Excel (.xlsx)</span><span className="text-sm text-slate-500">Podés elegir varios CSV o un libro Excel con una hoja por conjunto. Máximo 2 MB por archivo.</span><input type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple className="sr-only" onChange={e=>{void selectFiles(e.target.files);e.currentTarget.value="";}}/></label>
+  <label className="flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-slate-300 bg-white px-5 py-8 text-center hover:border-violet-400"><FileUp size={30} className="text-violet-700"/><span className="font-semibold">Seleccionar paquete ZIP, archivos CSV o libro Excel (.xlsx)</span><span className="text-sm text-slate-500">Podés seleccionar directamente el ZIP EDUNEXA con los 14 CSV, varios CSV o un libro Excel con una hoja por conjunto. ZIP máximo 2 MB; cada CSV hasta 2 MB descomprimido.</span><input type="file" accept=".zip,application/zip,.csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple className="sr-only" onChange={e=>{void selectFiles(e.target.files);e.currentTarget.value="";}}/></label>
   <section className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
    <div className="flex flex-wrap items-start justify-between gap-3">
     <div><h2 className="font-semibold text-slate-900">Informe previo de preimportación</h2><p className="mt-1 max-w-3xl text-sm text-slate-600">Consulta permisos efectivos y compara referencias y duplicados con los datos existentes de esta institución. No importa, invita, modifica ni resetea usuarios.</p></div>
