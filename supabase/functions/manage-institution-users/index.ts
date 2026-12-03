@@ -168,6 +168,12 @@ Deno.serve(async (req: Request) => {
         || (authUser.app_metadata?.edunexa_synthetic === true && authUser.app_metadata?.synthetic_institution_slug !== slug)) {
         return response({ error: "La identidad Auth debe existir, tener correo confirmado y no estar reservada como sintética para otra institución. No se crean cuentas ni se envían correos desde este flujo." }, 409, origin);
       }
+      const { data: otherMemberships, error: otherMembershipsError } = await admin.from("memberships")
+        .select("id,institution_id").eq("user_id", authUser.id);
+      if (otherMembershipsError) throw otherMembershipsError;
+      if ((otherMemberships ?? []).some((item) => item.institution_id !== institution.id)) {
+        return response({ error: "La identidad ya está vinculada a otra institución y no puede convertirse en cuenta sintética de colegio-demo." }, 409, origin);
+      }
       const { data: role, error: roleError } = await admin.from("roles").select("id,key").eq("key", roleKey).maybeSingle();
       if (roleError) throw roleError;
       if (!role) return response({ error: "El perfil institucional solicitado no existe." }, 400, origin);
@@ -194,7 +200,7 @@ Deno.serve(async (req: Request) => {
       if (roleKey === "guardian") {
         const { error: guardianError } = await admin.from("guardians").insert({
           institution_id: institution.id, membership_id: membership.id,
-          relationship_label: clean(body.relationship_label, 80) || null, receives_notifications: true,
+          relationship_label: clean(body.relationship_label, 80) || null, receives_notifications: false,
         });
         if (guardianError) {
           await admin.from("membership_roles").delete().eq("membership_id", membership.id).eq("institution_id", institution.id);
