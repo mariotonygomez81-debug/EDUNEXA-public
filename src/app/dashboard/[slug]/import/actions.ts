@@ -199,9 +199,8 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
  if(!/^[a-z0-9-]{2,80}$/i.test(slug)||!Array.isArray(rows)||rows.length<1||rows.length>500)return result("Archivo inválido o supera 500 filas por etapa.");
  const supabase=await createClient();const {data:{user}}=await supabase.auth.getUser();
  if(!user||user.is_anonymous)return result("Iniciá sesión para importar.");
- if(isPlatformSuperAdmin(user))return result("El modo Superadministrador es de solo lectura: no puede importar registros ni enviar invitaciones desde este acceso.");
  const superadmin=isPlatformSuperAdmin(user);
- let inst:{id:string}|null=null;
+ let inst:{id:string};
  let perms:Set<string>;
  if(superadmin){
   const rpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
