@@ -165,9 +165,8 @@ Deno.serve(async (req: Request) => {
         if (data.users.length < 1000) break;
       }
       if (!authUser || !authUser.email_confirmed_at
-        || authUser.app_metadata?.edunexa_synthetic !== true
-        || authUser.app_metadata?.synthetic_institution_slug !== slug) {
-        return response({ error: "La identidad Auth debe existir, tener correo confirmado y estar marcada como sintética para colegio-demo. No se crean cuentas ni se envían correos desde este flujo." }, 409, origin);
+        || (authUser.app_metadata?.edunexa_synthetic === true && authUser.app_metadata?.synthetic_institution_slug !== slug)) {
+        return response({ error: "La identidad Auth debe existir, tener correo confirmado y no estar reservada como sintética para otra institución. No se crean cuentas ni se envían correos desde este flujo." }, 409, origin);
       }
       const { data: role, error: roleError } = await admin.from("roles").select("id,key").eq("key", roleKey).maybeSingle();
       if (roleError) throw roleError;
@@ -176,6 +175,10 @@ Deno.serve(async (req: Request) => {
         .select("id,status").eq("institution_id", institution.id).eq("user_id", authUser.id).maybeSingle();
       if (existingError) throw existingError;
       if (existing) return response({ error: "La identidad ya tiene una membresía en esta institución; no se modificó su estado ni sus perfiles.", membership_id: existing.id, membership_status: existing.status }, 409, origin);
+      const { error: syntheticMarkerError } = await admin.auth.admin.updateUserById(authUser.id, {
+        app_metadata: { ...(authUser.app_metadata ?? {}), edunexa_synthetic: true, synthetic_institution_slug: slug },
+      });
+      if (syntheticMarkerError) throw syntheticMarkerError;
       const { data: membership, error: membershipError } = await admin.from("memberships").insert({
         institution_id: institution.id, user_id: authUser.id, status: "active",
         director_subprofile: roleKey === "director" ? subprofile : null,
