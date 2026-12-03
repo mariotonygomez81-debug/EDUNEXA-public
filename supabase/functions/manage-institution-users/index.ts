@@ -151,6 +151,12 @@ Deno.serve(async (req: Request) => {
         .select("role_id").eq("membership_id", actorMembership.id);
       if (actorRolesError) throw actorRolesError;
       const actorRoleIds = (actorRoles ?? []).map((item) => item.role_id);
+      const { data: institutionAdminRole, error: institutionAdminRoleError } = await admin.from("roles")
+        .select("id").eq("key", "institution_admin").maybeSingle();
+      if (institutionAdminRoleError) throw institutionAdminRoleError;
+      if (!institutionAdminRole || !actorRoleIds.includes(institutionAdminRole.id)) {
+        return response({ error: "La aprobación de membresías sintéticas está reservada al Administrador institucional activo." }, 403, origin);
+      }
       const { data: grants, error: grantsError } = await admin.from("role_permissions")
         .select("permissions!inner(key)").in("role_id", actorRoleIds);
       if (grantsError) throw grantsError;
