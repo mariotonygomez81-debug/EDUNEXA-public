@@ -400,7 +400,7 @@ const preflightDefs = [
   { key:"personal_institucional", label:"Personal", permission:"memberships.manage", required:["external_id","first_name","last_name","email","role_key"], unique:"email" },
   { key:"tutores", label:"Tutores", permission:"memberships.manage", required:["external_id","first_name","last_name","email"], unique:"email" },
   { key:"vinculos_tutor_alumno", label:"Vínculos tutor-alumno", permission:"students.manage", required:["guardian_external_id","student_external_id"], unique:"guardian_external_id+student_external_id" },
-  { key:"asignaciones_personal_propuesta", label:"Asignaciones de personal", permission:"institution.manage", required:["staff_external_id","assignment_type"], unique:"staff_external_id+assignment_type+division_code+subject_code" },
+  { key:"asignaciones_personal_propuesta", label:"Asignaciones de personal", permission:"institution.manage", required:["staff_external_id","assignment_type"], unique:"staff_external_id+assignment_type+course_code+division_code+subject_code" },
   { key:"personas_resumen", label:"Padrón consolidado", permission:"none", required:["external_id","tipo","first_name","last_name"], unique:"external_id" },
 ] as const;
 
