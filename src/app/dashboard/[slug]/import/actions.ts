@@ -422,8 +422,9 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
     const state=workspace as {status?:string;identity_mode?:string;institution_id?:string}|null;
     if(workspaceError||state?.status!=="active"||state.identity_mode!=="global_superadmin"||state.institution_id!==institution.id) return fail("Ingresá primero al escritorio de esta institución desde Superadministrador.");
     const keys=["institution.manage","students.manage","memberships.manage"];
-    const checks=await Promise.all(keys.map(async key=>{const {data,error}=await rpc.rpc("has_institution_permission",{p_institution_id:institution.id,p_permission_key:key});return !error&&data===true?key:null;}));
-    perms=new Set(checks.filter((value):value is string=>Boolean(value)));
+    const {data:workspacePermissions,error:permissionsError}=await rpc.rpc("platform_list_workspace_permissions",{p_institution_id:institution.id});
+    if(permissionsError||!Array.isArray(workspacePermissions)) return fail("No se pudieron resolver los permisos del contexto Superadministrador.");
+    perms=new Set(keys.filter(key=>workspacePermissions.includes(key)));
   }else{
     const { data: membership, error: membershipError } = await supabase.from("memberships")
       .select("id").eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle();
