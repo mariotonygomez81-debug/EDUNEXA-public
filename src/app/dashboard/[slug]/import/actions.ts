@@ -7,7 +7,7 @@ import { getMembershipPermissions } from "@/lib/auth/permissions";
 import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 type Row=Record<string,string>;
-type Outcome={ok:boolean;dataset:string;imported:number;skipped:number;deferred:number;errors:{row:number;message:string}[];message:string};
+type Outcome={ok:boolean;dataset:string;imported:number;skipped:number;deferred:number;errors:{row:number;message:string}[];message:string;mappings?:{source_external_id:string;target_type:string;target_id:string;target_roles?:string[]}[]};
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 const IMPORT_TRACE_VERSION = "1.0.0";
 type ImportIdentityMapping = { source_external_id:string; target_type:string; target_id:string; [key:string]:unknown };
@@ -35,7 +35,7 @@ async function persistImportTrace(
  rows: Row[],
  outcome: Outcome,
 ) {
- const mappings: { source_external_id: string; target_type: string; target_id: string; target_status?: string; target_roles?: string[]; [key: string]: unknown }[] = [];
+ const mappings: { source_external_id: string; target_type: string; target_id: string; target_status?: string; target_roles?: string[]; [key: string]: unknown }[] = [...(outcome.mappings??[])];
  const addMapping=(source:string,targetType:string,targetId:string)=>{
   if(source && !source.includes("@") && source.length<=128 && targetId) mappings.push({source_external_id:source,target_type:targetType,target_id:targetId});
  };
@@ -158,6 +158,7 @@ async function persistImportTrace(
    mappings.push({source_external_id:[staffExternal,type,divisionExternal,courseExternal,subjectExternal].join(":"),source_staff_external_id:staffExternal,source_division_external_id:divisionExternal||null,source_course_external_id:courseExternal||null,source_subject_external_id:subjectExternal||null,target_type:"staff_assignment",target_id:assignment.id,assignment_type:type,target_membership_id:membershipId,target_membership_status:"active",target_division_id:divisionId,target_course_subject_id:courseSubjectId,target_status:status,starts_on:assignment.starts_on,ends_on:assignment.ends_on});
   }
  } else if (dataset === "personal_institucional" || dataset === "tutores") {
+  if(!outcome.mappings?.length){
   const {data}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
   if(Array.isArray(data?.users)){
    const byEmail=new Map((data.users as {membership_id:string;email:string;status:string;role_keys?:string[]}[]).map(item=>[item.email.toLowerCase(),item]));
@@ -166,6 +167,7 @@ async function persistImportTrace(
     const source=clean(row.external_id);
     if(source&&target&&!source.includes("@")&&source.length<=128)mappings.push({source_external_id:source,target_type:dataset==="tutores"?"guardian_membership":"staff_membership",target_id:target.membership_id,target_status:target.status,target_roles:target.role_keys??[]});
    }
+  }
   }
  }
  const trace = {
@@ -198,11 +200,26 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
  const supabase=await createClient();const {data:{user}}=await supabase.auth.getUser();
  if(!user||user.is_anonymous)return result("Iniciá sesión para importar.");
  if(isPlatformSuperAdmin(user))return result("El modo Superadministrador es de solo lectura: no puede importar registros ni enviar invitaciones desde este acceso.");
- const {data:inst}=await supabase.from("institutions").select("id").eq("slug",slug).eq("status","active").maybeSingle();
- if(!inst)return result("Institución inexistente o inactiva.");
- const {data:membership}=await supabase.from("memberships").select("id").eq("institution_id",inst.id).eq("user_id",user.id).eq("status","active").maybeSingle();
- if(!membership)return result("No tenés acceso activo a esta institución.");
- const perms=await getMembershipPermissions(supabase,membership.id);
+ const superadmin=isPlatformSuperAdmin(user);
+ let inst:{id:string}|null=null;
+ let perms:Set<string>;
+ if(superadmin){
+  const rpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
+  const {data:workspace,error:workspaceError}=await rpc.rpc("platform_resolve_institution_workspace_by_slug",{p_slug:slug});
+  const state=workspace as {status?:string;identity_mode?:string;institution_id?:string}|null;
+  if(workspaceError||state?.status!=="active"||state.identity_mode!=="global_superadmin"||!state.institution_id)return result("Seleccioná la institución desde el panel global y mantené activo su contexto auditado.");
+  inst={id:state.institution_id};
+  const {data:workspacePermissions,error:permissionsError}=await rpc.rpc("platform_list_workspace_permissions",{p_institution_id:inst.id});
+  if(permissionsError||!Array.isArray(workspacePermissions))return result("No se pudieron comprobar los permisos efectivos del contexto Superadministrador.");
+  perms=new Set(["institution.manage","students.manage","memberships.manage"].filter(permission=>workspacePermissions.includes(permission)));
+ }else{
+  const {data:ordinaryInstitution}=await supabase.from("institutions").select("id").eq("slug",slug).eq("status","active").maybeSingle();
+  if(!ordinaryInstitution)return result("Institución inexistente o inactiva.");
+  inst=ordinaryInstitution;
+  const {data:membership}=await supabase.from("memberships").select("id").eq("institution_id",inst.id).eq("user_id",user.id).eq("status","active").maybeSingle();
+  if(!membership)return result("No tenés acceso activo a esta institución.");
+  perms=await getMembershipPermissions(supabase,membership.id);
+ }
  const academic=["ciclos_lectivos","sedes","niveles","cursos","divisiones","materias","materias_por_curso","periodos_calificacion_propuesta"];
  if(academic.includes(dataset)&&!perms.has("institution.manage"))return result("Falta el permiso institution.manage.");
  if(dataset==="alumnos"&&!perms.has("students.manage"))return result("Falta el permiso students.manage.");
@@ -216,7 +233,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
   return referenceOutcome;
  }
 
- let imported=0,skipped=0,deferred=0;const errors:Outcome["errors"]=[];
+ let imported=0,skipped=0,deferred=0;const errors:Outcome["errors"]=[];const identityMappings:NonNullable<Outcome["mappings"]>=[];
  const fail=(i:number,msg:string)=>errors.push({row:i+2,message:msg});
  try{
   if(dataset==="ciclos_lectivos"){
@@ -360,18 +377,22 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(email.endsWith(".test")){fail(i,"Dominio .test reservado para datos ficticios; no se envían invitaciones.");continue;}
     const subprofile=role==="director"?(subprofiles[clean(r.subprofile)]??""):"";
     if(role==="director"&&!subprofile){fail(i,"Subperfil de Directivos no reconocido.");continue;}
-    const {data,error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"invite",slug,email,first_name:first,last_name:last,role_key:role,director_subprofile:subprofile,relationship_label:dataset==="tutores"?clean(r.relationship_label):undefined}});
-    if(error||!data?.ok){fail(i,typeof data?.error==="string"?data.error:"No se pudo enviar la invitación.");continue;}imported++;
+    const requestId=crypto.randomUUID();
+    const idempotencyKey=createHash("sha256").update([inst.id,dataset,email,role].join("|")).digest("hex");
+    const {data,error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"invite",slug,email,first_name:first,last_name:last,role_key:role,director_subprofile:subprofile,relationship_label:dataset==="tutores"?clean(r.relationship_label):undefined,...(superadmin?{request_id:requestId,idempotency_key:idempotencyKey,reason:"Importación masiva de padrón institucional desde Superadministrador"}:{})}});
+    if(error||!data?.ok){fail(i,typeof data?.error==="string"?data.error:"No se pudo enviar la invitación.");continue;}
+    if(clean(r.external_id)&&typeof data.membership_id==="string")identityMappings.push({source_external_id:clean(r.external_id),target_type:dataset==="tutores"?"guardian_membership":"staff_membership",target_id:data.membership_id,target_roles:[role]});
+    imported++;
    }
    deferred=Math.max(0,rows.length-batch.length);
   }else return result("Archivo no reconocido.");
  }catch(e){
-  const interrupted: Outcome={ok:false,dataset,imported,skipped,deferred,errors:[...errors,{row:0,message:e instanceof Error?e.message:"Error inesperado."}],message:"Etapa interrumpida; revisá lo ya procesado antes de reintentar."};
+  const interrupted: Outcome={ok:false,dataset,imported,skipped,deferred,errors:[...errors,{row:0,message:e instanceof Error?e.message:"Error inesperado."}],message:"Etapa interrumpida; revisá lo ya procesado antes de reintentar.",mappings:identityMappings};
   try { await persistImportTrace(supabase,inst.id,slug,dataset,rows,interrupted); } catch { /* Preserve the original processing error. */ }
   return interrupted;
  }
  revalidatePath(`/dashboard/${slug}`);revalidatePath(`/dashboard/${slug}/students`);revalidatePath(`/dashboard/${slug}/settings/academic-structure`);
- const outcome: Outcome = {ok:errors.length===0,dataset,imported,skipped,deferred,errors,message:errors.length?"Importación parcial: revisá los errores.":"Etapa procesada."};
+ const outcome: Outcome = {ok:errors.length===0,dataset,imported,skipped,deferred,errors,message:errors.length?"Importación parcial: revisá los errores.":"Etapa procesada.",mappings:identityMappings};
  try { await persistImportTrace(supabase, inst.id, slug, dataset, rows, outcome); }
  catch (traceError) { return {...outcome,ok:false,message:traceError instanceof Error?traceError.message:"No se pudo conservar la trazabilidad del proceso."}; }
  return outcome;
