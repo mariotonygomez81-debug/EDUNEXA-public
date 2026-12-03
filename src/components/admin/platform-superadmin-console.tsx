@@ -10,6 +10,7 @@ import PlatformBackupsPanel from "@/components/admin/platform-backups-panel";
 import PlatformGlobalSettingsPanel from "@/components/admin/platform-global-settings-panel";
 import PlatformGlobalIdentitiesPanel from "@/components/admin/platform-global-identities-panel";
 import PlatformUserImportHistoryPanel from "@/components/admin/platform-user-import-history-panel";
+import PlatformGlobalRosterImport from "@/components/admin/platform-global-roster-import";
 import {
   Activity, AlertTriangle, ArrowUpRight, Bot, Building2, CheckCircle2, CircleHelp,
   ClipboardCheck, Cloud, Copy, Database, FileSpreadsheet, GitBranch, Globe2, KeyRound, Layers3,
@@ -688,10 +689,11 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         <p className="text-[11px] text-slate-500">La consulta global de membresías está habilitada en modo lectura y registra cada consulta en la auditoría append-only.</p>
       </header>
       <div className="rounded-2xl border border-violet-200/20 bg-violet-200/[0.06] p-4 sm:flex sm:items-center sm:justify-between sm:gap-4">
-        <div><p className="text-sm font-semibold text-white">Importación masiva de padrón institucional</p><p className="mt-1 text-xs leading-5 text-slate-400">Proceso separado de las invitaciones masivas. Elegí la institución para abrir el contexto temporal y generar el informe previo de solo lectura.</p></div>
-        <Link href="#platform-workspace" className="mt-3 inline-flex shrink-0 items-center gap-2 rounded-lg border border-violet-200/30 px-3 py-2 text-xs font-semibold text-violet-100 hover:bg-violet-200/10 sm:mt-0">Elegir institución <ArrowUpRight size={14}/></Link>
+        <div><p className="text-sm font-semibold text-white">Importación masiva de padrón institucional</p><p className="mt-1 text-xs leading-5 text-slate-400">Seleccioná la institución y generá el informe previo directamente aquí. No es necesario ingresar al escritorio del colegio.</p></div>
+        <Link href="#platform-global-roster-import" className="mt-3 inline-flex shrink-0 items-center gap-2 rounded-lg border border-violet-200/30 px-3 py-2 text-xs font-semibold text-violet-100 hover:bg-violet-200/10 sm:mt-0">Abrir importador global <ArrowUpRight size={14}/></Link>
       </div>
       <PlatformGlobalIdentitiesPanel institutions={institutions} />
+      <PlatformGlobalRosterImport institutions={institutions} />
       <PlatformUserImportPanel institutions={institutions} />
       <PlatformUserImportHistoryPanel institutions={institutions} />
           </section>
