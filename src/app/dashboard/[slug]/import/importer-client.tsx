@@ -31,7 +31,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false}:
  const [recoveries,setRecoveries]=useState<Record<string,Recovery>>(()=>{if(typeof window==="undefined")return{};try{return JSON.parse(window.localStorage.getItem("edunexa-import-recovery:"+slug)||"{}") as Record<string,Recovery>;}catch{return{};}});
  useEffect(()=>{try{window.localStorage.setItem("edunexa-import-recovery:"+slug,JSON.stringify(recoveries));}catch{}},[recoveries,slug]);
  const permitted=useMemo(()=>new Set(permissions),[permissions]);const visible=defs.filter(d=>d.permission==="none"||permitted.has(d.permission));const isFictionalPackage=useMemo(()=>Object.values(files).some(({rows})=>rows.some(r=>(r.email??"").toLowerCase().endsWith(".test")||(r.dni??"").startsWith("NO-VALIDO")||r.password==="NO_GENERAR"||r.clave==="NO_GENERAR"||/^(ALU|TUT|PER)-/.test(r.external_id??"")||(r.name??"").toLowerCase().includes("ficticia")||/^(CUR|NIV|DIV|SEDE)-/.test(r.course_code??r.level_code??r.division_code??r.campus_code??""))),[files]);
- const normalizeSheet=(value:string)=>value.normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+ const normalizeSheet=(value:string)=>value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
  const sheetAliases:Record<string,string>={personalinstitucional:"personal_institucional",vinculostutoralumno:"vinculos_tutor_alumno",asignacionesdepersonal:"asignaciones_personal_propuesta",periodosdecalificacion:"periodos_calificacion_propuesta",trimestres:"periodos_calificacion_propuesta",padron:"personas_resumen",padronconsolidado:"personas_resumen"};
  function excelCellText(value:unknown):string{
   if(value===null||value===undefined)return "";
@@ -58,7 +58,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false}:
   for(const f of Array.from(list)){
    if(f.size>2*1024*1024){setError(f.name+" supera 2 MB.");continue;}
    try{
-    if(/\\.xlsx$/i.test(f.name)){
+    if(/\.xlsx$/i.test(f.name)){
      const workbook=new ExcelJS.Workbook();
      await workbook.xlsx.load(await f.arrayBuffer());
      let loaded=0;const unknown:string[]=[];
@@ -68,10 +68,10 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false}:
       if(matrix.length<2)continue;
       const sheetName=normalizeSheet(sheet.name);
       const mappedKey=sheetAliases[sheetName]??sheetName;
-      const d=defs.find(item=>[item.key,item.file.replace(/\\.csv$/i,""),item.label].some(name=>normalizeSheet(name)===mappedKey));
+      const d=defs.find(item=>[item.key,item.file.replace(/\.csv$/i,""),item.label].some(name=>normalizeSheet(name)===mappedKey));
       if(!d){unknown.push(sheet.name);continue;}
       if(next[d.key])throw new Error("La etapa "+d.label+" aparece más de una vez entre los archivos seleccionados.");
-      const headers=matrix[0].map(value=>value.replace(/^\\uFEFF/,"").trim().toLowerCase().replace(/\\s+/g,"_"));
+      const headers=matrix[0].map(value=>value.replace(/^\uFEFF/,"").trim().toLowerCase().replace(/\s+/g,"_"));
       const rows=matrix.slice(1).filter(values=>values.some(value=>value.trim())).map(values=>Object.fromEntries(headers.map((header,index)=>[header,values[index]??""]).filter(([header])=>Boolean(header))));
       if(!rows.length)continue;
       await storeRows(next,d,f.name+" · "+sheet.name,rows);loaded++;
