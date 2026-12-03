@@ -72,7 +72,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false}:
       if(!d){unknown.push(sheet.name);continue;}
       if(next[d.key])throw new Error("La etapa "+d.label+" aparece más de una vez entre los archivos seleccionados.");
       const headers=matrix[0].map(value=>value.replace(/^\uFEFF/,"").trim().toLowerCase().replace(/\s+/g,"_"));
-      const rows=matrix.slice(1).filter(values=>values.some(value=>value.trim())).map(values=>Object.fromEntries(headers.map((header,index)=>[header,values[index]??""]).filter(([header])=>Boolean(header))));
+      const rows=matrix.slice(1).filter(values=>values.some(value=>value.trim())).map(values=>Object.fromEntries(headers.flatMap((header,index)=>header?[[header,values[index]??""] as [string,string]]:[])));
       if(!rows.length)continue;
       await storeRows(next,d,f.name+" · "+sheet.name,rows);loaded++;
      }
