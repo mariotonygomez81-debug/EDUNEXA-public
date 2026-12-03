@@ -715,6 +715,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
       </article>
     </section>
 
+    <div className="flex justify-end border-t border-white/10 pt-5"><Link href="/dashboard/platform/roster-import" className="inline-flex items-center gap-2 rounded-xl bg-cyan-300 px-5 py-3 text-sm font-bold text-slate-950 transition hover:bg-cyan-200 focus:outline-none focus:ring-2 focus:ring-cyan-100 focus:ring-offset-2 focus:ring-offset-slate-950">Continuar <ArrowUpRight size={16}/></Link></div>
     <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-slate-500"><span>EDUNEXA GLOBAL · Gobierno central de plataformas</span><span className="inline-flex items-center gap-2"><CircleHelp size={14}/> Las operaciones privilegiadas exigen motivo, doble aprobación, permisos acotados y auditoría.</span></footer>
       </main>
     </div>
