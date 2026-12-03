@@ -171,7 +171,7 @@ assert.ok(privilegeQueueMigration.includes("revoke all on function public.platfo
 assert.ok(privilegeQueueMigration.includes("grant execute on function public.platform_list_superadmin_change_requests(integer) to authenticated"));
 assert.ok(api.includes("platform_list_superadmin_change_requests"), "API must expose the approved privilege request queue");
 assert.ok(governancePanel.includes("/api/platform/superadmins/requests") && governancePanel.includes("Revisar y aprobar como segundo responsable"));
-assert.ok(governancePanel.includes("Ejecutar cambio aprobado") && governancePanel.includes("/api/platform/audit"));
+assert.ok(governancePanel.includes("Revisar y ejecutar cambio") && governancePanel.includes("/api/platform/audit"));
 assert.ok(consoleSource.includes("PlatformGovernancePanel") && governancePanel.includes('id="superadmin-governance"'), "Governance panel must be mounted in the console and expose its stable section anchor");
 assert.ok(profileMigration.includes("contact_email text") && profileMigration.includes("tax_id text"), "Institution profile migration must define every profile field exposed by the form");
 assert.ok(profileMigration.includes("platform_update_institution(") && profileMigration.includes("platform_list_institutions("), "Institution profile migration must persist and return the complete profile");
