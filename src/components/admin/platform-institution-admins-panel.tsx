@@ -630,7 +630,7 @@ export default function PlatformInstitutionAdminsPanel({ institutions }: Props) 
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-violet-200/15 bg-violet-950/15 p-5">
+    <section id="platform-institution-admins" className="space-y-4 rounded-2xl border border-violet-200/15 bg-violet-950/15 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-bold tracking-[0.16em] text-violet-200">GESTIÓN DE RESPONSABLES</p>
