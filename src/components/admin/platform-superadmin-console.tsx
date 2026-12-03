@@ -4,6 +4,7 @@ import { useMemo, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import PlatformOperationsPanel from "@/components/admin/platform-operations-panel";
+import PlatformGovernancePanel from "@/components/admin/platform-governance-panel";
 import SuperadminWorkspaceSelector from "@/components/admin/superadmin-workspace-selector";
 import PlatformBackupsPanel from "@/components/admin/platform-backups-panel";
 import PlatformGlobalSettingsPanel from "@/components/admin/platform-global-settings-panel";
@@ -657,6 +658,8 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
     </section>
 
     <div id="platform-workspace" className="scroll-mt-6"><SuperadminWorkspaceSelector institutions={institutions} /></div>
+
+    <PlatformGovernancePanel />
 
 
 
