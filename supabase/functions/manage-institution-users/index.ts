@@ -122,6 +122,89 @@ Deno.serve(async (req: Request) => {
         }, 403, origin);
       }
     }
+
+    if (action === "prepare_synthetic_membership") {
+      if (actor.app_metadata?.platform_role === "superadmin") {
+        return response({ error: "El contexto Superadministrador es de solo lectura; no puede crear membresías sintéticas." }, 403, origin);
+      }
+      if (slug !== "colegio-demo" || Deno.env.get("EDUNEXA_ENABLE_SYNTHETIC_MEMBERSHIPS") !== "true") {
+        return response({ error: "La preparación sintética está deshabilitada para esta institución o entorno." }, 403, origin);
+      }
+      if (body.approved !== true) return response({ error: "Se requiere aprobación explícita para cada alta sintética." }, 400, origin);
+      const reason = clean(body.approval_reason, 1000);
+      const email = clean(body.email, 254).toLowerCase();
+      const firstName = clean(body.first_name, 80);
+      const lastName = clean(body.last_name, 80);
+      const externalId = clean(body.external_id, 128);
+      const roleKey = clean(body.role_key, 40);
+      const subprofile = clean(body.director_subprofile, 40);
+      if (reason.length < 12 || !externalId || !/^[^\\s@]+@[^\\s@]+\\.test$/.test(email)
+        || firstName.length < 2 || lastName.length < 2
+        || !["teacher","prefect","director","administrative","institution_admin","guardian"].includes(roleKey)
+        || (roleKey === "director" && !directorSubprofiles.has(subprofile))) {
+        return response({ error: "Los datos sintéticos o el motivo de aprobación no cumplen los requisitos." }, 400, origin);
+      }
+      const { data: actorMembership, error: actorMembershipError } = await admin.from("memberships")
+        .select("id").eq("institution_id", institution.id).eq("user_id", actor.id).eq("status", "active").maybeSingle();
+      if (actorMembershipError || !actorMembership) return response({ error: "Se requiere una membresía administrativa activa." }, 403, origin);
+      const { data: actorRoles, error: actorRolesError } = await admin.from("membership_roles")
+        .select("role_id").eq("membership_id", actorMembership.id);
+      if (actorRolesError) throw actorRolesError;
+      const actorRoleIds = (actorRoles ?? []).map((item) => item.role_id);
+      const { data: grants, error: grantsError } = await admin.from("role_permissions")
+        .select("permissions!inner(key)").in("role_id", actorRoleIds);
+      if (grantsError) throw grantsError;
+      if (!(grants ?? []).some((grant) => firstRelation(grant.permissions)?.key === "memberships.manage")) {
+        return response({ error: "Falta el permiso efectivo memberships.manage." }, 403, origin);
+      }
+      let authUser: { id: string; email?: string; email_confirmed_at?: string | null; app_metadata?: Record<string, unknown> } | null = null;
+      for (let page = 1; page <= 10 && !authUser; page++) {
+        const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (error) throw error;
+        authUser = data.users.find((candidate) => candidate.email?.toLowerCase() === email) as typeof authUser;
+        if (data.users.length < 1000) break;
+      }
+      if (!authUser || !authUser.email_confirmed_at
+        || authUser.app_metadata?.edunexa_synthetic !== true
+        || authUser.app_metadata?.synthetic_institution_slug !== slug) {
+        return response({ error: "La identidad Auth debe existir, tener correo confirmado y estar marcada como sintética para colegio-demo. No se crean cuentas ni se envían correos desde este flujo." }, 409, origin);
+      }
+      const { data: role, error: roleError } = await admin.from("roles").select("id,key").eq("key", roleKey).maybeSingle();
+      if (roleError) throw roleError;
+      if (!role) return response({ error: "El perfil institucional solicitado no existe." }, 400, origin);
+      const { data: existing, error: existingError } = await admin.from("memberships")
+        .select("id,status").eq("institution_id", institution.id).eq("user_id", authUser.id).maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) return response({ error: "La identidad ya tiene una membresía en esta institución; no se modificó su estado ni sus perfiles.", membership_id: existing.id, membership_status: existing.status }, 409, origin);
+      const { data: membership, error: membershipError } = await admin.from("memberships").insert({
+        institution_id: institution.id, user_id: authUser.id, status: "active",
+        director_subprofile: roleKey === "director" ? subprofile : null,
+      }).select("id").single();
+      if (membershipError || !membership) throw membershipError ?? new Error("No se pudo crear la membresía sintética.");
+      const { error: roleInsertError } = await admin.from("membership_roles").insert({
+        membership_id: membership.id, institution_id: institution.id, role_id: role.id,
+      });
+      if (roleInsertError) {
+        await admin.from("memberships").delete().eq("id", membership.id).eq("institution_id", institution.id);
+        throw roleInsertError;
+      }
+      if (roleKey === "guardian") {
+        const { error: guardianError } = await admin.from("guardians").insert({
+          institution_id: institution.id, membership_id: membership.id,
+          relationship_label: clean(body.relationship_label, 80) || null, receives_notifications: true,
+        });
+        if (guardianError) {
+          await admin.from("membership_roles").delete().eq("membership_id", membership.id).eq("institution_id", institution.id);
+          await admin.from("memberships").delete().eq("id", membership.id).eq("institution_id", institution.id);
+          throw guardianError;
+        }
+      }
+      await audit(institution.id, actor.id, "membership.synthetic_prepared", membership.id, {
+        external_id: externalId, email, role_key: roleKey, synthetic: true, approval_reason: reason,
+      });
+      return response({ ok: true, membership_id: membership.id, membership_status: "active", message: "Membresía sintética creada y aprobada. No se enviaron correos ni invitaciones." }, 200, origin);
+    }
+
     if (action === "list_import_roles") {
       if (!superadminImportAction) return response({ error: "Platform superadministrator access required." }, 403, origin);
       const { data: roleRows, error: roleError } = await admin.from("roles")
