@@ -624,7 +624,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
             <div><h3 id="tools-governance-title" className="font-bold text-white">Gobierno, seguridad y auditoría</h3><p className="text-xs text-slate-400">Privilegios globales, trazabilidad y controles de acceso.</p></div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <ToolCard title="Auditoría global" description="Consultar eventos append-only con actor, institución, motivo y resultado." icon={ClipboardCheck} tone="amber" href="/dashboard/platform/audit"/>
+            <ToolCard title="Auditoría global" description="Consultar eventos append-only con actor, institución, motivo y resultado." icon={ClipboardCheck} tone="amber" href="#global-audit"/>
             <ToolCard title="Seguridad y accesos" description="Superadministradores, solicitudes de privilegios, accesos delegados y auditoría global." icon={ShieldCheck} tone="amber" href="/dashboard/platform/security"/>
             <ToolCard title="Configuración global" description="Parámetros institucionales existentes, políticas de acceso y capacidades globales pendientes." icon={Settings2} tone="violet" href="#platform-global-settings"/>
           </div>
