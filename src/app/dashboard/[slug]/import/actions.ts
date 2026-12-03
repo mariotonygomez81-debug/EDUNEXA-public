@@ -412,21 +412,26 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user || user.is_anonymous) return fail("Iniciá sesión para consultar la preimportación.");
-  const { data: institution, error: institutionError } = await supabase.from("institutions")
-    .select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();
-  if (institutionError || !institution) return fail("Institución inexistente o inactiva.");
-  let perms:Set<string>;
   const superadmin = isPlatformSuperAdmin(user);
+  let institution: { id:string; display_name:string } | null = null;
+  let perms:Set<string>;
+  const rpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
   if(superadmin){
-    const rpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
+    // Global Superadmins must resolve the selected tenant through the audited workspace RPC.
+    // A direct institutions SELECT can be hidden by tenant RLS and falsely look like a missing school.
     const {data:workspace,error:workspaceError}=await rpc.rpc("platform_resolve_institution_workspace_by_slug",{p_slug:slug});
-    const state=workspace as {status?:string;identity_mode?:string;institution_id?:string}|null;
-    if(workspaceError||state?.status!=="active"||state.identity_mode!=="global_superadmin"||state.institution_id!==institution.id) return fail("Ingresá primero al escritorio de esta institución desde Superadministrador.");
+    const state=workspace as {status?:string;identity_mode?:string;institution_id?:string;display_name?:string}|null;
+    if(workspaceError||state?.status!=="active"||state.identity_mode!=="global_superadmin"||!state.institution_id) return fail("Ingresá primero al escritorio de esta institución desde Superadministrador.");
+    institution={id:state.institution_id,display_name:state.display_name??slug};
     const keys=["institution.manage","students.manage","memberships.manage"];
     const {data:workspacePermissions,error:permissionsError}=await rpc.rpc("platform_list_workspace_permissions",{p_institution_id:institution.id});
     if(permissionsError||!Array.isArray(workspacePermissions)) return fail("No se pudieron resolver los permisos del contexto Superadministrador.");
     perms=new Set(keys.filter(key=>workspacePermissions.includes(key)));
   }else{
+    const { data:ordinaryInstitution, error:institutionError } = await supabase.from("institutions")
+      .select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();
+    if (institutionError || !ordinaryInstitution) return fail("Institución inexistente o inactiva.");
+    institution=ordinaryInstitution;
     const { data: membership, error: membershipError } = await supabase.from("memberships")
       .select("id").eq("institution_id",institution.id).eq("user_id",user.id).eq("status","active").maybeSingle();
     if (membershipError || !membership) return fail("No tenés una membresía activa en esta institución.");
