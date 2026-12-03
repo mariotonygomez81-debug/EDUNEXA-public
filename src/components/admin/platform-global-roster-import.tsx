@@ -66,7 +66,7 @@ export default function PlatformGlobalRosterImport({ institutions }: { instituti
     {message && <p role="status" className="rounded-lg border border-violet-200/20 bg-slate-950/40 px-3 py-2 text-sm text-violet-100">{message}</p>}
     {selected && <div className="space-y-4 rounded-xl border border-emerald-200/20 bg-slate-950/40 p-3 sm:p-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-emerald-100"><ShieldCheck size={17}/> Contexto auditado activo · {selected.display_name}</p>
-      <InstitutionalImporter slug={selected.slug} permissions={["institution.manage", "students.manage", "memberships.manage"]} continueHref="/dashboard/platform#platform-global-identities"/>
+      <InstitutionalImporter slug={selected.slug} permissions={["institution.manage", "students.manage", "memberships.manage"]} readOnly continueHref="/dashboard/platform#platform-global-identities"/>
       <p className="text-xs text-slate-500">El servidor vuelve a comprobar el contexto global y los permisos efectivos antes de cada etapa. Las cuentas Superadministrador y las demás instituciones permanecen fuera del alcance.</p>
     </div>}
   </section>;
