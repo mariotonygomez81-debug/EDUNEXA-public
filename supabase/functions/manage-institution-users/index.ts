@@ -208,6 +208,27 @@ Deno.serve(async (req: Request) => {
           throw guardianError;
         }
       }
+      const traceDataset = roleKey === "guardian" ? "tutores" : "personal_institucional";
+      const trace = {
+        process_version: "1.0.0", dataset: traceDataset, occurred_at: new Date().toISOString(),
+        source_rows: 1, imported: 1, skipped: 0, pending: 0, errors: [],
+        external_to_internal: [{
+          source_external_id: externalId,
+          target_type: roleKey === "guardian" ? "guardian_membership" : "staff_membership",
+          target_id: membership.id, target_status: "active", target_roles: [roleKey],
+          synthetic: true,
+        }],
+        mapping_coverage: 1, synthetic: true,
+      };
+      const { error: traceError } = await admin.rpc("record_institution_import_trace", {
+        p_institution_id: institution.id, p_batch_id: crypto.randomUUID(), p_trace: trace,
+      });
+      if (traceError) {
+        if (roleKey === "guardian") await admin.from("guardians").delete().eq("institution_id", institution.id).eq("membership_id", membership.id);
+        await admin.from("membership_roles").delete().eq("membership_id", membership.id).eq("institution_id", institution.id);
+        await admin.from("memberships").delete().eq("id", membership.id).eq("institution_id", institution.id);
+        throw traceError;
+      }
       await audit(institution.id, actor.id, "membership.synthetic_prepared", membership.id, {
         external_id: externalId, email, role_key: roleKey, synthetic: true, approval_reason: reason,
       });
