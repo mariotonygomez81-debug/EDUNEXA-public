@@ -197,6 +197,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
  if(!/^[a-z0-9-]{2,80}$/i.test(slug)||!Array.isArray(rows)||rows.length<1||rows.length>500)return result("Archivo inválido o supera 500 filas por etapa.");
  const supabase=await createClient();const {data:{user}}=await supabase.auth.getUser();
  if(!user||user.is_anonymous)return result("Iniciá sesión para importar.");
+ if(isPlatformSuperAdmin(user))return result("El modo Superadministrador es de solo lectura: no puede importar registros ni enviar invitaciones desde este acceso.");
  const {data:inst}=await supabase.from("institutions").select("id").eq("slug",slug).eq("status","active").maybeSingle();
  if(!inst)return result("Institución inexistente o inactiva.");
  const {data:membership}=await supabase.from("memberships").select("id").eq("institution_id",inst.id).eq("user_id",user.id).eq("status","active").maybeSingle();
