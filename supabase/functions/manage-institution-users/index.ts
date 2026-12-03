@@ -49,7 +49,7 @@ function clean(value: unknown, max = 160) {
  * The RPC enforces global Superadmin status, actor ownership, institution scope,
  * active status and expiry, and appends the platform audit event.
  */
-async function requireActiveSuperadminWorkspace(token: string, slug: string, institutionId: string) {
+async function requireActiveSuperadminWorkspace(token: string, slug: string, institutionId: string, requiredPermission = "memberships.manage") {
   const actorScoped = createClient(supabaseUrl, serviceKey, {
     global: { headers: { Authorization: `Bearer ${token}` } },
     auth: { autoRefreshToken: false, persistSession: false },
@@ -79,7 +79,7 @@ async function requireActiveSuperadminWorkspace(token: string, slug: string, ins
   );
   return !permissionsError
     && Array.isArray(permissions)
-    && permissions.includes("memberships.manage");
+    && permissions.includes(requiredPermission);
 }
 async function audit(institutionId: string, actorId: string, action: string, entityId: string, metadata: Record<string, unknown>) {
   const { error } = await admin.from("audit_logs").insert({
@@ -113,7 +113,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const superadminImportAction = actor.app_metadata?.platform_role === "superadmin"
-      && ["list_import_roles", "validate_import_rows", "invite"].includes(action);
+      && ["list_import_roles", "validate_import_rows", "invite", "list"].includes(action);
     if (superadminImportAction) {
       const workspaceAuthorized = await requireActiveSuperadminWorkspace(token, slug, institution.id);
       if (!workspaceAuthorized) {
@@ -131,21 +131,27 @@ Deno.serve(async (req: Request) => {
     }
 
     if (["list_guardians", "link_guardian", "unlink_guardian"].includes(action)) {
-      const { data: actorMembership, error: actorMembershipError } = await admin
-        .from("memberships").select("id").eq("institution_id", institution.id)
-        .eq("user_id", actor.id).eq("status", "active").maybeSingle();
-      if (actorMembershipError || !actorMembership) {
-        return response({ error: "Institution access denied." }, 403, origin);
+      const superadminGuardianRead = actor.app_metadata?.platform_role === "superadmin" && action === "list_guardians";
+      if (superadminGuardianRead) {
+        const workspaceAuthorized = await requireActiveSuperadminWorkspace(token, slug, institution.id, "students.manage");
+        if (!workspaceAuthorized) return response({ error: "Se requiere contexto Superadministrador auditado con permiso efectivo students.manage para consultar tutores." }, 403, origin);
+      } else {
+        const { data: actorMembership, error: actorMembershipError } = await admin
+          .from("memberships").select("id").eq("institution_id", institution.id)
+          .eq("user_id", actor.id).eq("status", "active").maybeSingle();
+        if (actorMembershipError || !actorMembership) {
+          return response({ error: "Institution access denied." }, 403, origin);
+        }
+        const { data: actorRoles, error: actorRolesError } = await admin
+          .from("membership_roles").select("role_id").eq("membership_id", actorMembership.id);
+        if (actorRolesError) throw actorRolesError;
+        const actorRoleIds = (actorRoles ?? []).map((r) => r.role_id);
+        const { data: grants, error: grantsError } = await admin
+          .from("role_permissions").select("permissions!inner(key)").in("role_id", actorRoleIds);
+        if (grantsError) throw grantsError;
+        const canManageStudents = (grants ?? []).some((g) => firstRelation(g.permissions)?.key === "students.manage");
+        if (!canManageStudents) return response({ error: "You cannot manage student records." }, 403, origin);
       }
-      const { data: actorRoles, error: actorRolesError } = await admin
-        .from("membership_roles").select("role_id").eq("membership_id", actorMembership.id);
-      if (actorRolesError) throw actorRolesError;
-      const actorRoleIds = (actorRoles ?? []).map((r) => r.role_id);
-      const { data: grants, error: grantsError } = await admin
-        .from("role_permissions").select("permissions!inner(key)").in("role_id", actorRoleIds);
-      if (grantsError) throw grantsError;
-      const canManageStudents = (grants ?? []).some((g) => firstRelation(g.permissions)?.key === "students.manage");
-      if (!canManageStudents) return response({ error: "You cannot manage student records." }, 403, origin);
 
       if (action === "list_guardians") {
         const { data: guardianRows, error: guardianError } = await admin.from("guardians")
