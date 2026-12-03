@@ -86,7 +86,7 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
     const rows: Array<Record<string, unknown>> = Object.entries(report.groups).flatMap(([group, items]) => items.map(item => ({ categoria: group, ...item } as Record<string, unknown>)));
     let content = "";
     let mime = "";
-    let extension = format;
+    const extension = format;
     if (format === "json") {
       content = JSON.stringify({
         format: "EDUNEXA_BACKUP_CORRESPONDENCE_REPORT",
