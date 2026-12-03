@@ -620,11 +620,11 @@ Deno.serve(async (req: Request) => {
         : { data: [], error: null };
       if (profileError) throw profileError;
       const profileMap = new Map((profileRows ?? []).map((p) => [p.id, p]));
-      const usersById = new Map<string, { email?: string }>();
+      const usersById = new Map<string, { email?: string; is_synthetic?: boolean }>();
       for (let page = 1; page <= 10; page++) {
         const { data, error: usersError } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
         if (usersError) throw usersError;
-        for (const u of data.users) usersById.set(u.id, { email: u.email });
+        for (const u of data.users) usersById.set(u.id, { email: u.email, is_synthetic: u.app_metadata?.edunexa_synthetic === true && u.app_metadata?.synthetic_institution_slug === slug });
         if (data.users.length < 1000) break;
       }
       return response({
@@ -634,7 +634,7 @@ Deno.serve(async (req: Request) => {
           const userRoles = (m.membership_roles ?? []).map((mr) => firstRelation(mr.roles)).filter((role): role is NonNullable<typeof role> => Boolean(role));
           return {
             membership_id: m.id, user_id: m.user_id, status: m.status,
-            joined_at: m.joined_at, director_subprofile: m.director_subprofile, email: usersById.get(m.user_id)?.email ?? "",
+            joined_at: m.joined_at, director_subprofile: m.director_subprofile, email: usersById.get(m.user_id)?.email ?? "", is_synthetic: usersById.get(m.user_id)?.is_synthetic === true,
             display_name: p?.display_name || [p?.first_name, p?.last_name].filter(Boolean).join(" ") || "Usuario",
             role_key: userRoles[0]?.key ?? "", role_name: userRoles[0]?.name ?? "Sin perfil",
             role_keys: userRoles.map((role) => role.key),
