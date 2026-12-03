@@ -274,7 +274,8 @@ test("Administradores: edición, suspensión, reactivación, idempotencia y sesi
     }
   }
 
-  await page.goto("/dashboard/platform");
+  // The institution-admin lifecycle panel belongs to its dedicated global route.
+  await page.goto("/dashboard/platform/administrators");
   const adminSection = page.locator("#platform-institution-admins");
   await expect(adminSection).toBeVisible();
   await adminSection.getByLabel("Institución").selectOption(institutionOne);
