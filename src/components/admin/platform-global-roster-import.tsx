@@ -53,8 +53,8 @@ export default function PlatformGlobalRosterImport({ institutions }: { instituti
     <div className="flex items-start gap-3">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-200/20 bg-violet-200/10 text-violet-100"><FileSpreadsheet size={19}/></span>
       <div><p className="text-[11px] font-bold tracking-[.16em] text-violet-200">HERRAMIENTA GLOBAL · PADRÓN INSTITUCIONAL</p>
-        <h3 className="mt-1 text-lg font-bold text-white">Importación masiva desde Superadministrador</h3>
-        <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-400">Elegí el colegio y el sistema abrirá directamente la carga del padrón. El motivo y el vencimiento del acceso temporal se registran automáticamente en la auditoría global; no necesitás completar otra pantalla.</p></div>
+        <h3 className="mt-1 text-lg font-bold text-white">Revisión previa del padrón desde Superadministrador</h3>
+        <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-400">Elegí el colegio para abrir el cotejo de archivos y permisos en modo de solo lectura. No se importan registros ni se envían invitaciones. El motivo y el vencimiento del acceso temporal se registran en la auditoría global.</p></div>
     </div>
     <label className="block max-w-xl text-sm font-semibold text-slate-200"><span className="inline-flex items-center gap-2"><Building2 size={14}/> Institución</span>
       <select value={institutionId} onChange={event => void selectInstitution(event.target.value)} disabled={busy} className="mt-2 w-full rounded-xl border border-white/15 bg-slate-950 px-3 py-3 text-sm text-white outline-none focus:border-violet-300 disabled:opacity-60" required>
@@ -67,7 +67,7 @@ export default function PlatformGlobalRosterImport({ institutions }: { instituti
     {selected && <div className="space-y-4 rounded-xl border border-emerald-200/20 bg-slate-950/40 p-3 sm:p-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-emerald-100"><ShieldCheck size={17}/> Contexto auditado activo · {selected.display_name}</p>
       <InstitutionalImporter slug={selected.slug} permissions={["institution.manage", "students.manage", "memberships.manage"]} readOnly continueHref="/dashboard/platform#platform-global-identities"/>
-      <p className="text-xs text-slate-500">El servidor vuelve a comprobar el contexto global y los permisos efectivos antes de cada etapa. Las cuentas Superadministrador y las demás instituciones permanecen fuera del alcance.</p>
+      <p className="text-xs text-slate-500">El servidor comprueba el contexto global auditado y los permisos efectivos para cada consulta. Las acciones de importación e invitación están bloqueadas.</p>
     </div>}
   </section>;
 }
