@@ -10,7 +10,7 @@ const admin = createClient(supabaseUrl, serviceKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 const directorSubprofiles = new Set([
-  "rector", "vicerrector", "secretaria", "director_proyectos",
+  "rector", "vicerrector", "director_proyectos",
   "director_deportes", "representante_legal", "pedagoga",
 ]);
 const allowedRoles = new Set([
