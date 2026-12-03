@@ -373,9 +373,20 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
    }
   }else if(dataset==="personal_institucional"||dataset==="tutores"){
    const batch=rows.slice(0,20);
+   const {data:rosterData,error:rosterError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
+   if(rosterError||!Array.isArray(rosterData?.users))throw new Error("No se pudo cotejar el padrón institucional antes de procesar cuentas sintéticas.");
+   const rosterByEmail=new Map((rosterData.users as {email:string;status:string;is_synthetic?:boolean;membership_id:string;role_keys?:string[]}[]).map(item=>[clean(item.email).toLowerCase(),item]));
    for(let i=0;i<batch.length;i++){const r=batch[i],role=dataset==="tutores"?"guardian":clean(r.role_key),email=clean(r.email).toLowerCase(),first=clean(r.first_name),last=clean(r.last_name);
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||first.length<2||last.length<2){fail(i,"Correo, nombre o apellido inválido.");continue;}
-    if(email.endsWith(".test")){fail(i,"Dominio .test reservado para datos ficticios; no se envían invitaciones.");continue;}
+    if(email.endsWith(".test")){
+     const synthetic=rosterByEmail.get(email);
+     if(synthetic?.is_synthetic===true&&synthetic.status==="active"&&(synthetic.role_keys??[]).includes(role)){
+      const externalId=clean(r.external_id);
+      if(externalId)identityMappings.push({source_external_id:externalId,target_type:dataset==="tutores"?"guardian_membership":"staff_membership",target_id:synthetic.membership_id,target_roles:synthetic.role_keys??[]});
+      skipped++;continue;
+     }
+     fail(i,"Dominio .test reservado para identidades sintéticas preexistentes, activas y con perfil coincidente; nunca se envían invitaciones.");continue;
+    }
     const subprofile=role==="director"?(subprofiles[clean(r.subprofile)]??""):"";
     if(role==="director"&&!subprofile){fail(i,"Subperfil de Directivos no reconocido.");continue;}
     const requestId=crypto.randomUUID();
