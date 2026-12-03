@@ -1,0 +1,106 @@
+# EDUNEXA — Diseño de provisionamiento aislado de identidades Auth sintéticas
+
+Estado: diseño estático; no implementado ni ejecutado.
+Alcance: exclusivamente `colegio-demo`, datos de prueba `.test`, sin correos, invitaciones ni credenciales compartidas.
+
+## Decisión recomendada
+
+Separar tres operaciones que hoy aparecen parcialmente acopladas:
+
+1. **Provisionar identidad Auth sintética**: crear una identidad nueva, solo en un entorno Supabase local descartable y aislado.
+2. **Aprobar membresía institucional**: operación posterior, individual y explícita del Administrador institucional de `colegio-demo`.
+3. **Resolver relaciones**: vincular tutores/alumnos y asignaciones solo cuando las entidades y membresías requeridas existan y estén activas.
+
+La creación de Auth no debe estar disponible desde el importador ni desde la Edge Function remota `manage-institution-users`.
+
+## Opciones consideradas
+
+| Opción | Ventaja | Riesgo / límite | Decisión |
+|---|---|---|---|
+| Crear Auth en el proyecto remoto con `auth.admin.createUser` | API administrativa y sin necesidad de invitación | Toca Auth real compartido; un error de alcance puede contaminar cuentas reales; contradice el aislamiento pedido | Rechazada |
+| Crear usuarios con `signUp` desde el navegador | No requiere service role | Confirmación/OTP puede enviar correo; cliente controla el flujo y no puede fijar metadatos de confianza | Rechazada |
+| Crear Auth en Supabase local descartable | Aísla Auth, DB y sesiones de prueba; no afecta identidades reales | Requiere levantar y mantener un stack local separado | Recomendada |
+| Reutilizar identidades Auth existentes | No crea usuarios nuevos | Riesgo de convertir o asociar una cuenta real; el código debe verificar el marcador de confianza y la ausencia de membresías externas | Solo para identidades ya aisladas y verificadas |
+
+## Flujo propuesto
+
+### A. Entorno de provisionamiento
+
+- Usar una instancia Supabase local descartable y exclusiva para el dataset de prueba.
+- El provisionador debe rechazar cualquier URL cuyo host no sea loopback (`localhost`, `127.0.0.1` o `::1`).
+- Exigir además una confirmación explícita de entorno de prueba, por ejemplo `EDUNEXA_SYNTHETIC_AUTH_PROVISIONING=true`.
+- No incluir una ruta de provisionamiento en la Edge Function desplegada ni en el cliente web.
+- No aceptar una URL de proyecto, clave de servicio o contraseña por parámetros de fila del CSV.
+- No permitir que el script cambie de proyecto por argumentos libres.
+
+### B. Identidades individuales
+
+Para cada correo `.test`:
+
+- Validar formato, dominio exacto `.test`, unicidad dentro del paquete y ausencia en el Auth local.
+- Crear una identidad nueva mediante la API administrativa desde un proceso exclusivamente servidor/local.
+- Generar una contraseña criptográficamente aleatoria, única por identidad (mínimo 32 bytes aleatorios); nunca usar contraseñas compartidas, DNI, fechas ni valores del CSV.
+- Confirmar el correo únicamente en el Auth local para evitar el envío de confirmaciones. No ejecutar `inviteUserByEmail`, `signUp`, OTP ni recuperación por correo.
+- Establecer desde el servidor `app_metadata.edunexa_synthetic=true` y `app_metadata.synthetic_institution_slug=colegio-demo`.
+- No marcar identidades reales preexistentes como sintéticas. Si el correo ya existe, abortar esa fila sin mutar la cuenta.
+- No guardar contraseñas en CSV, manifiestos, logs, auditoría, Git, localStorage ni respuestas de la aplicación.
+
+### C. Entrega de credenciales
+
+La contraseña no debe aparecer en el informe de preimportación ni ser visible en el panel de Administrador.
+
+El provisionador local debe emitir un artefacto de credenciales por identidad, cifrado con una clave/contraseña individual que no se almacene en el mismo directorio ni se registre. La clave se entrega por un canal separado. El operador entrega cada artefacto únicamente al participante de prueba correspondiente. Si no existe un canal seguro individual, no se exportan contraseñas: se difiere el acceso de esa identidad.
+
+Los archivos temporales deben tener permisos restrictivos, no sincronizarse a la nube y eliminarse después de la entrega. No generar un ZIP único con todas las contraseñas en claro.
+
+### D. Aprobación de membresía
+
+La acción actual `prepare_synthetic_membership` debe seguir siendo una operación separada:
+
+- Solo `colegio-demo`.
+- Solo Administrador institucional activo con `memberships.manage`.
+- Aprobación explícita por identidad, motivo obligatorio y registro de auditoría.
+- Verificar `app_metadata` confiable, correo confirmado y ausencia de membresías en otras instituciones.
+- Rechazar cualquier usuario ya existente con membresía institucional; no reactivar ni cambiar roles automáticamente.
+- Crear membresía y rol en una transacción RPC atómica, incluyendo el perfil Tutor cuando corresponda y su configuración de notificaciones apagada.
+- Registrar el identificador externo y el ID interno para la resolución posterior de relaciones.
+- La acción Superadmin permanece estrictamente de solo lectura.
+
+### E. Relaciones posteriores
+
+- Vínculos tutor-alumno: exigir tutor con membresía activa, registro `guardians`, alumno y legajo institucional existente; comprobar que ambos pertenecen a `colegio-demo`.
+- Asignaciones de personal: exigir membresía activa y rol permitido (`teacher` o `prefect`), curso, división y materia-curso existentes y pertenecientes a la misma institución.
+- Resolver siempre por mapeos externos persistidos y verificar el destino en la institución; no confiar solo en los códigos del CSV.
+- Mantener diferidas las filas cuya dependencia no esté confirmada. No inferir ni completar relaciones.
+
+## Hallazgos del código actual
+
+- `manage-institution-users/index.ts` no crea identidades Auth: busca usuarios con `listUsers` y exige que ya estén confirmados y marcados como sintéticos. Es correcto que no cree usuarios en el proyecto remoto, pero falta el provisionador aislado local.
+- La búsqueda actual recorre como máximo 10 páginas de 1.000 usuarios. Si el Auth local supera ese límite, no puede asegurar ausencia; el futuro provisionador debe abortar ante un resultado incompleto o utilizar una lista de IDs/email propia del lote y comprobación exacta.
+- La acción de membresía crea varias filas con compensación manual si falla una etapa. La solución robusta es una RPC transaccional con restricciones únicas y auditoría en la misma transacción; la compensación manual puede fallar y dejar residuos.
+- La UI permite seleccionar filas `.test`, pero el preinforme debe seguir siendo solo informativo. La autorización real siempre se vuelve a validar en servidor.
+- El importador debe seguir bloqueando la creación automática de cuentas, membresías, invitaciones, restauraciones y reseteos.
+- No se debe almacenar ni mostrar la contraseña temporal en progreso, errores, trazas o resultados de importación.
+
+## Criterios de aceptación antes de implementar
+
+1. Un provisionador ejecutado contra cualquier host no local falla antes de leer el paquete o usar la clave administrativa.
+2. Cada identidad creada tiene UUID, correo `.test` único y contraseña aleatoria distinta.
+3. No se envía ninguna solicitud a endpoints de correo, invitación, OTP o recuperación.
+4. Ninguna cuenta preexistente se modifica ni se marca como sintética.
+5. El provisionador no crea membresías ni roles.
+6. El flujo de aprobación no puede operar sobre otras instituciones ni sobre Superadmin.
+7. Las credenciales no aparecen en logs, respuestas HTTP, auditoría, archivos del repositorio ni almacenamiento del navegador.
+8. Vínculos y asignaciones quedan diferidos hasta comprobar todas sus dependencias.
+9. La creación de membresía, rol, perfil de tutor, mapeo y auditoría es atómica.
+10. El mecanismo puede apagarse eliminando la instancia local y sus artefactos sin tocar Supabase remoto.
+
+## Referencias técnicas
+
+- Supabase Auth Admin `createUser`: operación solo servidor; permite confirmar correo mediante `email_confirm: true`. La documentación advierte que nunca debe exponerse la clave service role en el navegador.
+- Supabase Auth Users: correo no confirmado no puede iniciar sesión por defecto; `app_metadata` es administrada por servidor y no editable por el usuario, a diferencia de `user_metadata`.
+- El uso de `email_confirm: true` se limita aquí al Auth local descartable. No se recomienda desactivar confirmaciones en el proyecto remoto.
+
+## Estado de ejecución
+
+Este documento no crea cuentas, no crea membresías, no genera contraseñas, no ejecuta migraciones ni configura variables. No despliega Edge Functions, Render o Supabase. No ejecuta preinformes, importaciones, invitaciones, restauraciones, reseteos, tests ni builds.
