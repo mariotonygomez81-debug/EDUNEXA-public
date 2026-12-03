@@ -52,7 +52,7 @@ export default async function AdministrativeWorkspace({
     .eq("membership_id",membership!.id).eq("institution_id",institution.id);
   if(roleError) redirect(`/dashboard/${slug}`);
   const roleKeys=isSuperadminWorkspace?[]:(roleRows ?? []).map(row=>row.roles?.key);
-  if(!isSuperadminWorkspace&&!roleKeys.some(role=>role==="administrative" || role==="director" || role==="institution_admin")) redirect(`/dashboard/${slug}`);
+  if(!isSuperadminWorkspace&&!roleKeys.some(role=>role==="administrative" || role==="institution_admin")) redirect(`/dashboard/${slug}`);
   let permissions: Set<string>;
   if(isSuperadminWorkspace){
     const {data:effectivePermissions,error:permissionsError}=await supabase.rpc("platform_list_workspace_permissions",{p_institution_id:institution.id});
