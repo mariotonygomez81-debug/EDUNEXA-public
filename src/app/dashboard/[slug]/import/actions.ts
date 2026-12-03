@@ -211,6 +211,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
   const {data:workspacePermissions,error:permissionsError}=await rpc.rpc("platform_list_workspace_permissions",{p_institution_id:inst.id});
   if(permissionsError||!Array.isArray(workspacePermissions))return result("No se pudieron comprobar los permisos efectivos del contexto Superadministrador.");
   perms=new Set(["institution.manage","students.manage","memberships.manage"].filter(permission=>workspacePermissions.includes(permission)));
+  return result("El contexto Superadministrador es exclusivamente de revisión: las acciones de importación e invitación están bloqueadas en el servidor.");
  }else{
   const {data:ordinaryInstitution}=await supabase.from("institutions").select("id").eq("slug",slug).eq("status","active").maybeSingle();
   if(!ordinaryInstitution)return result("Institución inexistente o inactiva.");
@@ -489,7 +490,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   if (studentsQ.error) return fail("No se pudieron consultar los legajos existentes.");
   const students=studentsQ.data??[];
   let resetPreview: {active:number;invited:number;suspended:number;protected_global_accounts:number}|null = null;
-  if (perms.has("memberships.manage") && !superadmin) {
+  if (perms.has("memberships.manage")) {
     const { data, error } = await supabase.functions.invoke("manage-institution-users",{
       body:{action:"reset_preview",slug,reset_scope:"all"},
     });
@@ -513,7 +514,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   }
   const activeGuardians = new Set<string>();
   const guardianIdsByEmail = new Map<string,string>();
-  if (perms.has("students.manage") && !superadmin) {
+  if (perms.has("students.manage")) {
     const { data, error } = await supabase.functions.invoke("manage-institution-users",{body:{action:"list_guardians",slug}});
     if (!error && Array.isArray(data?.guardians)) for (const guardian of data.guardians as {id?:string;email?:string}[]) { const email=(guardian.email??"").toLowerCase(); if(email){activeGuardians.add(email);if(guardian.id)guardianIdsByEmail.set(email,guardian.id);} }
   }
