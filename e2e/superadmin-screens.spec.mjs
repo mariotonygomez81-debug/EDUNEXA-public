@@ -169,7 +169,7 @@ test("Auditoría: navegación a la bitácora y visualización de eventos institu
   const { page } = operator;
   await page.goto("/dashboard/platform");
   await expect(page.locator("#superadmin-governance")).toBeVisible();
-  await page.getByRole("link", { name: /Auditoría global/ }).click();
+  await page.getByRole("link", { name: "Auditoría global", exact: true }).click();
   const audit = page.locator("#global-audit");
   await expect(audit).toBeVisible();
   await expect(audit.getByText("platform.audit.read", { exact: true }).first()).toBeVisible();
