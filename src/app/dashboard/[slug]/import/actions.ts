@@ -504,12 +504,12 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
     };
   }
 
-  let institutionalUsers: {email:string;status:string;role_keys:string[]}[] = [];
+  let institutionalUsers: {email:string;status:string;role_keys:string[];is_synthetic:boolean}[] = [];
   let userLookupAvailable = false;
   if (perms.has("memberships.manage")) {
     const { data, error } = await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
     if (!error && Array.isArray(data?.users)) {
-      institutionalUsers = data.users.map((item:{email?:string;status?:string;role_keys?:string[]})=>({email:(item.email??"").toLowerCase(),status:item.status??"",role_keys:item.role_keys??[]}));
+      institutionalUsers = data.users.map((item:{email?:string;status?:string;role_keys?:string[];is_synthetic?:boolean})=>({email:(item.email??"").toLowerCase(),status:item.status??"",role_keys:item.role_keys??[],is_synthetic:item.is_synthetic===true}));
       userLookupAvailable = true;
     }
   }
@@ -622,7 +622,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
       } else if(key==="personal_institucional"||key==="tutores"){
         const email=clean(r.email).toLowerCase(),role=key==="tutores"?"guardian":clean(r.role_key);
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))put("blocked",index,"Correo inválido.");
-        else if(email.endsWith(".test"))put("blocked",index,"Dominio .test ficticio: las invitaciones se bloquean.");
+        else if(email.endsWith(".test") && !(memberByEmail.get(email)?.status==="active" && memberByEmail.get(email)?.is_synthetic===true))put("blocked",index,"Dominio .test ficticio: solo se admite una identidad sintética preexistente, marcada para esta institución y con membresía activa; nunca se invita.");
         else if(inviteEmailOwner.has(email))put("blocked",index,"El correo está repetido entre personal y tutores.");
         else {
           inviteEmailOwner.set(email,key);
@@ -668,4 +668,23 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
       "El preinforme es una fotografía de solo lectura; el estado puede cambiar antes de una importación posterior.",
       "Los permisos can_authorize del CSV no se habilitan; se mantiene el bloqueo de seguridad existente."],
   };
+}
+
+export async function prepareSyntheticMembership(
+  slug:string,
+  input:{external_id:string;email:string;first_name:string;last_name:string;role_key:string;director_subprofile?:string;relationship_label?:string;approval_reason:string;approved:boolean},
+):Promise<{ok:boolean;message:string;membership_id?:string;membership_status?:string}>{
+  if(!/^[a-z0-9-]{2,80}$/i.test(slug)||slug!=="colegio-demo"||!input||input.approved!==true||!input.approval_reason?.trim()||input.approval_reason.trim().length<12){
+    return {ok:false,message:"La preparación sintética requiere colegio-demo y aprobación explícita con motivo."};
+  }
+  const supabase=await createClient();
+  const {data:{user}}=await supabase.auth.getUser();
+  if(!user||user.is_anonymous||isPlatformSuperAdmin(user))return {ok:false,message:"Solo un administrador institucional autenticado puede aprobar membresías sintéticas."};
+  const {data,error}=await supabase.functions.invoke("manage-institution-users",{body:{
+    action:"prepare_synthetic_membership",slug,approved:true,approval_reason:input.approval_reason,
+    external_id:input.external_id,email:input.email,first_name:input.first_name,last_name:input.last_name,
+    role_key:input.role_key,director_subprofile:input.director_subprofile,relationship_label:input.relationship_label,
+  }});
+  if(error)return {ok:false,message:error.message||"No se pudo preparar la membresía sintética."};
+  return {ok:data?.ok===true,message:data?.message??data?.error??"No se pudo preparar la membresía sintética.",membership_id:data?.membership_id,membership_status:data?.membership_status};
 }
