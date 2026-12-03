@@ -562,7 +562,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
     const put=(status:PreflightBucket,index:number,message:string)=>{
       summary[status]++;
       dependencyStatus.set(key+"|"+(def.unique.split("+").map(k=>clean(rows[index]?.[k]).toLowerCase()).join("|")),status);
-      if(summary.issues.length<12)summary.issues.push({row:index+2,status,message});
+      summary.issues.push({row:index+2,status,message});
     };
     rows.forEach((r,index)=>{
       const requiredMissing=def.required.filter(k=>!clean(r[k]));
