@@ -62,7 +62,7 @@ async function requireActiveSuperadminWorkspace(token: string, slug: string, ins
   const expiresAt = typeof workspace.expires_at === "string"
     ? Date.parse(workspace.expires_at)
     : Number.NaN;
-  return workspace.status === "active"
+  const workspaceIsActive = workspace.status === "active"
     && workspace.identity_mode === "global_superadmin"
     && workspace.institution_id === institutionId
     && typeof workspace.workspace_id === "string"
@@ -71,6 +71,15 @@ async function requireActiveSuperadminWorkspace(token: string, slug: string, ins
     && expiresAt > Date.now()
     && typeof workspace.reason === "string"
     && workspace.reason.trim().length >= 12;
+  if (!workspaceIsActive) return false;
+
+  const { data: permissions, error: permissionsError } = await actorScoped.rpc(
+    "platform_list_workspace_permissions",
+    { p_institution_id: institutionId },
+  );
+  return !permissionsError
+    && Array.isArray(permissions)
+    && permissions.includes("memberships.manage");
 }
 async function audit(institutionId: string, actorId: string, action: string, entityId: string, metadata: Record<string, unknown>) {
   const { error } = await admin.from("audit_logs").insert({
