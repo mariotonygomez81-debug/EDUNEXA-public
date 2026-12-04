@@ -101,6 +101,38 @@ La acción actual `prepare_synthetic_membership` debe seguir siendo una operaci�
 - Supabase Auth Users: correo no confirmado no puede iniciar sesión por defecto; `app_metadata` es administrada por servidor y no editable por el usuario, a diferencia de `user_metadata`.
 - El uso de `email_confirm: true` se limita aquí al Auth local descartable. No se recomienda desactivar confirmaciones en el proyecto remoto.
 
+## Provisionador local preparado
+
+Implementación: `scripts/provision-synthetic-auth-local.mjs`.
+
+- Lee únicamente `personal_institucional.csv` y `tutores.csv` desde el ZIP.
+- Rechaza cualquier host que no sea `localhost`, `127.0.0.1` o `::1`, antes de leer el ZIP o usar la clave administrativa.
+- Requiere `EDUNEXA_SYNTHETIC_AUTH_PROVISIONING=true`, clave service-role local y directorios absolutos separados, externos al repositorio.
+- Requiere una clave AES-256 individual por correo, provista en archivos externos `<sha256-email>.key`; no genera ni exporta claves de cifrado.
+- Sin `--execute`, solo valida el ZIP, duplicados, identidades existentes y claves disponibles; no crea usuarios.
+- Con `--execute`, genera contraseñas aleatorias distintas de 48 bytes, crea usuarios Auth confirmados solo en el Supabase local y escribe un artefacto AES-256-GCM por identidad con permisos restrictivos.
+- No crea membresías, roles, perfiles Tutor, mapeos ni auditorías institucionales. No llama a invitaciones, registro público, OTP ni recuperación de contraseña.
+- Si falla la fase de creación o escritura, intenta eliminar únicamente los usuarios creados durante esa ejecución.
+- El cotejo de Auth aborta si alcanza el límite de 10.000 usuarios sin confirmar el final de la lista.
+
+Variables requeridas:
+
+```sh
+EDUNEXA_SYNTHETIC_AUTH_PROVISIONING=true
+EDUNEXA_LOCAL_SUPABASE_URL=http://127.0.0.1:54321
+EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY=<clave-service-role-local>
+EDUNEXA_CREDENTIAL_KEYS_DIR=/ruta/externa/keys
+EDUNEXA_CREDENTIAL_OUTPUT_DIR=/ruta/externa/credentials
+```
+
+Uso de validación (no crea identidades):
+
+```sh
+node scripts/provision-synthetic-auth-local.mjs /ruta/externa/paquete.zip
+```
+
+La creación requiere un paso separado y explícito con `--execute`. No ejecutar ese paso sin autorización específica. Cada archivo de clave debe contener 32 bytes en hexadecimal o Base64; la clave se entrega al destinatario por un canal separado. Los artefactos no contienen la clave y no deben colocarse en el repositorio ni en almacenamiento sincronizado.
+
 ## Estado de ejecución
 
-Este documento no crea cuentas, no crea membresías, no genera contraseñas, no ejecuta migraciones ni configura variables. No despliega Edge Functions, Render o Supabase. No ejecuta preinformes, importaciones, invitaciones, restauraciones, reseteos, tests ni builds.
+El provisionador fue agregado al repositorio, pero no se ejecutó. No se crearon cuentas ni se generaron contraseñas durante esta implementación. No se crearon membresías, roles ni perfiles. No se ejecutaron migraciones ni se configuraron variables. No se desplegó Edge Functions, Render o Supabase. No se ejecutaron preinformes, importaciones, invitaciones, restauraciones, reseteos, tests ni builds.
