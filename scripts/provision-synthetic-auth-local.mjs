@@ -34,6 +34,21 @@ const inside = (parent, child) => {
   const rel = path.relative(parent, child);
   return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
 };
+async function assertNoSymlinkAncestors(dir, label) {
+  const absolute = path.resolve(dir);
+  const parsed = path.parse(absolute);
+  let cursor = parsed.root;
+  for (const part of absolute.slice(parsed.root.length).split(path.sep).filter(Boolean)) {
+    cursor = path.join(cursor, part);
+    try {
+      const info = await fs.lstat(cursor);
+      if (info.isSymbolicLink()) stop(label + " contiene un componente symlink: " + cursor);
+    } catch (error) {
+      if (error?.code === "ENOENT") break;
+      throw error;
+    }
+  }
+}
 async function ensurePrivateDirectory(dir, label) {
   const absolute = path.resolve(dir);
   const parsed = path.parse(absolute);
@@ -124,6 +139,8 @@ async function main() {
   if (inside(ROOT, keysPath) || inside(ROOT, outputPath) || inside(keysPath, outputPath) || inside(outputPath, keysPath)) {
     stop("Claves y artefactos deben estar fuera del repositorio y en directorios separados.");
   }
+  await assertNoSymlinkAncestors(keysPath, "Directorio de claves");
+  await assertNoSymlinkAncestors(outputPath, "Directorio de artefactos");
   const zipPath = process.argv[2];
   const execute = process.argv.includes("--execute");
   if (!zipPath || process.argv.slice(3).some((arg) => arg !== "--execute")) {
