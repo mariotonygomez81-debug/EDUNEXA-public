@@ -32,8 +32,18 @@ const stop = (message) => { throw new Error(message); };
 const hashEmail = (email) => createHash("sha256").update(email).digest("hex");
 const inside = (parent, child) => {
   const rel = path.relative(parent, child);
-  return rel === "" || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel) ? rel === "" : true;
+  return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
 };
+async function ensurePrivateDirectory(dir, label) {
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
+  const info = await fs.lstat(dir);
+  if (info.isSymbolicLink() || !info.isDirectory()) stop(label + " debe ser un directorio real, sin symlinks.");
+  if (process.platform !== "win32") {
+    await fs.chmod(dir, 0o700);
+    const mode = (await fs.stat(dir)).mode & 0o777;
+    if (mode !== 0o700) stop("No se pudieron asegurar permisos 0700 para " + label + ".");
+  }
+}
 
 function parseCsv(source) {
   const rows = []; let row = [], field = "", quoted = false;
@@ -54,7 +64,14 @@ function parseCsv(source) {
 }
 function readKey(raw, email) {
   const value = raw.trim();
-  const key = /^[0-9a-fA-F]{64}$/.test(value) ? Buffer.from(value, "hex") : Buffer.from(value, "base64");
+  let key;
+  if (/^[0-9a-fA-F]{64}$/.test(value)) {
+    key = Buffer.from(value, "hex");
+  } else {
+    if (!/^(?:[A-Za-z0-9+/]{4}){10}[A-Za-z0-9+/]{3}=$/.test(value)) stop("Clave Base64 no canónica para " + email + ".");
+    key = Buffer.from(value, "base64");
+    if (key.toString("base64") !== value) stop("Clave Base64 inválida para " + email + ".");
+  }
   if (key.length !== 32) stop("Clave individual inválida para " + email + ".");
   return key;
 }
@@ -106,16 +123,20 @@ async function main() {
   if (!archiveStat.isFile() || archiveStat.size > MAX_ZIP) stop("ZIP inexistente o supera 10 MB.");
 
   const listing = await execFile("unzip", ["-Z1", archive], { maxBuffer: 1024 * 1024 });
-  const csvFiles = listing.stdout.split(/\r?\n/).filter((n) => n.toLowerCase().endsWith(".csv"));
-  if (csvFiles.some((n) => !ALLOWED.has(path.posix.basename(n)) || n.includes("..") || n.startsWith("/"))) {
-    stop("El ZIP contiene CSV no permitidos o rutas inseguras.");
+  const zipEntries = listing.stdout.split(/\r?\n/).filter(Boolean);
+  if (zipEntries.some((n) => n.startsWith("/") || n.split("/").includes("..") || n.includes("\\\\"))) {
+    stop("El ZIP contiene rutas inseguras.");
   }
+  // Acepta el paquete completo v1.1: solo se leen los dos padrones Auth.
+  const selectedFiles = zipEntries.filter((name) => ALLOWED.has(path.posix.basename(name)));
   for (const name of ALLOWED) {
-    if (csvFiles.filter((n) => path.posix.basename(n) === name).length !== 1) stop("Se requiere exactamente un archivo " + name + ".");
+    if (selectedFiles.filter((entry) => path.posix.basename(entry) === name).length !== 1) {
+      stop("Se requiere exactamente un archivo " + name + " en el ZIP.");
+    }
   }
 
   const records = [];
-  for (const name of csvFiles) {
+  for (const name of selectedFiles) {
     const extracted = await execFile("unzip", ["-p", archive, name], { maxBuffer: MAX_ZIP });
     const rows = parseCsv(extracted.stdout);
     if (!rows.length) stop(name + " está vacío.");
@@ -151,13 +172,14 @@ async function main() {
   if (!complete) stop("Auth local supera el límite verificable de 10.000 usuarios; se aborta.");
   if (records.some((r) => existing.has(r.email))) stop("Hay correos preexistentes en Auth local; no se modifica ninguna identidad.");
 
-  await fs.mkdir(keysPath, { recursive: true, mode: 0o700 });
-  await fs.mkdir(outputPath, { recursive: true, mode: 0o700 });
+  await ensurePrivateDirectory(keysPath, "directorio de claves");
+  await ensurePrivateDirectory(outputPath, "directorio de artefactos");
   const prepared = [];
   for (const record of records) {
     const keyFile = path.join(keysPath, hashEmail(record.email) + ".key");
-    const keyInfo = await fs.stat(keyFile).catch(() => null);
-    if (!keyInfo?.isFile()) stop("Falta la clave individual externa para " + record.email + ".");
+    const keyInfo = await fs.lstat(keyFile).catch(() => null);
+    if (!keyInfo?.isFile() || keyInfo.isSymbolicLink()) stop("Falta la clave individual regular, sin symlink, para " + record.email + ".");
+    if (process.platform !== "win32" && (keyInfo.mode & 0o077) !== 0) stop("La clave individual de " + record.email + " debe tener permisos 0600 o más restrictivos.");
     prepared.push({ ...record, key: readKey(await fs.readFile(keyFile, "utf8"), record.email), password: randomBytes(48).toString("base64url") });
   }
 
@@ -173,6 +195,7 @@ async function main() {
   }
 
   const created = [];
+  const writtenArtifacts = [];
   try {
     for (const item of prepared) {
       const { data, error } = await client.auth.admin.createUser({
@@ -187,6 +210,8 @@ async function main() {
       const artifact = encryptedArtifact(entry.item.email, entry.user.id, entry.item.password, entry.item.key);
       const target = path.join(outputPath, hashEmail(entry.item.email) + ".credential.enc.json");
       await fs.writeFile(target, JSON.stringify(artifact, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+      if (process.platform !== "win32") await fs.chmod(target, 0o600);
+      writtenArtifacts.push(target);
     }
   } catch (error) {
     for (const entry of [...created].reverse()) {
