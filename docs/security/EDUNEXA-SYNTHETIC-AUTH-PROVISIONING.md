@@ -105,14 +105,15 @@ La acción actual `prepare_synthetic_membership` debe seguir siendo una operaci�
 
 Implementación: `scripts/provision-synthetic-auth-local.mjs`.
 
-- Lee únicamente `personal_institucional.csv` y `tutores.csv` desde el ZIP.
+- Acepta el ZIP completo de 14 CSV v1.1, pero procesa exclusivamente `personal_institucional.csv` y `tutores.csv`; los otros archivos se ignoran y nunca se usan para crear identidades.
 - Rechaza cualquier host que no sea `localhost`, `127.0.0.1` o `::1`, antes de leer el ZIP o usar la clave administrativa.
 - Requiere `EDUNEXA_SYNTHETIC_AUTH_PROVISIONING=true`, clave service-role local y directorios absolutos separados, externos al repositorio.
-- Requiere una clave AES-256 individual por correo, provista en archivos externos `<sha256-email>.key`; no genera ni exporta claves de cifrado.
+- Requiere una clave AES-256 individual por correo, provista en archivos externos `<sha256-email>.key`; valida estrictamente hexadecimal de 64 caracteres o Base64 canónico de 32 bytes, rechaza symlinks y exige permisos 0600 o más restrictivos en Unix.
+- Los directorios de claves y artefactos se crean/verifican como directorios reales, se rechazan symlinks en el destino final y se fuerzan permisos 0700 en Unix. Los artefactos se escriben con 0600.
 - Sin `--execute`, solo valida el ZIP, duplicados, identidades existentes y claves disponibles; no crea usuarios.
 - Con `--execute`, genera contraseñas aleatorias distintas de 48 bytes, crea usuarios Auth confirmados solo en el Supabase local y escribe un artefacto AES-256-GCM por identidad con permisos restrictivos.
 - No crea membresías, roles, perfiles Tutor, mapeos ni auditorías institucionales. No llama a invitaciones, registro público, OTP ni recuperación de contraseña.
-- Si falla la fase de creación o escritura, intenta eliminar únicamente los usuarios creados durante esa ejecución.
+- Si falla la fase de creación o escritura, elimina los artefactos parciales y solicita la eliminación de únicamente los usuarios creados durante esa ejecución; informa expresamente los fallos de limpieza o rollback.
 - El cotejo de Auth aborta si alcanza el límite de 10.000 usuarios sin confirmar el final de la lista.
 
 Variables requeridas:
