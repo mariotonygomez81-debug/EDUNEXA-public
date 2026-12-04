@@ -16,7 +16,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes, createCipheriv } from "node:crypto";
-import { promises as fs } from "node:fs";
+import { constants as fsConstants, promises as fs } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -189,7 +189,7 @@ async function main() {
     const keyFile = path.join(keysPath, hashEmail(record.email) + ".key");
     let handle;
     try {
-      handle = await fs.open(keyFile, process.constants?.O_NOFOLLOW ? fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW : "r");
+      handle = await fs.open(keyFile, fsConstants.O_NOFOLLOW ? fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW : "r");
       const keyInfo = await handle.stat();
       if (!keyInfo.isFile()) stop("La clave individual de " + record.email + " no es un archivo regular.");
       if (process.platform !== "win32" && (keyInfo.mode & 0o077) !== 0) stop("La clave individual de " + record.email + " debe tener permisos 0600 o más restrictivos.");
