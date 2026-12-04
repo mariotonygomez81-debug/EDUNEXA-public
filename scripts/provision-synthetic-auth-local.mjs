@@ -1,0 +1,209 @@
+#!/usr/bin/env node
+/**
+ * Provisiona únicamente identidades Auth en Supabase local de loopback.
+ * Nunca crea membresías/roles ni usa correo. Sin --execute solo valida.
+ *
+ * Variables obligatorias:
+ * EDUNEXA_SYNTHETIC_AUTH_PROVISIONING=true
+ * EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY=<clave local>
+ * EDUNEXA_CREDENTIAL_KEYS_DIR=<directorio absoluto externo al repo>
+ * EDUNEXA_CREDENTIAL_OUTPUT_DIR=<directorio absoluto externo al repo>
+ * EDUNEXA_LOCAL_SUPABASE_URL=http://127.0.0.1:54321 (opcional)
+ *
+ * Cada archivo <sha256-email>.key debe contener una clave individual de 32 bytes
+ * (hexadecimal o base64), entregada por separado a su destinatario.
+ * Uso: node scripts/provision-synthetic-auth-local.mjs paquete.zip [--execute]
+ */
+import { createClient } from "@supabase/supabase-js";
+import { createHash, randomBytes, createCipheriv } from "node:crypto";
+import { promises as fs } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { execFile as execFileCallback } from "node:child_process";
+
+const execFile = promisify(execFileCallback);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ALLOWED = new Set(["personal_institucional.csv", "tutores.csv"]);
+const MAX_ZIP = 10 * 1024 * 1024;
+const MAX_ROWS = 500;
+const MAX_USERS = 10000;
+const stop = (message) => { throw new Error(message); };
+const hashEmail = (email) => createHash("sha256").update(email).digest("hex");
+const inside = (parent, child) => {
+  const rel = path.relative(parent, child);
+  return rel === "" || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel) ? rel === "" : true;
+};
+
+function parseCsv(source) {
+  const rows = []; let row = [], field = "", quoted = false;
+  for (let i = 0; i < source.length; i++) {
+    const ch = source[i];
+    if (quoted) {
+      if (ch === '"' && source[i + 1] === '"') { field += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"' && field.length === 0) quoted = true;
+    else if (ch === ",") { row.push(field); field = ""; }
+    else if (ch === "\n") { row.push(field.replace(/\r$/, "")); rows.push(row); row = []; field = ""; }
+    else field += ch;
+  }
+  if (quoted) stop("CSV inválido: comillas sin cerrar.");
+  if (field || row.length) { row.push(field.replace(/\r$/, "")); rows.push(row); }
+  return rows.filter((r) => r.some((v) => v.trim()));
+}
+function readKey(raw, email) {
+  const value = raw.trim();
+  const key = /^[0-9a-fA-F]{64}$/.test(value) ? Buffer.from(value, "hex") : Buffer.from(value, "base64");
+  if (key.length !== 32) stop("Clave individual inválida para " + email + ".");
+  return key;
+}
+function encryptedArtifact(email, userId, password, key) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from("EDUNEXA-SYNTHETIC-AUTH:v1:" + email + ":" + userId));
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify({
+    email, user_id: userId, password, institution_scope: "colegio-demo",
+  }), "utf8"), cipher.final()]);
+  return {
+    version: 1, algorithm: "aes-256-gcm", email, user_id: userId,
+    iv: iv.toString("base64"), tag: cipher.getAuthTag().toString("base64"),
+    ciphertext: encrypted.toString("base64"),
+  };
+}
+
+async function main() {
+  // Estos controles ocurren antes de leer el ZIP o usar la clave administrativa.
+  if (process.env.EDUNEXA_SYNTHETIC_AUTH_PROVISIONING !== "true") {
+    stop("Provisionamiento deshabilitado: falta EDUNEXA_SYNTHETIC_AUTH_PROVISIONING=true.");
+  }
+  const urlText = process.env.EDUNEXA_LOCAL_SUPABASE_URL || "http://127.0.0.1:54321";
+  let url;
+  try { url = new URL(urlText); } catch { stop("URL local de Supabase inválida."); }
+  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (!["localhost", "127.0.0.1", "::1"].includes(host)
+      || !["http:", "https:"].includes(url.protocol)
+      || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+    stop("DESTINO RECHAZADO: solo se admite un host loopback; ningún proyecto remoto es permitido.");
+  }
+  const serviceKey = process.env.EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY;
+  const keysDir = process.env.EDUNEXA_CREDENTIAL_KEYS_DIR;
+  const outputDir = process.env.EDUNEXA_CREDENTIAL_OUTPUT_DIR;
+  if (!serviceKey || !keysDir || !path.isAbsolute(keysDir) || !outputDir || !path.isAbsolute(outputDir)) {
+    stop("Falta clave local o rutas absolutas externas para claves/artefactos.");
+  }
+  const keysPath = path.resolve(keysDir), outputPath = path.resolve(outputDir);
+  if (inside(ROOT, keysPath) || inside(ROOT, outputPath) || inside(keysPath, outputPath) || inside(outputPath, keysPath)) {
+    stop("Claves y artefactos deben estar fuera del repositorio y en directorios separados.");
+  }
+  const zipPath = process.argv[2];
+  const execute = process.argv.includes("--execute");
+  if (!zipPath || process.argv.slice(3).some((arg) => arg !== "--execute")) {
+    stop("Uso: node scripts/provision-synthetic-auth-local.mjs paquete.zip [--execute]. No se aceptan destinos por argumentos.");
+  }
+  const archive = path.resolve(zipPath);
+  const archiveStat = await fs.stat(archive);
+  if (!archiveStat.isFile() || archiveStat.size > MAX_ZIP) stop("ZIP inexistente o supera 10 MB.");
+
+  const listing = await execFile("unzip", ["-Z1", archive], { maxBuffer: 1024 * 1024 });
+  const csvFiles = listing.stdout.split(/\r?\n/).filter((n) => n.toLowerCase().endsWith(".csv"));
+  if (csvFiles.some((n) => !ALLOWED.has(path.posix.basename(n)) || n.includes("..") || n.startsWith("/"))) {
+    stop("El ZIP contiene CSV no permitidos o rutas inseguras.");
+  }
+  for (const name of ALLOWED) {
+    if (csvFiles.filter((n) => path.posix.basename(n) === name).length !== 1) stop("Se requiere exactamente un archivo " + name + ".");
+  }
+
+  const records = [];
+  for (const name of csvFiles) {
+    const extracted = await execFile("unzip", ["-p", archive, name], { maxBuffer: MAX_ZIP });
+    const rows = parseCsv(extracted.stdout);
+    if (!rows.length) stop(name + " está vacío.");
+    const headers = rows[0].map((v) => v.trim().toLowerCase());
+    for (const col of ["email", "first_name", "last_name", "external_id"]) {
+      if (!headers.includes(col)) stop(name + ": falta columna " + col + ".");
+    }
+    for (const values of rows.slice(1)) {
+      const row = Object.fromEntries(headers.map((h, i) => [h, (values[i] || "").trim()]));
+      const email = (row.email || "").toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.test$/.test(email) || row.first_name.length < 2 || row.last_name.length < 2 || !row.external_id) {
+        stop(name + ": fila con email .test, nombre, apellido o external_id inválido.");
+      }
+      records.push({ email, firstName: row.first_name, lastName: row.last_name, externalId: row.external_id });
+      if (records.length > MAX_ROWS) stop("El paquete supera el límite de " + MAX_ROWS + " identidades.");
+    }
+  }
+  const unique = new Set();
+  for (const record of records) {
+    if (unique.has(record.email)) stop("Correo duplicado en el paquete: " + record.email + ".");
+    unique.add(record.email);
+  }
+  if (!records.length) stop("El ZIP no contiene identidades .test.");
+
+  const client = createClient(urlText, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const existing = new Set(); let complete = false;
+  for (let page = 1; page <= 10; page++) {
+    const { data, error } = await client.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) stop("No se pudo cotejar Auth local; se aborta.");
+    for (const user of data.users) if (user.email) existing.add(user.email.toLowerCase());
+    if (data.users.length < 1000) { complete = true; break; }
+  }
+  if (!complete) stop("Auth local supera el límite verificable de 10.000 usuarios; se aborta.");
+  if (records.some((r) => existing.has(r.email))) stop("Hay correos preexistentes en Auth local; no se modifica ninguna identidad.");
+
+  await fs.mkdir(keysPath, { recursive: true, mode: 0o700 });
+  await fs.mkdir(outputPath, { recursive: true, mode: 0o700 });
+  const prepared = [];
+  for (const record of records) {
+    const keyFile = path.join(keysPath, hashEmail(record.email) + ".key");
+    const keyInfo = await fs.stat(keyFile).catch(() => null);
+    if (!keyInfo?.isFile()) stop("Falta la clave individual externa para " + record.email + ".");
+    prepared.push({ ...record, key: readKey(await fs.readFile(keyFile, "utf8"), record.email), password: randomBytes(48).toString("base64url") });
+  }
+
+  if (!execute) {
+    console.log(JSON.stringify({
+      mode: "validation_only", loopback_destination: host, identities: prepared.length,
+      existing_collisions: 0, individual_keys_ready: prepared.length,
+      creates_auth_users: false, creates_memberships: false, assigns_roles: false, sends_email: false,
+      next_step: "Solo validación. --execute requeriría una autorización separada.",
+    }, null, 2));
+    for (const item of prepared) item.key.fill(0);
+    return;
+  }
+
+  const created = [];
+  try {
+    for (const item of prepared) {
+      const { data, error } = await client.auth.admin.createUser({
+        email: item.email, password: item.password, email_confirm: true,
+        app_metadata: { edunexa_synthetic: true, synthetic_institution_slug: "colegio-demo" },
+        user_metadata: { first_name: item.firstName, last_name: item.lastName },
+      });
+      if (error || !data.user) stop("No se pudo crear identidad Auth local para " + item.email + ".");
+      created.push({ item, user: data.user });
+    }
+    for (const entry of created) {
+      const artifact = encryptedArtifact(entry.item.email, entry.user.id, entry.item.password, entry.item.key);
+      const target = path.join(outputPath, hashEmail(entry.item.email) + ".credential.enc.json");
+      await fs.writeFile(target, JSON.stringify(artifact, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+    }
+  } catch (error) {
+    for (const entry of [...created].reverse()) {
+      await client.auth.admin.deleteUser(entry.user.id).catch(() => undefined);
+    }
+    stop(error instanceof Error ? error.message : "Falló la creación local; se intentó revertir solo las identidades creadas en esta ejecución.");
+  } finally {
+    for (const item of prepared) { item.password = ""; item.key.fill(0); }
+  }
+  console.log(JSON.stringify({
+    mode: "created_local_auth_only", identities_created: created.length,
+    credential_artifacts: created.length, memberships_created: 0, roles_assigned: 0,
+    invitations_sent: 0, emails_sent: 0,
+  }, null, 2));
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : "Provisionamiento local abortado.");
+  process.exitCode = 1;
+});
