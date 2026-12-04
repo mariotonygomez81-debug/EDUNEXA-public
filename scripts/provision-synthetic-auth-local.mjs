@@ -214,10 +214,19 @@ async function main() {
       writtenArtifacts.push(target);
     }
   } catch (error) {
-    for (const entry of [...created].reverse()) {
-      await client.auth.admin.deleteUser(entry.user.id).catch(() => undefined);
+    const artifactCleanupFailures = [];
+    for (const artifactPath of [...writtenArtifacts].reverse()) {
+      try { await fs.unlink(artifactPath); } catch { artifactCleanupFailures.push(artifactPath); }
     }
-    stop(error instanceof Error ? error.message : "Falló la creación local; se intentó revertir solo las identidades creadas en esta ejecución.");
+    const rollbackFailures = [];
+    for (const entry of [...created].reverse()) {
+      const { error: deleteError } = await client.auth.admin.deleteUser(entry.user.id);
+      if (deleteError) rollbackFailures.push(entry.item.email);
+    }
+    if (artifactCleanupFailures.length || rollbackFailures.length) {
+      stop("Rollback incompleto. Artefactos no eliminados: " + artifactCleanupFailures.join(", ") + ". Identidades Auth locales no eliminadas: " + rollbackFailures.join(", "));
+    }
+    stop(error instanceof Error ? error.message : "Falló la creación local; se revirtieron las identidades y artefactos de esta ejecución.");
   } finally {
     for (const item of prepared) { item.password = ""; item.key.fill(0); }
   }
