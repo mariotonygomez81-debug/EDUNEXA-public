@@ -99,7 +99,7 @@ async function main() {
   try { url = new URL(urlText); } catch { stop("URL local de Supabase inválida."); }
   const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
   if (!["localhost", "127.0.0.1", "::1"].includes(host)
-      || !["http:", "https:"].includes(url.protocol)
+      || url.protocol !== "http:"
       || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
     stop("DESTINO RECHAZADO: solo se admite un host loopback; ningún proyecto remoto es permitido.");
   }
@@ -119,8 +119,8 @@ async function main() {
     stop("Uso: node scripts/provision-synthetic-auth-local.mjs paquete.zip [--execute]. No se aceptan destinos por argumentos.");
   }
   const archive = path.resolve(zipPath);
-  const archiveStat = await fs.stat(archive);
-  if (!archiveStat.isFile() || archiveStat.size > MAX_ZIP) stop("ZIP inexistente o supera 10 MB.");
+  const archiveStat = await fs.lstat(archive);
+  if (archiveStat.isSymbolicLink() || !archiveStat.isFile() || archiveStat.size > MAX_ZIP) stop("ZIP inexistente, inseguro o supera 10 MB.");
 
   const listing = await execFile("unzip", ["-Z1", archive], { maxBuffer: 1024 * 1024 });
   const zipEntries = listing.stdout.split(/\r?\n/).filter(Boolean);
@@ -128,7 +128,7 @@ async function main() {
     stop("El ZIP contiene rutas inseguras.");
   }
   // Acepta el paquete completo v1.1: solo se leen los dos padrones Auth.
-  const selectedFiles = zipEntries.filter((name) => ALLOWED.has(path.posix.basename(name)));
+  const selectedFiles = zipEntries.filter((name) => ALLOWED.has(name));
   for (const name of ALLOWED) {
     if (selectedFiles.filter((entry) => path.posix.basename(entry) === name).length !== 1) {
       stop("Se requiere exactamente un archivo " + name + " en el ZIP.");
@@ -172,15 +172,14 @@ async function main() {
   if (!complete) stop("Auth local supera el límite verificable de 10.000 usuarios; se aborta.");
   if (records.some((r) => existing.has(r.email))) stop("Hay correos preexistentes en Auth local; no se modifica ninguna identidad.");
 
-  await ensurePrivateDirectory(keysPath, "directorio de claves");
-  await ensurePrivateDirectory(outputPath, "directorio de artefactos");
   const prepared = [];
   for (const record of records) {
     const keyFile = path.join(keysPath, hashEmail(record.email) + ".key");
     const keyInfo = await fs.lstat(keyFile).catch(() => null);
     if (!keyInfo?.isFile() || keyInfo.isSymbolicLink()) stop("Falta la clave individual regular, sin symlink, para " + record.email + ".");
     if (process.platform !== "win32" && (keyInfo.mode & 0o077) !== 0) stop("La clave individual de " + record.email + " debe tener permisos 0600 o más restrictivos.");
-    prepared.push({ ...record, key: readKey(await fs.readFile(keyFile, "utf8"), record.email), password: randomBytes(48).toString("base64url") });
+    const key = readKey(await fs.readFile(keyFile, "utf8"), record.email);
+    prepared.push({ ...record, key, password: null });
   }
 
   if (!execute) {
@@ -193,6 +192,10 @@ async function main() {
     for (const item of prepared) item.key.fill(0);
     return;
   }
+
+  await ensurePrivateDirectory(keysPath, "directorio de claves");
+  await ensurePrivateDirectory(outputPath, "directorio de artefactos");
+  for (const item of prepared) item.password = randomBytes(48).toString("base64url");
 
   const created = [];
   const writtenArtifacts = [];
@@ -209,9 +212,9 @@ async function main() {
     for (const entry of created) {
       const artifact = encryptedArtifact(entry.item.email, entry.user.id, entry.item.password, entry.item.key);
       const target = path.join(outputPath, hashEmail(entry.item.email) + ".credential.enc.json");
+      writtenArtifacts.push(target);
       await fs.writeFile(target, JSON.stringify(artifact, null, 2) + "\n", { mode: 0o600, flag: "wx" });
       if (process.platform !== "win32") await fs.chmod(target, 0o600);
-      writtenArtifacts.push(target);
     }
   } catch (error) {
     const artifactCleanupFailures = [];
@@ -220,8 +223,12 @@ async function main() {
     }
     const rollbackFailures = [];
     for (const entry of [...created].reverse()) {
-      const { error: deleteError } = await client.auth.admin.deleteUser(entry.user.id);
-      if (deleteError) rollbackFailures.push(entry.item.email);
+      try {
+        const { error: deleteError } = await client.auth.admin.deleteUser(entry.user.id);
+        if (deleteError) rollbackFailures.push(entry.item.email + " (" + deleteError.message + ")");
+      } catch (rollbackError) {
+        rollbackFailures.push(entry.item.email + " (" + (rollbackError instanceof Error ? rollbackError.message : "error inesperado") + ")");
+      }
     }
     if (artifactCleanupFailures.length || rollbackFailures.length) {
       stop("Rollback incompleto. Artefactos no eliminados: " + artifactCleanupFailures.join(", ") + ". Identidades Auth locales no eliminadas: " + rollbackFailures.join(", "));
