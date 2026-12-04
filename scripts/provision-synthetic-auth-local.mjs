@@ -35,13 +35,24 @@ const inside = (parent, child) => {
   return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
 };
 async function ensurePrivateDirectory(dir, label) {
-  await fs.mkdir(dir, { recursive: true, mode: 0o700 });
-  const info = await fs.lstat(dir);
+  const absolute = path.resolve(dir);
+  const parsed = path.parse(absolute);
+  let cursor = parsed.root;
+  for (const part of absolute.slice(parsed.root.length).split(path.sep).filter(Boolean)) {
+    cursor = path.join(cursor, part);
+    try {
+      const info = await fs.lstat(cursor);
+      if (info.isSymbolicLink() || !info.isDirectory()) stop(label + " contiene un componente que no es directorio real: " + cursor);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
+  }
+  await fs.mkdir(absolute, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") await fs.chmod(absolute, 0o700);
+  const info = await fs.lstat(absolute);
   if (info.isSymbolicLink() || !info.isDirectory()) stop(label + " debe ser un directorio real, sin symlinks.");
-  if (process.platform !== "win32") {
-    await fs.chmod(dir, 0o700);
-    const mode = (await fs.stat(dir)).mode & 0o777;
-    if (mode !== 0o700) stop("No se pudieron asegurar permisos 0700 para " + label + ".");
+  if (process.platform !== "win32" && ((await fs.stat(absolute)).mode & 0o777) !== 0o700) {
+    stop("No se pudieron asegurar permisos 0700 para " + label + ".");
   }
 }
 
@@ -124,13 +135,14 @@ async function main() {
 
   const listing = await execFile("unzip", ["-Z1", archive], { maxBuffer: 1024 * 1024 });
   const zipEntries = listing.stdout.split(/\r?\n/).filter(Boolean);
-  if (zipEntries.some((n) => n.startsWith("/") || n.split("/").includes("..") || n.includes("\\\\"))) {
+  if (zipEntries.some((n) => n.startsWith("/") || n.startsWith(String.fromCharCode(92))
+      || n.split(/[\\/]/).includes("..") || n.includes(String.fromCharCode(92)) || /^[A-Za-z]:/.test(n))) {
     stop("El ZIP contiene rutas inseguras.");
   }
   // Acepta el paquete completo v1.1: solo se leen los dos padrones Auth.
   const selectedFiles = zipEntries.filter((name) => ALLOWED.has(name));
   for (const name of ALLOWED) {
-    if (selectedFiles.filter((entry) => path.posix.basename(entry) === name).length !== 1) {
+    if (selectedFiles.filter((entry) => entry === name).length !== 1) {
       stop("Se requiere exactamente un archivo " + name + " en el ZIP.");
     }
   }
@@ -175,11 +187,20 @@ async function main() {
   const prepared = [];
   for (const record of records) {
     const keyFile = path.join(keysPath, hashEmail(record.email) + ".key");
-    const keyInfo = await fs.lstat(keyFile).catch(() => null);
-    if (!keyInfo?.isFile() || keyInfo.isSymbolicLink()) stop("Falta la clave individual regular, sin symlink, para " + record.email + ".");
-    if (process.platform !== "win32" && (keyInfo.mode & 0o077) !== 0) stop("La clave individual de " + record.email + " debe tener permisos 0600 o más restrictivos.");
-    const key = readKey(await fs.readFile(keyFile, "utf8"), record.email);
-    prepared.push({ ...record, key, password: null });
+    let handle;
+    try {
+      handle = await fs.open(keyFile, process.constants?.O_NOFOLLOW ? fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW : "r");
+      const keyInfo = await handle.stat();
+      if (!keyInfo.isFile()) stop("La clave individual de " + record.email + " no es un archivo regular.");
+      if (process.platform !== "win32" && (keyInfo.mode & 0o077) !== 0) stop("La clave individual de " + record.email + " debe tener permisos 0600 o más restrictivos.");
+      const key = readKey(await handle.readFile("utf8"), record.email);
+      prepared.push({ ...record, key, password: null });
+    } catch (error) {
+      if (error?.code === "ELOOP") stop("Se rechazó un symlink como clave individual para " + record.email + ".");
+      throw error;
+    } finally {
+      await handle?.close();
+    }
   }
 
   if (!execute) {
