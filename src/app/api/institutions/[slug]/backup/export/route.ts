@@ -114,7 +114,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
   const moduleStatus: Record<string, { status: "complete" | "unavailable"; reason?: string }> = {};
   let totalRecords = 0;
 
-  for (const module of modules) {
+  for (const exportModule of modules) {
     const rows: Array<Record<string, unknown>> = [];
     let cursor: string | null = null;
     let expectedTotal = 0;
@@ -122,28 +122,28 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     while (hasMore) {
       const { data, error } = await rpc.rpc("export_institutional_analysis_page_v2", {
         p_institution_id: ctx.institution.id,
-        p_module: module.key,
+        p_module: exportModule.key,
         p_after_id: cursor,
         p_limit: PAGE_SIZE,
       });
       if (error || !isObject(data)) {
-        return jsonError("Falló la lectura segura del módulo " + module.key + ". Verificá que la migración v2.2 esté aplicada y que el contexto tenga permisos vigentes.", 503);
+        return jsonError("Falló la lectura segura del módulo " + exportModule.key + ". Verificá que la migración v2.2 esté aplicada y que el contexto tenga permisos vigentes.", 503);
       }
       if (data.available === false) {
-        exported[module.key] = [];
-        counts[module.key] = 0;
-        moduleStatus[module.key] = { status: "unavailable", reason: String(data.reason ?? "Esquema no certificado.") };
+        exported[exportModule.key] = [];
+        counts[exportModule.key] = 0;
+        moduleStatus[exportModule.key] = { status: "unavailable", reason: String(data.reason ?? "Esquema no certificado.") };
         break;
       }
       if (!Array.isArray(data.rows) || !Number.isInteger(data.total_count) ||
           typeof data.has_more !== "boolean" ||
           (data.next_cursor !== null && typeof data.next_cursor !== "string")) {
-        return jsonError("Respuesta de cursor inválida para " + module.key + ".", 502);
+        return jsonError("Respuesta de cursor inválida para " + exportModule.key + ".", 502);
       }
       expectedTotal = Number(data.total_count);
       const pageRows = data.rows.filter((row): row is Record<string, unknown> => isObject(row));
       if (pageRows.length === 0 && data.has_more) {
-        return jsonError("El cursor no avanzó para " + module.key + ".", 502);
+        return jsonError("El cursor no avanzó para " + exportModule.key + ".", 502);
       }
       rows.push(...pageRows);
       if (rows.length > MAX_MODULE_ROWS || totalRecords + rows.length > MAX_TOTAL_ROWS) {
@@ -152,14 +152,14 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
       hasMore = data.has_more;
       if (hasMore) {
         if (!data.next_cursor || data.next_cursor === cursor) {
-          return jsonError("Cursor repetido o ausente para " + module.key + ".", 502);
+          return jsonError("Cursor repetido o ausente para " + exportModule.key + ".", 502);
         }
         cursor = data.next_cursor;
       }
     }
-    exported[module.key] = rows;
-    counts[module.key] = expectedTotal;
-    moduleStatus[module.key] ??= { status: "complete" };
+    exported[exportModule.key] = rows;
+    counts[exportModule.key] = expectedTotal;
+    moduleStatus[exportModule.key] ??= { status: "complete" };
     totalRecords += rows.length;
   }
 

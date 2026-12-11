@@ -144,7 +144,7 @@ begin
 
   return new;
 end;
-$function$
+$function$;
 
 
 revoke all on function private.fanout_announcement_notification() from public,anon,authenticated;
