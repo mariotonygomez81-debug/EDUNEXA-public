@@ -12,7 +12,7 @@ import ClassroomAssignmentRoster, { type ClassroomAssignmentRosterRow } from "./
 import ClassroomTeacherAccessManager from "./teacher-access-manager";
 import ClassroomInvitePanel from "./invite-panel";
 import ClassroomMaterialEditor from "./material-editor";
-import ClassroomAssignmentEditor from "./assignment-editor";
+import ClassroomAssignmentEditor, { type AssessmentOption } from "./assignment-editor";
 import ClassroomAssignmentResources, { type AssignmentResource } from "./assignment-resources";
 import AjaxForm from "./ajax-form";
 
@@ -246,6 +246,11 @@ export default async function ClassroomDetailPage({
     }),
   );
 
+  const { data: assessmentOptionData } = canGrade && !isSuperadminWorkspace
+    ? await supabase.rpc("list_classroom_assignment_assessment_options", { p_classroom_id: classroomId })
+    : { data: [] };
+  const assessmentOptions = (assessmentOptionData ?? []) as AssessmentOption[];
+
   const { data: assignmentResourceData } = await supabase.rpc(
     "list_classroom_assignment_resources",
     { p_classroom_id: classroomId },
@@ -296,7 +301,7 @@ export default async function ClassroomDetailPage({
               {classroom.assignments.length?<div id="lista-clases" className="space-y-4">{classroom.assignments.map(assignment=><article key={assignment.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap justify-between gap-3"><div><h3 className="font-bold text-slate-900">{assignment.title}</h3>{isStudent&&!submissions.some(item=>item.assignment_id===assignment.id)?<span className="mt-2 inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">Pendiente de entrega</span>:null}</div>{assignment.max_score!==null?<span className="rounded-full bg-slate-100 px-3 py-1 text-xs">Calificación sobre 100%</span>:null}</div>{assignment.instructions?<p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{assignment.instructions}</p>:null}<p className="mt-3 text-xs text-slate-500">Fecha límite: {formatDate(assignment.due_at)}</p>
                 {isStudent?<StudentAssignmentEditor slug={slug} classroomId={classroomId} assignmentId={assignment.id} assignmentTitle={assignment.title} existingSubmissionId={submissions.find(item=>item.assignment_id===assignment.id)?.submission_id} initialBody={submissions.find(item=>item.assignment_id===assignment.id)?.body} locked={submissions.some(item=>item.assignment_id===assignment.id&&item.score!==null)}/>:null}
                 {!canGrade ? (<div className="mt-4 border-t pt-4"><h4 className="text-sm font-bold">{canGrade?"Entregas de estudiantes":isStudent?"Tu entrega y devolución":"Entregas de la actividad"}</h4>{submissions.filter(item=>item.assignment_id===assignment.id).map(submission=><div key={submission.submission_id} className="mt-3 rounded-xl bg-slate-50 p-4"><p className="font-semibold text-sm"> {canGrade||roles.includes("director")?`${submission.student_last_name}, ${submission.student_first_name}`:"Respuesta enviada"}</p>{isStudent?<div className="mt-2"><span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${submission.review_status==="aprobado"?"bg-emerald-100 text-emerald-800":submission.review_status==="corregir"||submission.review_status==="desaprobado"?"bg-amber-100 text-amber-900":submission.score!==null?"bg-emerald-100 text-emerald-800":submission.review_status==="visto"?"bg-sky-100 text-sky-800":"bg-slate-100 text-slate-700"}`}>{submission.review_status==="aprobado"?"Aprobada":submission.review_status==="desaprobado"?"No aprobada":submission.review_status==="corregir"?"Requiere corrección":submission.score!==null?"Corregida":submission.review_status==="visto"?"Vista por el docente":"Entregada · En revisión"}</span>{submission.submitted_at?<p className="mt-1 text-xs text-slate-500">Enviada el {formatDate(submission.submitted_at)}</p>:null}</div>:null}{submission.body?<p className="mt-2 whitespace-pre-wrap text-sm">{submission.body}</p>:null}{submission.score!==null?<p className="mt-2 text-sm font-bold text-emerald-700">Calificación: {submission.score}</p>:null}{submission.feedback?<p className="mt-2 text-sm">{submission.feedback}</p>:null}{files.filter(file=>file.submission_id===submission.submission_id).map(file=><div key={file.file_id} className="mt-2 text-sm">{file.signedUrl?<a href={file.signedUrl} className="text-indigo-700 underline" rel="noreferrer">Descargar {file.original_filename}</a>:null}</div>)}{isStudent&&submission.score===null?<ClassroomFileUpload submissionId={submission.submission_id}/>:null}</div>)}</div>) : null}
-                {canEditAssignments ? <ClassroomAssignmentEditor slug={slug} classroomId={classroomId} assignment={assignment} isSuperadminWorkspace={isSuperadminWorkspace}/> : null}
+                {canEditAssignments ? <ClassroomAssignmentEditor slug={slug} classroomId={classroomId} assignment={assignment} isSuperadminWorkspace={isSuperadminWorkspace} canLinkAssessment={canGrade && !isSuperadminWorkspace} assessmentOptions={assessmentOptions.filter(option=>option.assignment_id===assignment.id)}/> : null}
                 <ClassroomAssignmentResources assignmentId={assignment.id} resources={assignmentResources} canManage={canEditAssignments} isSuperadminWorkspace={isSuperadminWorkspace}/>
                 {canGrade ? <ClassroomAssignmentRoster rows={assignmentRoster} files={files.filter((file) => file.submission_id !== null)} historyBySubmission={historyBySubmission} slug={slug} classroomId={classroomId} assignmentId={assignment.id} maxScore={assignment.max_score} dueAt={assignment.due_at} asOf={new Date().toISOString()}/> : null}
                 {canGrade && assignmentRosterError ? <p role="alert" className="mt-3 text-sm text-amber-800">No se pudo cargar la nómina de entregas.</p> : null}

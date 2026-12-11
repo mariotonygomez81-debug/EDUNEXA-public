@@ -20,6 +20,18 @@ type Snapshot = {
     }[];
   }[];
   general_observation?: string | null;
+  classroom_feedback?: {
+    classroom_id: string;
+    classroom_title: string;
+    subject: string;
+    course: string;
+    division: string;
+    conduct: string | null;
+    participates_in_class: boolean;
+    submits_practical_work: boolean;
+    demonstrates_interest: boolean;
+    observation: string | null;
+  }[];
 };
 
 function csvCell(value: unknown) {
@@ -64,7 +76,8 @@ export async function GET(
     "Institución", "Alumno", "Legajo", "Ciclo lectivo", "Período",
     "Materia", "Curso", "División", "Evaluación", "Fecha",
     "Nota", "Puntaje máximo", "Ponderación (%)", "Observación de evaluación",
-    "Observación general", "Fecha de publicación",
+    "Observación general", "Fecha de publicación", "Aula", "Conducta",
+    "Participa en clase", "Entrega trabajos prácticos", "Demuestra interés", "Observación del aula",
   ]];
 
   for (const subject of snapshot.subjects ?? []) {
@@ -74,7 +87,7 @@ export async function GET(
         snapshot.institution?.display_name, studentName, snapshot.student?.student_number,
         snapshot.academic_year?.name, snapshot.period?.name, subject.subject,
         subject.course, subject.division, "", "", "", "", "", "",
-        snapshot.general_observation, snapshot.published_at,
+        snapshot.general_observation, snapshot.published_at, "", "", "", "", "", "",
       ]);
       continue;
     }
@@ -84,9 +97,21 @@ export async function GET(
         snapshot.academic_year?.name, snapshot.period?.name, subject.subject,
         subject.course, subject.division, assessment.title, assessment.date,
         assessment.score, assessment.maximum_score, assessment.weight_percent,
-        assessment.comment, snapshot.general_observation, snapshot.published_at,
+        assessment.comment, snapshot.general_observation, snapshot.published_at, "", "", "", "", "", "",
       ]);
     }
+  }
+
+  for (const item of snapshot.classroom_feedback ?? []) {
+    rows.push([
+      snapshot.institution?.display_name, studentName, snapshot.student?.student_number,
+      snapshot.academic_year?.name, snapshot.period?.name, item.subject, item.course, item.division,
+      "Seguimiento cualitativo del aula", "", "", "", "", "",
+      snapshot.general_observation, snapshot.published_at, item.classroom_title,
+      item.conduct, item.participates_in_class ? "Sí" : "No",
+      item.submits_practical_work ? "Sí" : "No",
+      item.demonstrates_interest ? "Sí" : "No", item.observation,
+    ]);
   }
 
   const csv = "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");

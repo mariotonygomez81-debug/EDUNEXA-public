@@ -699,6 +699,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           action: string
+          source_submission_id?: string | null
           actor_user_id?: string | null
           created_at?: string
           entity_id?: string | null
@@ -710,6 +711,7 @@ export type Database = {
         }
         Update: {
           action?: string
+          source_submission_id?: string | null
           actor_user_id?: string | null
           created_at?: string
           entity_id?: string | null
@@ -1345,6 +1347,28 @@ export type Database = {
             referencedRelation: "memberships"
             referencedColumns: ["id"]
           },
+        ]
+      }
+      classroom_assignment_assessment_events: {
+        Row: { action: string; actor_membership_id: string; assessment_id: string; assignment_id: string; created_at: string; id: string; institution_id: string }
+        Insert: { action: string; actor_membership_id: string; assessment_id: string; assignment_id: string; created_at?: string; id?: string; institution_id: string }
+        Update: { action?: string; actor_membership_id?: string; assessment_id?: string; assignment_id?: string; created_at?: string; id?: string; institution_id?: string }
+        Relationships: [
+          { foreignKeyName: "classroom_assignment_assessment_events_actor_fk"; columns: ["actor_membership_id", "institution_id"]; isOneToOne: false; referencedRelation: "memberships"; referencedColumns: ["id", "institution_id"] },
+          { foreignKeyName: "classroom_assignment_assessment_events_assessment_fk"; columns: ["assessment_id", "institution_id"]; isOneToOne: false; referencedRelation: "assessments"; referencedColumns: ["id", "institution_id"] },
+          { foreignKeyName: "classroom_assignment_assessment_events_assignment_fk"; columns: ["assignment_id", "institution_id"]; isOneToOne: false; referencedRelation: "assignments"; referencedColumns: ["id", "institution_id"] },
+          { foreignKeyName: "classroom_assignment_assessment_events_institution_id_fkey"; columns: ["institution_id"]; isOneToOne: false; referencedRelation: "institutions"; referencedColumns: ["id"] }
+        ]
+      }
+      classroom_assignment_assessments: {
+        Row: { assessment_id: string; assignment_id: string; created_at: string; created_by_membership_id: string; id: string; institution_id: string }
+        Insert: { assessment_id: string; assignment_id: string; created_at?: string; created_by_membership_id: string; id?: string; institution_id: string }
+        Update: { assessment_id?: string; assignment_id?: string; created_at?: string; created_by_membership_id?: string; id?: string; institution_id?: string }
+        Relationships: [
+          { foreignKeyName: "classroom_assignment_assessments_actor_fk"; columns: ["created_by_membership_id", "institution_id"]; isOneToOne: false; referencedRelation: "memberships"; referencedColumns: ["id", "institution_id"] },
+          { foreignKeyName: "classroom_assignment_assessments_assessment_fk"; columns: ["assessment_id", "institution_id"]; isOneToOne: false; referencedRelation: "assessments"; referencedColumns: ["id", "institution_id"] },
+          { foreignKeyName: "classroom_assignment_assessments_assignment_fk"; columns: ["assignment_id", "institution_id"]; isOneToOne: false; referencedRelation: "assignments"; referencedColumns: ["id", "institution_id"] },
+          { foreignKeyName: "classroom_assignment_assessments_institution_id_fkey"; columns: ["institution_id"]; isOneToOne: false; referencedRelation: "institutions"; referencedColumns: ["id"] }
         ]
       }
       classroom_term_feedback: {
@@ -2033,6 +2057,7 @@ export type Database = {
       grade_record_events: {
         Row: {
           action: string
+          source_submission_id: string | null
           actor_membership_id: string
           assessment_id: string
           change_reason: string | null
@@ -2048,6 +2073,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           action: string
+          source_submission_id?: string | null
           actor_membership_id: string
           assessment_id: string
           change_reason?: string | null
@@ -2062,6 +2088,7 @@ export type Database = {
         }
         Update: {
           action?: string
+          source_submission_id?: string | null
           actor_membership_id?: string
           assessment_id?: string
           change_reason?: string | null
@@ -2097,6 +2124,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "grade_record_events_source_submission_fk"
+            columns: ["source_submission_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "submissions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
             foreignKeyName: "grade_record_events_student_fk"
             columns: ["student_id", "institution_id"]
             isOneToOne: false
@@ -2108,6 +2142,7 @@ export type Database = {
       grade_records: {
         Row: {
           assessment_id: string
+          source_submission_id: string | null
           comment: string | null
           entered_at: string
           entered_by: string | null
@@ -2120,6 +2155,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           assessment_id: string
+          source_submission_id?: string | null
           comment?: string | null
           entered_at?: string
           entered_by?: string | null
@@ -2131,6 +2167,7 @@ export type Database = {
         }
         Update: {
           assessment_id?: string
+          source_submission_id?: string | null
           comment?: string | null
           entered_at?: string
           entered_by?: string | null
@@ -2154,6 +2191,13 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "institutions"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "grade_records_source_submission_fk"
+            columns: ["source_submission_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "submissions"
+            referencedColumns: ["id", "institution_id"]
           },
           {
             foreignKeyName: "grade_records_student_id_institution_id_fkey"
@@ -5336,6 +5380,10 @@ export type Database = {
         Args: { p_feedback?: string | null; p_score: number | null; p_submission_id: string }
         Returns: string
       }
+      link_classroom_assignment_assessment: {
+        Args: { p_assessment_id: string; p_assignment_id: string }
+        Returns: string
+      }
       import_students_to_division: {
         Args: {
           p_academic_year_id: string
@@ -5394,6 +5442,20 @@ export type Database = {
           display_name: string
           membership_id: string
           role_keys: string[]
+        }[]
+      }
+      list_classroom_assignment_assessment_options: {
+        Args: { p_classroom_id: string }
+        Returns: {
+          assessment_id: string | null
+          assessment_max_score: number | null
+          assessment_title: string | null
+          assignment_id: string
+          assignment_max_score: number | null
+          assignment_title: string
+          grading_period_id: string | null
+          grading_period_name: string | null
+          linked_assessment_id: string | null
         }[]
       }
       list_classroom_assignment_resources: {

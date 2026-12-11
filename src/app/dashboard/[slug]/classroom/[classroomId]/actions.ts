@@ -116,3 +116,18 @@ export async function updateClassroomAssignment(formData: FormData): Promise<{ok
  revalidatePath(`/dashboard/${slug}/classroom/${classroomId}`);
  return {ok:true,message:"Actividad actualizada correctamente."};
 }
+
+export async function linkClassroomAssignmentAssessment(formData: FormData): Promise<{ok:boolean;message:string}> {
+ const slug=field(formData,"slug"), classroomId=field(formData,"classroom_id");
+ const assignmentId=field(formData,"assignment_id"), assessmentId=field(formData,"assessment_id");
+ if(!slug||!/^[0-9a-f-]{36}$/i.test(classroomId)||!/^[0-9a-f-]{36}$/i.test(assignmentId)||!/^[0-9a-f-]{36}$/i.test(assessmentId))
+   return {ok:false,message:"Seleccioná una evaluación válida."};
+ const {supabase,isSuperadminWorkspace}=await classroomContext(slug);
+ if(isSuperadminWorkspace) return {ok:false,message:"La supervisión global no puede vincular evaluaciones en nombre de un docente."};
+ const {error}=await supabase.rpc("link_classroom_assignment_assessment",{
+   p_assignment_id:assignmentId,p_assessment_id:assessmentId
+ });
+ if(error) return {ok:false,message:(error.message.includes("already occupies") || error.message.includes("manual grades"))?"La evaluación ya está vinculada o contiene una nota manual; no se modificó ninguna calificación.":"No se pudo vincular la evaluación. Verificá materia, división, período y permisos."};
+ revalidatePath(`/dashboard/${slug}/classroom/${classroomId}`);
+ return {ok:true,message:"Evaluación vinculada. Las próximas calificaciones numéricas se sincronizarán al boletín."};
+}

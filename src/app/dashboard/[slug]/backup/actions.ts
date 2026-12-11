@@ -42,11 +42,16 @@ const TABLES = [
   "attendance_records",
   "assessments",
   "grade_records",
+  "grade_record_events",
   "virtual_classrooms",
   "classroom_members",
   "classroom_materials",
+  "classroom_term_feedback",
+  "classroom_term_feedback_events",
   "assignments",
   "submissions",
+  "classroom_assignment_assessments",
+  "classroom_assignment_assessment_events",
   "announcements",
   "conversations",
   "conversation_members",
@@ -54,6 +59,13 @@ const TABLES = [
   "public_site_pages",
 ] as const;
 type TableName = typeof TABLES[number];
+const OPTIONAL_LEGACY_TABLES: readonly TableName[] = [
+  "grade_record_events",
+  "classroom_term_feedback",
+  "classroom_term_feedback_events",
+  "classroom_assignment_assessments",
+  "classroom_assignment_assessment_events",
+];
 
 function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
@@ -140,7 +152,10 @@ function validateArchive(value: unknown, institutionId: string) {
       !Array.isArray(value.memberships) || !Array.isArray(value.membership_roles) ||
       !Array.isArray(value.profile_snapshots)) return { ok: false as const, message: "El archivo no corresponde a esta institución o a esta versión de EDUNEXA." };
   for (const table of TABLES) {
-    if (!Array.isArray(data[table])) return { ok: false as const, message: "El backup está incompleto: falta " + table + "." };
+    if (!Array.isArray(data[table])) {
+      if (OPTIONAL_LEGACY_TABLES.includes(table) && data[table] === undefined) continue;
+      return { ok: false as const, message: "El backup está incompleto: falta " + table + "." };
+    }
     if ((data[table] as unknown[]).some((row) => !isObject(row) || row.institution_id !== institutionId)) {
       return { ok: false as const, message: "El backup contiene filas fuera de la institución de destino." };
     }
@@ -191,7 +206,9 @@ function validateArchive(value: unknown, institutionId: string) {
   }
   const manifestCounts = manifest.counts as Record<string, unknown>;
   for (const table of TABLES) {
-    if (manifestCounts[table] !== (data[table] as unknown[]).length) {
+    if (!Array.isArray(data[table]) && OPTIONAL_LEGACY_TABLES.includes(table) &&
+        data[table] === undefined && manifestCounts[table] === undefined) continue;
+    if (!Array.isArray(data[table]) || manifestCounts[table] !== (data[table] as unknown[]).length) {
       return { ok: false as const, message: "El manifiesto no coincide con el contenido de " + table + "." };
     }
   }
@@ -202,10 +219,26 @@ function validateArchive(value: unknown, institutionId: string) {
   }
   const bytes = Buffer.byteLength(JSON.stringify(value), "utf8");
   if (bytes > MAX_ARCHIVE_BYTES) return { ok: false as const, message: "El archivo supera el límite de 12 MB." };
-  const total = TABLES.reduce((sum, table) => sum + (data[table] as unknown[]).length, 0) +
+  const normalizedData = { ...data } as Record<TableName, JsonRow[]>;
+  const normalizedCounts = { ...manifestCounts } as unknown as Record<string, number>;
+  for (const table of OPTIONAL_LEGACY_TABLES) {
+    if (normalizedData[table] === undefined) {
+      normalizedData[table] = [];
+      normalizedCounts[table] = 0;
+    }
+  }
+  const normalizedPayload = { ...(value as Record<string, unknown>), data: normalizedData };
+  const normalizedChecksum = digest(archivePayload(normalizedPayload as unknown as Archive));
+  const normalizedArchive = {
+    ...normalizedPayload,
+    manifest: { ...(manifest as Record<string, unknown>), checksum_sha256: normalizedChecksum, counts: normalizedCounts },
+  } as unknown as Archive;
+  const normalizedBytes = Buffer.byteLength(JSON.stringify(normalizedArchive), "utf8");
+  const total = TABLES.reduce((sum, table) => sum + normalizedData[table].length, 0) +
     value.memberships.length + value.membership_roles.length + value.profile_snapshots.length;
   if (total > 50000) return { ok: false as const, message: "El backup supera el límite de 50.000 registros." };
-  return { ok: true as const, archive: value as unknown as Archive, checksum, bytes, total };
+  if (normalizedBytes > MAX_ARCHIVE_BYTES) return { ok: false as const, message: "El archivo supera el límite de 12 MB." };
+  return { ok: true as const, archive: normalizedArchive, checksum: normalizedChecksum, bytes: normalizedBytes, total };
 }
 
 export async function exportInstitutionBackup(slug: string) {

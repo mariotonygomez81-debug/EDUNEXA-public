@@ -26,6 +26,18 @@ type Snapshot = {
     assessments: { title: string; date: string | null; maximum_score: number; weight_percent: number | null; score: number | null; comment: string | null }[];
   }[];
   general_observation: string | null;
+  classroom_feedback?: {
+    classroom_id: string;
+    classroom_title: string;
+    subject: string;
+    course: string;
+    division: string;
+    conduct: string | null;
+    participates_in_class: boolean;
+    submits_practical_work: boolean;
+    demonstrates_interest: boolean;
+    observation: string | null;
+  }[];
 };
 
 function safeText(value: unknown) {
@@ -169,6 +181,19 @@ export async function GET(
   if (snapshot.general_observation) {
     section("OBSERVACIÓN GENERAL DEL PERÍODO");
     drawLine(snapshot.general_observation);
+  }
+
+  if (snapshot.classroom_feedback?.length) {
+    section("SEGUIMIENTO CUALITATIVO DEL AULA");
+    for (const item of snapshot.classroom_feedback) {
+      drawLine(item.subject, { bold: true, size: 10 });
+      drawLine(`Aula: ${item.classroom_title}  |  ${item.course} · ${item.division}`, { size: 9 });
+      const conduct = item.conduct ? ({ regular: "Regular", buena: "Buena", muy_buena: "Muy buena", excelente: "Excelente" } as Record<string,string>)[item.conduct] ?? item.conduct : "Sin concepto";
+      drawLine(`Conducta: ${conduct}`, { size: 9 });
+      drawLine(`Participa en clase: ${item.participates_in_class ? "Sí" : "No"}  |  Entrega trabajos prácticos: ${item.submits_practical_work ? "Sí" : "No"}  |  Demuestra interés: ${item.demonstrates_interest ? "Sí" : "No"}`, { size: 9 });
+      if (item.observation) drawLine(`Observación: ${item.observation}`, { size: 9, indent: 8 });
+      y -= 4;
+    }
   }
 
   y -= 20;
