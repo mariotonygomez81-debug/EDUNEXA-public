@@ -165,6 +165,32 @@ jobs:
         run: npx --yes supabase@2.34.3 stop --no-backup || true
 
 
+  classroom-assessment-pgtap:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Start disposable local Supabase stack (no link, no hosted project)
+        run: npx --yes supabase@2.34.3 start -x studio,edge-runtime,logflare,vector,analytics,pooler
+      - name: Export disposable local database URL
+        shell: bash
+        run: |
+          npx --yes supabase@2.34.3 status -o env > /tmp/edunexa-pgtap-supabase.env
+          set -a
+          source /tmp/edunexa-pgtap-supabase.env
+          set +a
+          echo "SUPABASE_DB_URL=$DB_URL" >> "$GITHUB_ENV"
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Replay the full ordered schema and run 29 pgTAP assertions
+        run: bash scripts/ci/run-classroom-assessment-pgtap.sh
+      - name: Stop disposable local Supabase stack
+        if: always()
+        run: npx --yes supabase@2.34.3 stop --no-backup || true
+
   guardian-progress-postgres:
     runs-on: ubuntu-latest
     timeout-minutes: 10

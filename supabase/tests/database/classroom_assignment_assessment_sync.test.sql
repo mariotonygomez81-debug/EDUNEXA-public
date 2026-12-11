@@ -1,5 +1,6 @@
 -- Structural pgTAP checks for Etapa 7. Run only against an isolated database
 -- after replaying the complete migration history; this file is not a production test.
+set search_path to public, extensions;
 begin;
 select plan(29);
 
