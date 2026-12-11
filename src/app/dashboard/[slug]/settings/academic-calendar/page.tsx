@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, CalendarDays, Plus } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
 import { createAcademicYear, createGradingPeriod } from "./actions";
 
 type Year = { id: string; name: string; starts_on: string; ends_on: string; status: string };
@@ -18,22 +17,18 @@ export default async function AcademicCalendarPage({
 }) {
   const { slug } = await params;
   const { error, created } = await searchParams;
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: institution } = await supabase.from("institutions")
-    .select("id,display_name").eq("slug", slug).maybeSingle();
-  if (!institution) redirect("/dashboard");
-  const { data: membership } = await supabase.from("memberships")
-    .select("id").eq("institution_id", institution.id).eq("user_id", user.id)
-    .eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
-  const permissions = await getMembershipPermissions(supabase, membership.id);
-  if (!permissions.has("institution.manage")) redirect(`/dashboard/${slug}`);
-  const { data: roles } = await supabase.from("membership_roles")
-    .select("roles(key)").eq("membership_id", membership.id);
-  if (!(roles ?? []).some((row) => row.roles?.key === "institution_admin")) redirect(`/dashboard/${slug}`);
+  const { supabase, institution, membership, permissions, isSuperadminWorkspace } =
+    await requireInstitutionActionContext(slug, "institution.manage");
+  if (!isSuperadminWorkspace) {
+    if (!membership) redirect("/dashboard");
+    const { data: roles } = await supabase.from("membership_roles")
+      .select("roles(key)").eq("membership_id", membership.id);
+    if (!(roles ?? []).some((row) => row.roles?.key === "institution_admin")) {
+      redirect(`/dashboard/${slug}`);
+    }
+  }
   const canReturnToAdminCenter = permissions.has("institution.manage");
+  const canEditCalendar = !isSuperadminWorkspace;
 
   const [{ data: yearsRaw }, { data: periodsRaw }] = await Promise.all([
     supabase.from("academic_years").select("id,name,starts_on,ends_on,status")
@@ -58,6 +53,8 @@ export default async function AcademicCalendarPage({
         {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {error === "year_overlap" ? "Las fechas del ciclo se superponen con otro ciclo." : error === "active_year_exists" ? "Ya existe un ciclo lectivo activo." : error === "period_overlap" ? "Las fechas se superponen con otro período del mismo ciclo." : error === "period_range" ? "El período debe quedar dentro de las fechas del ciclo lectivo." : "No se pudo guardar. Revisá los datos y los permisos."}
         </div>}
+        {isSuperadminWorkspace && <p className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-medium text-violet-800">Escritorio remoto Superadministrador · Consulta de solo lectura. La creación y modificación del calendario siguen reservadas al administrador institucional.</p>}
+        {canEditCalendar ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div className="mb-4 flex items-center gap-2"><Plus size={18} className="text-violet-700" /><h2 className="font-semibold">Nuevo ciclo lectivo</h2></div>
@@ -87,6 +84,12 @@ export default async function AcademicCalendarPage({
             </form> : <p className="text-sm text-slate-500">Primero creá un ciclo lectivo.</p>}
           </section>
         </div>
+        ) : (
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="font-semibold text-slate-900">Consulta del calendario académico</h2>
+            <p className="mt-2 text-sm text-slate-600">Los ciclos lectivos y períodos de calificación se muestran a continuación. La edición no está habilitada en el escritorio remoto.</p>
+          </section>
+        )}
         <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-5 py-4"><h2 className="font-semibold">Ciclos y períodos configurados</h2></div>
           <div className="divide-y divide-slate-100">

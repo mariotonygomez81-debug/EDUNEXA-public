@@ -8,8 +8,9 @@ type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
 export type InstitutionActionContext = {
   supabase: SupabaseServerClient;
   user: { id: string };
-  institution: { id: string; slug: string };
+  institution: { id: string; slug: string; display_name: string };
   membership: { id: string } | null;
+  permissions: Set<string>;
   isSuperadminWorkspace: boolean;
 };
 
@@ -21,8 +22,9 @@ export type InstitutionActionContext = {
  */
 export async function requireInstitutionActionContext(
   slug: string,
-  permissionKey: string,
+  permissionKey: string | string[],
 ): Promise<InstitutionActionContext> {
+  const requiredPermissions = Array.isArray(permissionKey) ? permissionKey : [permissionKey];
   const safeSlug = encodeURIComponent(slug);
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -43,38 +45,56 @@ export async function requireInstitutionActionContext(
           status?: string;
           identity_mode?: string;
           institution_id?: string;
-          institution?: { id?: string; slug?: string };
+          institution?: { id?: string; slug?: string; display_name?: string };
         }
       : null;
     const institutionId = workspace?.institution?.id ?? workspace?.institution_id;
+    const institutionSlug = workspace?.institution?.slug ?? slug;
+    const displayName = workspace?.institution?.display_name;
     if (error || workspace?.status !== "active" ||
-        workspace.identity_mode !== "global_superadmin" || !institutionId) {
+        workspace.identity_mode !== "global_superadmin" || !institutionId || !displayName) {
+      redirect("/dashboard/platform");
+    }
+    const { data: permissionData, error: permissionError } = await client.rpc(
+      "platform_list_workspace_permissions",
+      { p_institution_id: institutionId },
+    );
+    const permissions = new Set(
+      Array.isArray(permissionData)
+        ? permissionData.filter((value): value is string => typeof value === "string")
+        : [],
+    );
+    if (permissionError || !requiredPermissions.every((key) => permissions.has(key))) {
       redirect("/dashboard/platform");
     }
     return {
       supabase,
       user,
-      institution: { id: institutionId, slug },
+      institution: { id: institutionId, slug: institutionSlug, display_name: displayName },
       membership: null,
+      permissions,
       isSuperadminWorkspace: true,
     };
   }
 
   const { data: institution } = await supabase.from("institutions")
-    .select("id,slug").eq("slug", slug).eq("status", "active").maybeSingle();
+    .select("id,slug,display_name").eq("slug", slug).eq("status", "active").maybeSingle();
   if (!institution) redirect("/dashboard");
   const { data: membership } = await supabase.from("memberships")
     .select("id").eq("institution_id", institution.id)
     .eq("user_id", user.id).eq("status", "active").maybeSingle();
   if (!membership) redirect("/dashboard");
   const permissions = await getMembershipPermissions(supabase, membership.id);
-  if (!permissions.has(permissionKey)) redirect(`/dashboard/${safeSlug}`);
+  if (!requiredPermissions.every((key) => permissions.has(key))) {
+    redirect(`/dashboard/${safeSlug}`);
+  }
 
   return {
     supabase,
     user,
     institution,
     membership,
+    permissions,
     isSuperadminWorkspace: false,
   };
 }

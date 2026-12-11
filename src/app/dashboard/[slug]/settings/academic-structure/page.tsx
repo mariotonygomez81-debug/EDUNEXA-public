@@ -1,8 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ArrowLeft, BookOpen, Building2, CalendarDays, GraduationCap, Plus, Users } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
-import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
 import {
   assignStaffToStructure,
   assignSubjectToCourse,
@@ -52,21 +50,13 @@ export default async function AcademicStructurePage({
 }) {
   const { slug } = await params;
   const query = searchParams ? await searchParams : {};
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: institution } = await supabase.from("institutions")
-    .select("id,display_name").eq("slug", slug).maybeSingle();
-  if (!institution) redirect("/dashboard");
-
-  const { data: membership } = await supabase.from("memberships")
-    .select("id").eq("institution_id", institution.id)
-    .eq("user_id", user.id).eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
-
-  const permissions = await getMembershipPermissions(supabase, membership.id);
-  if (!permissions.has("institution.manage")) redirect(`/dashboard/${slug}`);
+  const {
+    supabase,
+    institution,
+    permissions,
+    isSuperadminWorkspace,
+  } = await requireInstitutionActionContext(slug, "institution.manage");
+  const canManageStaff = permissions.has("memberships.manage");
 
   const [
     levelsResult,
@@ -86,8 +76,12 @@ export default async function AcademicStructurePage({
     supabase.from("divisions").select("id,course_id,academic_year_id,campus_id,name,capacity").eq("institution_id", institution.id).order("name"),
     supabase.from("subjects").select("id,name,code").eq("institution_id", institution.id).order("name"),
     supabase.from("course_subjects").select("id,course_id,subject_id,weekly_hours").eq("institution_id", institution.id),
-    supabase.from("staff_assignments").select("id,membership_id,assignment_type,division_id,course_subject_id,starts_on,ends_on").eq("institution_id", institution.id).order("created_at", { ascending: false }),
-    supabase.rpc("list_assignable_staff_members", { p_institution_id: institution.id }),
+    canManageStaff
+      ? supabase.from("staff_assignments").select("id,membership_id,assignment_type,division_id,course_subject_id,starts_on,ends_on").eq("institution_id", institution.id).order("created_at", { ascending: false })
+      : Promise.resolve({ data: [] as StaffAssignment[] }),
+    canManageStaff
+      ? supabase.rpc("list_assignable_staff_members", { p_institution_id: institution.id })
+      : Promise.resolve({ data: [] as Staff[] }),
   ]);
 
   const levels = (levelsResult.data ?? []) as NamedRow[];
@@ -386,6 +380,7 @@ export default async function AcademicStructurePage({
           </section>
         </div>
 
+        {canManageStaff ? (
         <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <div className="mb-5 flex items-center gap-3">
             <div className="rounded-xl bg-amber-100 p-3 text-amber-700"><Users size={21} /></div>
@@ -482,6 +477,12 @@ export default async function AcademicStructurePage({
             </table>
           </div>
         </section>
+        ) : (
+          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <h2 className="font-semibold text-slate-900">Asignaciones de personal</h2>
+            <p className="mt-2 text-sm text-slate-500">El contexto actual no tiene habilitado el permiso de gestión de membresías. Las asignaciones de personal no están disponibles en esta vista.</p>
+          </section>
+        )}
 
         <p className="flex items-start gap-2 text-xs leading-5 text-slate-400">
           <CalendarDays size={14} className="mt-0.5 shrink-0" />

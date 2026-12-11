@@ -58,7 +58,7 @@ export default async function InstitutionAdminCenter({ params }: { params: Promi
 
   const canReadStudents = !isSuperadminWorkspace && permissions.has("students.read");
   const canReadStaff = !isSuperadminWorkspace && permissions.has("memberships.manage");
-  const canReadStructure = !isSuperadminWorkspace && permissions.has("institution.manage");
+  const canReadStructure = permissions.has("institution.manage");
   const canReadAnnouncements = !isSuperadminWorkspace && permissions.has("institution.read");
   const [students, staff, courses, divisions, years, announcements] = await Promise.all([
     canReadStudents ? supabase.from("students").select("id", { count: "exact", head: true }).eq("institution_id", institution.id) : Promise.resolve({ count: null }),
@@ -76,7 +76,7 @@ export default async function InstitutionAdminCenter({ params }: { params: Promi
   ];
   const visibleCards = cards.filter((card) => {
     if (card.href === "users") return !isSuperadminWorkspace && permissions.has("memberships.manage");
-    if (card.href === "settings/academic-structure" || card.href === "settings/academic-calendar") return !isSuperadminWorkspace && permissions.has("institution.manage");
+    if (card.href === "settings/academic-structure" || card.href === "settings/academic-calendar") return permissions.has("institution.manage");
     if (card.href === "students") return !isSuperadminWorkspace && permissions.has("students.read");
     if (card.href === "grades" || card.href === "report-cards") return !isSuperadminWorkspace && permissions.has("grades.read");
     if (card.href === "classroom") return !isSuperadminWorkspace && permissions.has("classroom.read");

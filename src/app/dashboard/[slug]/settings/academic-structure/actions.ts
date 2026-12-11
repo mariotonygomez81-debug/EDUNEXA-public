@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
-import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
 
 function field(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -14,23 +13,12 @@ function back(slug: string, query: string): never {
   redirect(`/dashboard/${encodeURIComponent(slug)}/settings/academic-structure?${query}`);
 }
 
-async function adminContext(slug: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
-  const { data: institution } = await supabase.from("institutions")
-    .select("id").eq("slug", slug).maybeSingle();
-  if (!institution) redirect("/dashboard");
-
-  const { data: membership } = await supabase.from("memberships")
-    .select("id").eq("institution_id", institution.id)
-    .eq("user_id", user.id).eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
-
-  const permissions = await getMembershipPermissions(supabase, membership.id);
-  if (!permissions.has("institution.manage")) redirect(`/dashboard/${encodeURIComponent(slug)}`);
-  return { supabase, institution };
+async function adminContext(
+  slug: string,
+  permissionKey: string | string[] = "institution.manage",
+) {
+  const context = await requireInstitutionActionContext(slug, permissionKey);
+  return { supabase: context.supabase, institution: context.institution };
 }
 
 function saveError(slug: string, code?: string) {
@@ -166,7 +154,7 @@ export async function assignStaffToStructure(formData: FormData) {
     back(slug, "error=invalid");
   }
 
-  const { supabase, institution } = await adminContext(slug);
+  const { supabase, institution } = await adminContext(slug, ["institution.manage", "memberships.manage"]);
   const { error } = await supabase.rpc("assign_staff_to_structure", {
     p_institution_id: institution.id,
     p_membership_id: membershipId,
@@ -194,7 +182,7 @@ export async function endStaffAssignment(formData: FormData) {
     back(slug, "error=invalid");
   }
 
-  const { supabase, institution } = await adminContext(slug);
+  const { supabase, institution } = await adminContext(slug, ["institution.manage", "memberships.manage"]);
   const { error } = await supabase.rpc("end_staff_assignment", {
     p_institution_id: institution.id,
     p_assignment_id: assignmentId,
