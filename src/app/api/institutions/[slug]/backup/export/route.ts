@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
 import { getMembershipPermissions } from "@/lib/auth/permissions";
 import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
-import { csvForRows, INSTITUTION_EXPORT_MODULES } from "@/lib/backup/institution-export";
+import {
+  csvForRows,
+  INSTITUTION_EXPORT_MODULES,
+  INSTITUTION_EXPORT_UNAVAILABLE,
+} from "@/lib/backup/institution-export";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -112,36 +116,46 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
 
   for (const module of modules) {
     const rows: Array<Record<string, unknown>> = [];
-    let offset = 0;
+    let cursor: string | null = null;
     let expectedTotal = 0;
-    while (true) {
-      const { data, error } = await rpc.rpc("export_institutional_analysis_page", {
+    let hasMore = true;
+    while (hasMore) {
+      const { data, error } = await rpc.rpc("export_institutional_analysis_page_v2", {
         p_institution_id: ctx.institution.id,
         p_module: module.key,
-        p_offset: offset,
+        p_after_id: cursor,
         p_limit: PAGE_SIZE,
       });
       if (error || !isObject(data)) {
-        return jsonError("Falló la lectura segura del módulo " + module.key + ". Verificá que la migración v2 esté aplicada y que el contexto tenga permisos vigentes.", 503);
+        return jsonError("Falló la lectura segura del módulo " + module.key + ". Verificá que la migración v2.2 esté aplicada y que el contexto tenga permisos vigentes.", 503);
       }
       if (data.available === false) {
         exported[module.key] = [];
         counts[module.key] = 0;
-        moduleStatus[module.key] = { status: "unavailable", reason: String(data.reason ?? "Tabla o columna institucional no disponible.") };
+        moduleStatus[module.key] = { status: "unavailable", reason: String(data.reason ?? "Esquema no certificado.") };
         break;
       }
-      if (!Array.isArray(data.rows) || !Number.isInteger(data.total_count)) {
-        return jsonError("Respuesta de exportación inválida para " + module.key + ".", 502);
+      if (!Array.isArray(data.rows) || !Number.isInteger(data.total_count) ||
+          typeof data.has_more !== "boolean" ||
+          (data.next_cursor !== null && typeof data.next_cursor !== "string")) {
+        return jsonError("Respuesta de cursor inválida para " + module.key + ".", 502);
       }
       expectedTotal = Number(data.total_count);
       const pageRows = data.rows.filter((row): row is Record<string, unknown> => isObject(row));
+      if (pageRows.length === 0 && data.has_more) {
+        return jsonError("El cursor no avanzó para " + module.key + ".", 502);
+      }
       rows.push(...pageRows);
       if (rows.length > MAX_MODULE_ROWS || totalRecords + rows.length > MAX_TOTAL_ROWS) {
         return jsonError("La exportación supera el límite de seguridad de registros. Exportá módulos CSV por separado.", 413);
       }
-      if (rows.length >= expectedTotal) break;
-      offset += PAGE_SIZE;
-      if (offset >= MAX_MODULE_ROWS) return jsonError("El módulo supera el límite operativo de un millón de registros.", 413);
+      hasMore = data.has_more;
+      if (hasMore) {
+        if (!data.next_cursor || data.next_cursor === cursor) {
+          return jsonError("Cursor repetido o ausente para " + module.key + ".", 502);
+        }
+        cursor = data.next_cursor;
+      }
     }
     exported[module.key] = rows;
     counts[module.key] = expectedTotal;
@@ -149,51 +163,72 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     totalRecords += rows.length;
   }
 
+  const notExported = INSTITUTION_EXPORT_UNAVAILABLE.map((item) => ({ ...item }));
+  const manifestBase = {
+    counts,
+    module_status: moduleStatus,
+    total_records: totalRecords,
+    modules: INSTITUTION_EXPORT_MODULES.map(({ key, title }) => ({ key, title })),
+    not_exported: notExported,
+    completeness: "partial_by_design",
+    pagination: "keyset_by_primary_key_id",
+    consistency: "best_effort; concurrent writes may affect totals across pages",
+    privacy_policy: "explicit_per_table_allowlist; free-text notes and storage locators excluded",
+    excluded: [
+      "contraseñas, tokens, sesiones y secretos",
+      "correos, teléfonos y documentos de identidad",
+      "IDs de usuarios de Supabase Auth y datos de autenticación",
+      "rutas, claves, nombres originales y objetos binarios de almacenamiento privado",
+      "notas de texto libre de asistencia",
+    ],
+  };
+
   if (format === "csv") {
-    if (moduleStatus[modules[0].key]?.status === "unavailable") {
+    const key = modules[0].key;
+    if (moduleStatus[key]?.status === "unavailable") {
       return jsonError("El módulo solicitado no está disponible en el esquema actual.", 409);
     }
-    const csv = csvForRows(exported[modules[0].key]);
-    if (Buffer.byteLength(csv, "utf8") > MAX_ARCHIVE_BYTES) return jsonError("El CSV supera el límite de 50 MB.", 413);
-    const filename = `EDUNEXA-${slug}-${modules[0].key}.csv`;
+    const csv = "\uFEFF" + csvForRows(exported[key]);
+    const bytes = Buffer.byteLength(csv, "utf8");
+    if (bytes > MAX_ARCHIVE_BYTES) return jsonError("El CSV supera el límite de 50 MB.", 413);
+    const checksum = createHash("sha256").update(csv, "utf8").digest("hex");
     const { error } = await rpc.rpc("audit_institutional_analysis_export", {
       p_institution_id: ctx.institution.id,
-      p_manifest: { format: "EDUNEXA_INSTITUTIONAL_ANALYSIS_V2", counts, module_status: moduleStatus, format_type: "csv", module: modules[0].key },
+      p_manifest: {
+        format: "EDUNEXA_INSTITUTIONAL_ANALYSIS_EXPORT",
+        schema_version: "2.2.0",
+        generated_by: ctx.generatedBy,
+        checksum_sha256: checksum,
+        checksum_scope: "exact_csv_response_bytes",
+        counts,
+        module_status: moduleStatus,
+        total_records: exported[key].length,
+        not_exported: notExported,
+      },
     });
     if (error) return jsonError("No se pudo registrar la exportación en auditoría.", 503);
-    return new Response("\uFEFF" + csv, { headers: {
+    return new Response(csv, { headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${filename}"`,
+      "Content-Disposition": `attachment; filename="EDUNEXA-${slug}-${key}-v2.2.csv"`,
       "Cache-Control": "no-store",
+      "X-EDUNEXA-SHA256": checksum,
     }});
   }
 
   const payload = {
     format: "EDUNEXA_INSTITUTIONAL_ANALYSIS_EXPORT",
-    schema_version: "2.1.0",
+    schema_version: "2.2.0",
     institution: { id: ctx.institution.id, slug: ctx.institution.slug, display_name: ctx.institution.display_name },
     generated_at: new Date().toISOString(),
     generated_by: ctx.generatedBy,
     modules: exported,
-    manifest: {
-      counts,
-      module_status: moduleStatus,
-      total_records: totalRecords,
-      modules: INSTITUTION_EXPORT_MODULES.map(({ key, title }) => ({ key, title })),
-      excluded: [
-        "contraseñas, tokens, sesiones y secretos",
-        "correos, teléfonos y documentos de identidad cifrados",
-        "IDs de usuarios de Supabase Auth y datos de autenticación",
-        "rutas, claves y objetos binarios de almacenamiento privado",
-        "direcciones IP y metadatos de red",
-      ],
-    },
+    manifest: manifestBase,
   };
   const serialized = JSON.stringify(payload);
   const bytes = Buffer.byteLength(serialized, "utf8");
   if (bytes > MAX_ARCHIVE_BYTES) return jsonError("La exportación JSON supera el límite de 50 MB. Exportá módulos CSV por separado.", 413);
   const checksum = createHash("sha256").update(serialized, "utf8").digest("hex");
-  const archive = { ...payload, manifest: { ...payload.manifest, checksum_sha256: checksum } };
+  const archive = { ...payload, manifest: { ...payload.manifest, checksum_sha256: checksum, checksum_scope: "json_payload_without_checksum_field" } };
   const { error } = await rpc.rpc("audit_institutional_analysis_export", {
     p_institution_id: ctx.institution.id,
     p_manifest: {
@@ -201,16 +236,20 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
       schema_version: archive.schema_version,
       generated_by: ctx.generatedBy,
       checksum_sha256: checksum,
+      checksum_scope: "json_payload_without_checksum_field",
       counts,
       module_status: moduleStatus,
       total_records: totalRecords,
+      not_exported: notExported,
+      completeness: "partial_by_design",
     },
   });
   if (error) return jsonError("No se pudo registrar la exportación en auditoría.", 503);
   return Response.json(archive, {
     headers: {
-      "Content-Disposition": `attachment; filename="EDUNEXA-${slug}-analisis-integral-v2.json"`,
+      "Content-Disposition": `attachment; filename="EDUNEXA-${slug}-analisis-integral-v2.2.json"`,
       "Cache-Control": "no-store",
+      "X-EDUNEXA-SHA256": checksum,
     },
   });
 }
