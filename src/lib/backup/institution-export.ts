@@ -14,6 +14,8 @@ export const INSTITUTION_EXPORT_MODULES = [
   { key: "enrollments", title: "Matrículas" },
   { key: "enrollment_events", title: "Historial de matrículas" },
   { key: "student_guardians", title: "Relaciones tutor-alumno" },
+  { key: "memberships", title: "Membresías institucionales (sin IDs de Auth)" },
+  { key: "membership_roles", title: "Roles asignados a membresías" },
   { key: "staff_assignments", title: "Asignaciones de personal" },
   { key: "administrative_records", title: "Legajos administrativos" },
   { key: "admin_documents", title: "Documentación administrativa" },
@@ -54,6 +56,7 @@ export const INSTITUTION_EXPORT_MODULES = [
   { key: "conversation_members", title: "Participantes de conversaciones" },
   { key: "messages", title: "Mensajes" },
   { key: "public_site_pages", title: "Páginas institucionales" },
+  { key: "audit_logs", title: "Auditoría institucional completa" },
   { key: "import_trace", title: "Trazabilidad de importaciones" },
 ] as const;
 
