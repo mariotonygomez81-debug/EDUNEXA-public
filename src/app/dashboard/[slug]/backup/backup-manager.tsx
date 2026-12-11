@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Download, FileArchive, FileCheck2, LoaderCircle, ShieldCheck, Upload } from "lucide-react";
 import { exportInstitutionBackup, previewInstitutionRestore, restoreInstitutionBackup } from "./actions";
+import { INSTITUTION_EXPORT_MODULES } from "@/lib/backup/institution-export";
 
 type Preview = {
   checksum: string;
@@ -27,6 +28,8 @@ type Preview = {
 export default function InstitutionBackupManager({ slug, institutionName }: { slug: string; institutionName: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<"export" | "preview" | "restore" | null>(null);
+  const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [analysisModule, setAnalysisModule] = useState<string>("students");
   const [archive, setArchive] = useState<unknown>(null);
   const [filename, setFilename] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -50,6 +53,30 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
     } catch {
       setError("No se pudo generar el backup institucional.");
     } finally { setBusy(null); }
+  }
+
+  async function downloadAnalysis(format: "json" | "csv") {
+    setAnalysisBusy(true); setError(""); setMessage("");
+    try {
+      const query = format === "csv" ? `?format=csv&module=${encodeURIComponent(analysisModule)}` : "?format=json";
+      const response = await fetch(`/api/institutions/${encodeURIComponent(slug)}/backup/export${query}`, { method: "GET", cache: "no-store" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(typeof body?.message === "string" ? body.message : "No se pudo generar la exportación integral.");
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const match = disposition.match(/filename="([^"]+)"/);
+      const filename = match?.[1] ?? `EDUNEXA-${slug}-analisis.${format}`;
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url; link.download = filename;
+      document.body.appendChild(link); link.click(); link.remove();
+      URL.revokeObjectURL(url);
+      setMessage(format === "json" ? "Exportación integral generada y registrada en auditoría." : "CSV del módulo descargado y registrado en auditoría.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo completar la exportación integral.");
+    } finally { setAnalysisBusy(false); }
   }
 
   async function inspectFile(file?: File) {
@@ -127,6 +154,23 @@ export default function InstitutionBackupManager({ slug, institutionName }: { sl
         </div>
         <p className="mt-4 text-sm leading-6 text-slate-600">Generá una copia descargable de la estructura académica, alumnos, matrículas, tutores, relaciones, asignaciones y vínculos de perfiles institucionales. El archivo incluye manifiesto y checksum SHA-256.</p>
       </header>
+
+      <section className="rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm">
+        <div className="flex items-center gap-2"><FileArchive className="h-5 w-5 text-emerald-700"/><h2 className="text-lg font-semibold text-slate-900">Exportación institucional integral de análisis</h2></div>
+        <p className="mt-2 text-sm leading-6 text-slate-600">Exporta estructura, personas, asistencia, calificaciones, aulas, tareas, entregas, devoluciones, boletines, historiales y trazabilidad. La exportación se pagina en el servidor y no modifica datos ni reemplaza el backup de recuperación.</p>
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+          <button type="button" onClick={() => void downloadAnalysis("json")} disabled={analysisBusy} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-800 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">
+            {analysisBusy ? <LoaderCircle className="h-4 w-4 animate-spin"/> : <Download className="h-4 w-4"/>} Descargar exportación integral JSON
+          </button>
+          <div className="flex flex-1 gap-2">
+            <select value={analysisModule} onChange={(event) => setAnalysisModule(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              {INSTITUTION_EXPORT_MODULES.map((module) => <option key={module.key} value={module.key}>{module.title}</option>)}
+            </select>
+            <button type="button" onClick={() => void downloadAnalysis("csv")} disabled={analysisBusy} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 disabled:opacity-50">CSV</button>
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Los CSV se descargan por módulo. Cada exportación queda registrada en la auditoría institucional. No incluye credenciales, correos, teléfonos ni archivos binarios privados.</p>
+      </section>
 
       <section className="grid gap-5 md:grid-cols-2">
         <article className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
