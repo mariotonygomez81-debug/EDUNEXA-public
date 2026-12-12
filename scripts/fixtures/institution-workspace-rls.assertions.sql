@@ -4,9 +4,10 @@
 -- Each synthetic identity sees only its own active membership and its active school.
 BEGIN;
 
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM auth.users WHERE email='teacher@edunexa.test'), true);
 SELECT set_config('request.jwt.claims', (SELECT jsonb_build_object('sub', id::text, 'role', 'authenticated', 'email', email)::text FROM auth.users WHERE email='teacher@edunexa.test'), true);
-SET LOCAL ROLE authenticated;
+
 DO $$
 BEGIN
   IF (SELECT count(*) FROM public.memberships WHERE user_id = auth.uid() AND status = 'active') <> 1 THEN
@@ -19,9 +20,10 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM auth.users WHERE email='prefect@edunexa.test'), true);
 SELECT set_config('request.jwt.claims', (SELECT jsonb_build_object('sub', id::text, 'role', 'authenticated', 'email', email)::text FROM auth.users WHERE email='prefect@edunexa.test'), true);
-SET LOCAL ROLE authenticated;
+
 DO $$
 BEGIN
   IF (SELECT count(*) FROM public.memberships WHERE user_id = auth.uid() AND status = 'active') <> 1 THEN
@@ -34,9 +36,10 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM auth.users WHERE email='student@edunexa.test'), true);
 SELECT set_config('request.jwt.claims', (SELECT jsonb_build_object('sub', id::text, 'role', 'authenticated', 'email', email)::text FROM auth.users WHERE email='student@edunexa.test'), true);
-SET LOCAL ROLE authenticated;
+
 DO $$
 BEGIN
   IF (SELECT count(*) FROM public.memberships WHERE user_id = auth.uid() AND status = 'active') <> 1 THEN
@@ -49,9 +52,10 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM auth.users WHERE email='guardian@edunexa.test'), true);
 SELECT set_config('request.jwt.claims', (SELECT jsonb_build_object('sub', id::text, 'role', 'authenticated', 'email', email)::text FROM auth.users WHERE email='guardian@edunexa.test'), true);
-SET LOCAL ROLE authenticated;
+
 DO $$
 BEGIN
   IF (SELECT count(*) FROM public.memberships WHERE user_id = auth.uid() AND status = 'active') <> 1 THEN
@@ -64,9 +68,10 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM auth.users WHERE email='director@edunexa.test'), true);
 SELECT set_config('request.jwt.claims', (SELECT jsonb_build_object('sub', id::text, 'role', 'authenticated', 'email', email)::text FROM auth.users WHERE email='director@edunexa.test'), true);
-SET LOCAL ROLE authenticated;
+
 DO $$
 BEGIN
   IF (SELECT count(*) FROM public.memberships WHERE user_id = auth.uid() AND status = 'active') <> 1 THEN
@@ -79,9 +84,10 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM auth.users WHERE email='administrative@edunexa.test'), true);
 SELECT set_config('request.jwt.claims', (SELECT jsonb_build_object('sub', id::text, 'role', 'authenticated', 'email', email)::text FROM auth.users WHERE email='administrative@edunexa.test'), true);
-SET LOCAL ROLE authenticated;
+
 DO $$
 BEGIN
   IF (SELECT count(*) FROM public.memberships WHERE user_id = auth.uid() AND status = 'active') <> 1 THEN
@@ -94,9 +100,10 @@ BEGIN
 END;
 $$;
 RESET ROLE;
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM auth.users WHERE email='institution-admin@edunexa.test'), true);
 SELECT set_config('request.jwt.claims', (SELECT jsonb_build_object('sub', id::text, 'role', 'authenticated', 'email', email)::text FROM auth.users WHERE email='institution-admin@edunexa.test'), true);
-SET LOCAL ROLE authenticated;
+
 DO $$
 BEGIN
   IF (SELECT count(*) FROM public.memberships WHERE user_id = auth.uid() AND status = 'active') <> 1 THEN
