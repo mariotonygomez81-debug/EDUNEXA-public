@@ -134,6 +134,12 @@ CREATE TABLE IF NOT EXISTS public.enrollments (
   division_id uuid,
   status text NOT NULL DEFAULT 'active'
 );
+-- Expand the minimal fallback table when the real academic schema has not
+-- created enrollments yet; the classroom workflow fixture needs student/date scope.
+ALTER TABLE public.enrollments
+  ADD COLUMN IF NOT EXISTS student_id uuid,
+  ADD COLUMN IF NOT EXISTS enrolled_on date,
+  ADD COLUMN IF NOT EXISTS ended_on date;
 CREATE TABLE IF NOT EXISTS public.attendance_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
