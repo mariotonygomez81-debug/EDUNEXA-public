@@ -8,6 +8,8 @@ SELECT id::text AS uid, email FROM auth.users WHERE email='teacher@edunexa.test'
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', :'teacher_uid', true);
 SELECT set_config('request.jwt.claims', jsonb_build_object('sub', :'teacher_uid', 'role', 'authenticated', 'email', :'teacher_email')::text, true);
+SELECT current_user AS rls_test_role, auth.uid() AS resolved_auth_uid, current_setting('request.jwt.claim.sub', true) AS jwt_sub, (SELECT count(*) FROM public.memberships) AS visible_membership_rows, (SELECT count(*) FROM public.memberships WHERE user_id = auth.uid() AND status = 'active') AS visible_self_active_memberships;
+SELECT policyname, permissive, roles, cmd, qual FROM pg_policies WHERE schemaname='public' AND tablename='memberships' ORDER BY policyname;
 
 DO $$
 BEGIN
