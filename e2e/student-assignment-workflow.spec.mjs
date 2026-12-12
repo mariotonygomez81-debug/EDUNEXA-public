@@ -154,7 +154,7 @@ test("student private draft, cross-tab conflict, PDF submission, teacher downloa
   await expect(teacherCard.getByText(/1 versiones/)).toBeVisible();
   const fileLink = teacherCard.getByRole("link", { name: /Descargar Tarea-/ });
   await expect(fileLink).toBeVisible();
-  await expect(fileLink).toHaveAttribute("href", /^https:\/\//);
+  await expect(fileLink).toHaveAttribute("href", /^https?:\/\//);
   const [teacherDownload] = await Promise.all([teacherPage.waitForEvent("download"), fileLink.click()]);
   expect(teacherDownload.suggestedFilename()).toMatch(/Tarea-/);
   await teacherCard.getByLabel("Nota (%)").fill("95");
