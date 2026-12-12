@@ -20,6 +20,11 @@ while IFS= read -r migration || [[ -n "$migration" ]]; do
     exit 1
   fi
 
+  if [[ "$migration" == "supabase/migrations/20261121233000_classroom_term_gradebook.sql" ]]; then
+    psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 \
+      -f scripts/fixtures/edunexa-ci-demo-seed.sql
+  fi
+
   psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f "$migration"
   applied=$((applied + 1))
 done < scripts/ci/edunexa-migration-order.txt

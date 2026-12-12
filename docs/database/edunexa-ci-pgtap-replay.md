@@ -46,6 +46,14 @@ Supabase local supplies its own Auth schema, `auth.users`, `auth.uid()`, and
 the platform database roles. The baseline contains no INSERT statements or
 application data.
 
+One historical migration (`20261121233000_classroom_term_gradebook.sql`) adds
+the second and third trimester periods for the demo school. The runner inserts
+only the two required synthetic parent rows (a CI-only `Colegio Demo`
+institution and its 2026 academic year) from
+`scripts/fixtures/edunexa-ci-demo-seed.sql` immediately before that migration.
+This seed is not exported from Supabase, is never applied to the hosted project,
+and contains no user or student records.
+
 ## Ordered migration replay
 
 `scripts/ci/edunexa-migration-order.txt` is a committed, deterministic replay
