@@ -93,7 +93,7 @@ begin
   ) returning id into v_id;
   return v_id;
 end;
-$function$
+$function$;
 
 
 revoke all on function private.assign_staff_to_structure_impl(uuid,uuid,text,uuid,uuid,date,date) from public,anon;

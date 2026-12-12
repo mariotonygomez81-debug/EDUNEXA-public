@@ -95,7 +95,7 @@ begin
   ) returning id into v_id;
   return v_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.assign_subject_to_course_impl(p_institution_id uuid, p_course_id uuid, p_subject_id uuid, p_weekly_hours numeric)
@@ -124,7 +124,7 @@ begin
   returning id into v_id;
   return v_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.create_course_impl(p_institution_id uuid, p_level_id uuid, p_name text, p_grade_number integer, p_shift text)
@@ -160,7 +160,7 @@ begin
   returning id into v_id;
   return v_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.create_division_impl(p_institution_id uuid, p_course_id uuid, p_academic_year_id uuid, p_campus_id uuid, p_name text, p_capacity integer)
@@ -196,7 +196,7 @@ begin
   returning id into v_id;
   return v_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.create_subject_impl(p_institution_id uuid, p_name text, p_code text)
@@ -224,7 +224,7 @@ begin
   returning id into v_id;
   return v_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.end_staff_assignment_impl(p_institution_id uuid, p_assignment_id uuid, p_ends_on date)
@@ -254,7 +254,7 @@ begin
   where id=p_assignment_id and institution_id=p_institution_id;
   return p_assignment_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.list_assignable_staff_members_impl(p_institution_id uuid)
@@ -291,7 +291,7 @@ begin
   order by 2
   limit 500;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.assign_staff_to_structure(p_institution_id uuid, p_membership_id uuid, p_assignment_type text, p_division_id uuid DEFAULT NULL::uuid, p_course_subject_id uuid DEFAULT NULL::uuid, p_starts_on date DEFAULT NULL::date, p_ends_on date DEFAULT NULL::date)
@@ -302,7 +302,7 @@ AS $function$
   select private.assign_staff_to_structure_impl(
     p_institution_id,p_membership_id,p_assignment_type,p_division_id,p_course_subject_id,p_starts_on,p_ends_on
   );
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.assign_subject_to_course(p_institution_id uuid, p_course_id uuid, p_subject_id uuid, p_weekly_hours numeric DEFAULT NULL::numeric)
@@ -311,7 +311,7 @@ CREATE OR REPLACE FUNCTION public.assign_subject_to_course(p_institution_id uuid
  SET search_path TO ''
 AS $function$
   select private.assign_subject_to_course_impl(p_institution_id,p_course_id,p_subject_id,p_weekly_hours);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.create_course(p_institution_id uuid, p_level_id uuid, p_name text, p_grade_number integer DEFAULT NULL::integer, p_shift text DEFAULT NULL::text)
@@ -320,7 +320,7 @@ CREATE OR REPLACE FUNCTION public.create_course(p_institution_id uuid, p_level_i
  SET search_path TO ''
 AS $function$
   select private.create_course_impl(p_institution_id,p_level_id,p_name,p_grade_number,p_shift);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.create_division(p_institution_id uuid, p_course_id uuid, p_academic_year_id uuid, p_campus_id uuid, p_name text, p_capacity integer)
@@ -329,7 +329,7 @@ CREATE OR REPLACE FUNCTION public.create_division(p_institution_id uuid, p_cours
  SET search_path TO ''
 AS $function$
   select private.create_division_impl(p_institution_id,p_course_id,p_academic_year_id,p_campus_id,p_name,p_capacity);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.create_subject(p_institution_id uuid, p_name text, p_code text DEFAULT NULL::text)
@@ -338,7 +338,7 @@ CREATE OR REPLACE FUNCTION public.create_subject(p_institution_id uuid, p_name t
  SET search_path TO ''
 AS $function$
   select private.create_subject_impl(p_institution_id,p_name,p_code);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.end_staff_assignment(p_institution_id uuid, p_assignment_id uuid, p_ends_on date)
@@ -347,7 +347,7 @@ CREATE OR REPLACE FUNCTION public.end_staff_assignment(p_institution_id uuid, p_
  SET search_path TO ''
 AS $function$
   select private.end_staff_assignment_impl(p_institution_id,p_assignment_id,p_ends_on);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.list_assignable_staff_members(p_institution_id uuid)
@@ -357,7 +357,7 @@ CREATE OR REPLACE FUNCTION public.list_assignable_staff_members(p_institution_id
  SET search_path TO ''
 AS $function$
   select * from private.list_assignable_staff_members_impl(p_institution_id);
-$function$
+$function$;
 
 
 revoke all on function private.list_assignable_staff_members_impl(uuid) from public,anon;

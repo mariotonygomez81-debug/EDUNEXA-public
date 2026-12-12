@@ -137,7 +137,7 @@ begin
   ) report_cards on private.can_access_student(st.id,p_institution_id,'grades.read')
   order by st.last_name,st.first_name;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.list_my_student_attendance_impl(p_institution_id uuid, p_student_id uuid, p_limit integer DEFAULT 50)
@@ -181,7 +181,7 @@ begin
   order by s.held_on desc,s.created_at desc
   limit least(greatest(coalesce(p_limit,50),1),100);
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.list_my_portal_students(p_institution_id uuid)
@@ -191,7 +191,7 @@ CREATE OR REPLACE FUNCTION public.list_my_portal_students(p_institution_id uuid)
  SET search_path TO ''
 AS $function$
   select * from private.list_my_portal_students_impl(p_institution_id);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.list_my_student_attendance(p_institution_id uuid, p_student_id uuid, p_limit integer DEFAULT 50)
@@ -203,7 +203,7 @@ AS $function$
   select * from private.list_my_student_attendance_impl(
     p_institution_id,p_student_id,p_limit
   );
-$function$
+$function$;
 
 
 revoke all on function private.list_my_portal_students_impl(uuid) from public,anon;

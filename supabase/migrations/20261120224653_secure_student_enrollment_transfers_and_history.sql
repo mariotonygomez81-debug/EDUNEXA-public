@@ -86,7 +86,7 @@ begin
   );
   return p_enrollment_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.create_student_enrollment_impl(p_institution_id uuid, p_student_id uuid, p_division_id uuid, p_enrolled_on date, p_reason text)
@@ -143,7 +143,7 @@ begin
   );
   return v_enrollment_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.list_student_enrollment_events_impl(p_institution_id uuid, p_student_id uuid)
@@ -174,7 +174,7 @@ begin
   order by ev.effective_on desc,ev.created_at desc
   limit 100;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION private.transfer_student_enrollment_impl(p_institution_id uuid, p_student_id uuid, p_new_division_id uuid, p_effective_on date, p_reason text)
@@ -247,7 +247,7 @@ begin
   );
   return v_new_enrollment_id;
 end;
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.close_student_enrollment(p_institution_id uuid, p_enrollment_id uuid, p_final_status text, p_effective_on date, p_reason text DEFAULT NULL::text)
@@ -256,7 +256,7 @@ CREATE OR REPLACE FUNCTION public.close_student_enrollment(p_institution_id uuid
  SET search_path TO ''
 AS $function$
   select private.close_student_enrollment_impl(p_institution_id,p_enrollment_id,p_final_status,p_effective_on,p_reason);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.create_student_enrollment(p_institution_id uuid, p_student_id uuid, p_division_id uuid, p_enrolled_on date DEFAULT NULL::date, p_reason text DEFAULT NULL::text)
@@ -265,7 +265,7 @@ CREATE OR REPLACE FUNCTION public.create_student_enrollment(p_institution_id uui
  SET search_path TO ''
 AS $function$
   select private.create_student_enrollment_impl(p_institution_id,p_student_id,p_division_id,p_enrolled_on,p_reason);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.list_student_enrollment_events(p_institution_id uuid, p_student_id uuid)
@@ -275,7 +275,7 @@ CREATE OR REPLACE FUNCTION public.list_student_enrollment_events(p_institution_i
  SET search_path TO ''
 AS $function$
   select * from private.list_student_enrollment_events_impl(p_institution_id,p_student_id);
-$function$
+$function$;
 
 
 CREATE OR REPLACE FUNCTION public.transfer_student_enrollment(p_institution_id uuid, p_student_id uuid, p_new_division_id uuid, p_effective_on date, p_reason text DEFAULT NULL::text)
@@ -284,7 +284,7 @@ CREATE OR REPLACE FUNCTION public.transfer_student_enrollment(p_institution_id u
  SET search_path TO ''
 AS $function$
   select private.transfer_student_enrollment_impl(p_institution_id,p_student_id,p_new_division_id,p_effective_on,p_reason);
-$function$
+$function$;
 
 
 revoke all on function private.create_student_enrollment_impl(uuid,uuid,uuid,date,text) from public,anon;
