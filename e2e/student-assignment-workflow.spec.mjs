@@ -93,7 +93,7 @@ test("student private draft, cross-tab conflict, PDF submission, teacher downloa
   await secondEditor.press("Control+End");
   await secondEditor.press("Enter");
   await secondEditor.type("Versión elegida desde segunda pestaña.");
-  await expect(secondCard.getByRole("alert")).toContainText("otra versión guardada", { timeout: 30_000 });
+  await expect(secondCard.getByRole("alert")).toContainText("Detectamos cambios guardados desde otra pestaña o dispositivo.", { timeout: 30_000 });
   await secondCard.getByRole("button", { name: "Conservar mi versión" }).click();
   await expect(secondCard.getByText(/Borrador privado sincronizado/)).toContainText("versión 3", { timeout: 30_000 });
   await secondTab.close();
