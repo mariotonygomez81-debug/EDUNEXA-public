@@ -59,6 +59,7 @@ test("two independent authenticated Superadmins govern privileges, invitations a
   const a = await signIn(browser, baseURL, process.env.E2E_SUPERADMIN_A_EMAIL, 200);
   const b = await signIn(browser, baseURL, process.env.E2E_SUPERADMIN_B_EMAIL, 200);
   const ordinary = await signIn(browser, baseURL, process.env.E2E_TARGET_EMAIL, 403);
+  const institutionalAdmin = await signIn(browser, baseURL, process.env.E2E_INSTITUTION_ADMIN_EMAIL, 403);
 
   const aCookies = await a.context.cookies(baseURL);
   const bCookies = await b.context.cookies(baseURL);
@@ -153,7 +154,7 @@ test("two independent authenticated Superadmins govern privileges, invitations a
     { institutionId: institutionOne });
   assertStatus(unauthorizedInstitutionApproval, 403, "global Superadmin without same-tenant administrator role cannot approve");
 
-  const approveInstitutionInvitation = await api(a.page,
+  const approveInstitutionInvitation = await api(institutionalAdmin.page,
     `/api/institution/administrator-invitations/${membershipOne}/approve`, "POST",
     { institutionId: institutionOne });
   assertStatus(approveInstitutionInvitation, 200, "active administrator of institution 1 approves invitation");
@@ -196,6 +197,7 @@ test("two independent authenticated Superadmins govern privileges, invitations a
   }
 
   await targetRevoked.context.close();
+  await institutionalAdmin.context.close();
   await b.context.close();
   await a.context.close();
 });

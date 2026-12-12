@@ -139,6 +139,12 @@ test("Administradores: asignación y revocación son idempotentes; membresías m
   expectStatus(changedPayload, 409, "same idempotency key with a different request body");
 
   const membershipId = first.payload.administrator.membership_id;
+  const adminRoster = await api(page, `/api/platform/institutions/${institutionOne}/administrators`);
+  expectStatus(adminRoster, 200, "institution administrator roster before revocation");
+  expect(adminRoster.payload.administrators.some((item) =>
+    item.user_id === process.env.E2E_INSTITUTION_ADMIN_USER_ID && item.status === "active"
+      && item.membership_id !== membershipId),
+  "a distinct active institutional administrator must be verified by the real administrator-list RPC before revocation");
   const wrongTenant = await api(
     page,
     `/api/platform/institutions/${institutionTwo}/administrators/${membershipId}`,

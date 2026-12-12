@@ -56,6 +56,7 @@ const entries = {
   E2E_DIRECTOR_EMAIL: identities.find(item => item.key === "DIRECTOR").email,
   E2E_ADMINISTRATIVE_EMAIL: identities.find(item => item.key === "ADMINISTRATIVE").email,
   E2E_INSTITUTION_ADMIN_EMAIL: identities.find(item => item.key === "INSTITUTION_ADMIN").email,
+  E2E_INSTITUTION_ADMIN_USER_ID: created.INSTITUTION_ADMIN,
 };
 for (const value of Object.values(entries)) {
   process.stdout.write(`::add-mask::${value}\n`);
