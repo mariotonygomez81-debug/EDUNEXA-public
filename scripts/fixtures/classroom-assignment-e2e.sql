@@ -80,7 +80,7 @@ BEGIN
   VALUES(v_student,v_institution,'E2E-0001','Alumno','Prueba','student@edunexa.test','active')
   ON CONFLICT(id) DO NOTHING;
   INSERT INTO public.enrollments(institution_id,student_id,division_id,enrolled_on,ended_on,status)
-  VALUES(v_institution,v_student,v_division,current_date-1,current_date+365,'active')
+  VALUES(v_institution,v_student,v_division,current_date-1,NULL,'active')
   ON CONFLICT DO NOTHING;
   INSERT INTO public.student_memberships(institution_id,student_id,membership_id)
   VALUES(v_institution,v_student,v_student_membership)
