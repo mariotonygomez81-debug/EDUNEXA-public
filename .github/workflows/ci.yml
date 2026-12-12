@@ -169,9 +169,9 @@ jobs:
           E2E_CLASSROOM_ID: 20000000-0000-4000-8000-000000000008
           E2E_ASSIGNMENT_TITLE: "E2E - Entrega con reintento PDF"
           E2E_STUDENT_EMAIL: student@edunexa.test
-          E2E_STUDENT_PASSWORD: \${{ env.E2E_SYNTHETIC_PASSWORD }}
+          E2E_STUDENT_PASSWORD: ${{ env.E2E_SYNTHETIC_PASSWORD }}
           E2E_TEACHER_EMAIL: teacher@edunexa.test
-          E2E_TEACHER_PASSWORD: \${{ env.E2E_SYNTHETIC_PASSWORD }}
+          E2E_TEACHER_PASSWORD: ${{ env.E2E_SYNTHETIC_PASSWORD }}
           E2E_SKIP_NOTIFICATION_ASSERTIONS: "true"
         run: npx playwright test --config=e2e/classroom-local-playwright.config.mjs
 

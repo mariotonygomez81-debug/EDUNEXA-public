@@ -5,7 +5,9 @@ const required = [
   "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
 ];
 for (const name of required) {
-  if (!process.env[name]) throw new Error(\`Missing local classroom E2E environment variable: \${name}\`);
+  if (!process.env[name]) {
+    throw new Error("Missing local classroom E2E environment variable: " + name);
+  }
 }
 
 export default defineConfig({
