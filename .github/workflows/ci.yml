@@ -151,6 +151,8 @@ jobs:
 
       - name: Seed synthetic institutions and same-tenant administrator membership
         run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f scripts/fixtures/superadmin-authenticated-e2e.sql
+      - name: Seed isolated classroom teacher and student workflow
+        run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f scripts/fixtures/classroom-assignment-e2e.sql
 
       - name: Build application against disposable local Supabase
         run: npm run build
@@ -159,6 +161,22 @@ jobs:
         env:
           CI: "true"
         run: npx playwright test --config=e2e/superadmin-local-playwright.config.mjs
+
+      - name: Run isolated student-to-teacher classroom workflow E2E
+        env:
+          CI: "true"
+          E2E_INSTITUTION_SLUG: edunexa-e2e-uno
+          E2E_CLASSROOM_ID: 20000000-0000-4000-8000-000000000008
+          E2E_ASSIGNMENT_TITLE: "E2E - Entrega con reintento PDF"
+          E2E_STUDENT_EMAIL: student@edunexa.test
+          E2E_STUDENT_PASSWORD: \${{ env.E2E_SYNTHETIC_PASSWORD }}
+          E2E_TEACHER_EMAIL: teacher@edunexa.test
+          E2E_TEACHER_PASSWORD: \${{ env.E2E_SYNTHETIC_PASSWORD }}
+          E2E_SKIP_NOTIFICATION_ASSERTIONS: "true"
+        run: npx playwright test --config=e2e/classroom-local-playwright.config.mjs
+
+      - name: Verify classroom submission persistence in disposable PostgreSQL
+        run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f scripts/fixtures/classroom-assignment-e2e.assertions.sql
 
       - name: Stop disposable local Supabase stack
         if: always()

@@ -47,6 +47,8 @@ const entries = {
   E2E_TARGET_EMAIL: identities[2].email,
   E2E_TARGET_USER_ID: created.TARGET,
   E2E_SYNTHETIC_PASSWORD: password,
+  E2E_TEACHER_PASSWORD: password,
+  E2E_STUDENT_PASSWORD: password,
   E2E_TEACHER_EMAIL: identities.find(item => item.key === "TEACHER").email,
   E2E_PREFECT_EMAIL: identities.find(item => item.key === "PREFECT").email,
   E2E_STUDENT_EMAIL: identities.find(item => item.key === "STUDENT").email,
