@@ -86,6 +86,7 @@ test("Instituciones: alta, edición y ciclo de suspensión/reactivación desde e
 test("Administradores: invitación, aprobación por tenant y separación de padrones", async ({ browser }) => {
   const a = await signIn(browser, process.env.E2E_SUPERADMIN_A_EMAIL);
   const b = await signIn(browser, process.env.E2E_SUPERADMIN_B_EMAIL);
+  const schoolAdmin = await signIn(browser, process.env.E2E_INSTITUTION_ADMIN_EMAIL, 403);
   await a.page.goto("/dashboard/platform/administrators");
   await expect(a.page.getByRole("heading", { name: "Administradores de colegios" })).toBeVisible();
   const institutionPicker = a.page.getByLabel("Institución");
@@ -119,7 +120,7 @@ test("Administradores: invitación, aprobación por tenant y separación de padr
   assertStatus(deniedApproval, 403, "global Superadmin without institution membership cannot approve institution one");
 
   const approved = await api(
-    a.page,
+    schoolAdmin.page,
     `/api/institution/administrator-invitations/${invitationOne.membership_id}/approve`,
     "POST",
     { institutionId: institutionOne },
@@ -143,13 +144,14 @@ test("Administradores: invitación, aprobación por tenant y separación de padr
   expect(invitationTwo?.membership_id).toBeTruthy();
 
   const crossTenantApproval = await api(
-    a.page,
+    schoolAdmin.page,
     `/api/institution/administrator-invitations/${invitationTwo.membership_id}/approve`,
     "POST",
     { institutionId: institutionTwo },
   );
   assertStatus(crossTenantApproval, 403, "institution one administrator cannot approve institution two invitation");
 
+  await schoolAdmin.context.close();
   await b.context.close();
   await a.context.close();
 });
