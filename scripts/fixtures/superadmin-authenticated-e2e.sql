@@ -157,8 +157,8 @@ CREATE TABLE IF NOT EXISTS public.classroom_members (
   member_role text NOT NULL CHECK (member_role IN ('teacher','student','guardian')),
   joined_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (classroom_id, membership_id),
-  FOREIGN KEY (classroom_id, institution_id)
-    REFERENCES public.virtual_classrooms(id, institution_id) ON DELETE CASCADE,
+  FOREIGN KEY (classroom_id)
+    REFERENCES public.virtual_classrooms(id) ON DELETE CASCADE,
   FOREIGN KEY (membership_id, institution_id)
     REFERENCES public.memberships(id, institution_id) ON DELETE CASCADE
 );
