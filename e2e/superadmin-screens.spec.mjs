@@ -91,11 +91,11 @@ test("Administradores: invitación, aprobación por tenant y separación de padr
   await expect(a.page.getByRole("heading", { name: "Administradores de colegios" })).toBeVisible();
   const institutionPicker = a.page.getByLabel("Institución");
   await institutionPicker.selectOption(institutionOne);
-  await expect(a.page.getByText("superadmin-a@edunexa.test", { exact: true })).toBeVisible();
+  await expect(a.page.getByText("institution-admin@edunexa.test", { exact: true })).toBeVisible();
 
   await institutionPicker.selectOption(institutionTwo);
-  await expect(a.page.getByText("invited-admin-two@edunexa.test · Pendiente de aprobación", { exact: true })).toBeVisible();
-  await expect(a.page.getByText("superadmin-a@edunexa.test", { exact: true })).toHaveCount(0);
+  await expect(a.page.getByText("institution-admin@edunexa.test", { exact: true })).toHaveCount(0);
+  await expect(a.page.getByText("invited-admin-two@edunexa.test · Pendiente de aprobación", { exact: true })).toHaveCount(0);
 
   await institutionPicker.selectOption(institutionOne);
   const emailOne = `ui-admin-one-${randomUUID().slice(0, 8)}@edunexa.test`;

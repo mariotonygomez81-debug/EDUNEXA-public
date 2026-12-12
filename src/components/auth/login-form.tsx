@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, ShieldCheck, Headphones, BookOpen, Users, ChartNoAxesCombined, GraduationCap } from "lucide-react";
 
@@ -49,7 +49,6 @@ function NetworkGlobe() {
 }
 
 export default function LoginForm() {
-  const router = useRouter();
   const search = useSearchParams();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -71,6 +70,8 @@ export default function LoginForm() {
       const normalizedEmail = email.trim().toLowerCase();
       const { error } = await supabase.auth.signInWithPassword({ email: normalizedEmail, password });
       if (error) throw error;
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !session) throw new Error("La sesión autenticada no quedó disponible para abrir el espacio institucional.");
 
       if (normalizedEmail === "mario.tony.gomez81@gmail.com") {
         const bootstrapResponse = await fetch("/api/platform/bootstrap", { method: "POST" });
@@ -78,11 +79,10 @@ export default function LoginForm() {
         if (!bootstrapResponse.ok) {
           throw new Error(bootstrapResult.error ?? "No se pudo completar la habilitación del Superadministrador.");
         }
-        router.replace("/dashboard/platform");
+        window.location.assign("/dashboard/platform");
       } else {
-        router.replace("/dashboard");
+        window.location.assign("/dashboard");
       }
-      router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : (isEnglish ? "We could not sign you in. Check your details and try again." : "No pudimos iniciar sesión. Revisá tus datos e intentá nuevamente."));
     } finally {

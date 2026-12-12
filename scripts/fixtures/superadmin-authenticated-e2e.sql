@@ -14,41 +14,6 @@ ON CONFLICT (id) DO UPDATE SET
   status = EXCLUDED.status;
 
 
--- The full migration replay may leave the institutional role catalog empty in a fresh CI database.
--- Seed only the required role; never create a fake Superadmin membership or platform role.
-INSERT INTO public.roles (key, name)
-VALUES ('institution_admin', 'Administrador institucional')
-ON CONFLICT (key) DO NOTHING;
-DO $$
-DECLARE
-  v_admin_user uuid;
-  v_role_id uuid;
-  v_membership_id uuid;
-BEGIN
-  SELECT id INTO v_admin_user
-  FROM auth.users
-  WHERE email = 'superadmin-a@edunexa.test';
-
-  SELECT id INTO v_role_id
-  FROM public.roles
-  WHERE key = 'institution_admin';
-
-  IF v_admin_user IS NULL OR v_role_id IS NULL THEN
-    RAISE EXCEPTION 'Synthetic Superadmin or institution_admin role is missing';
-  END IF;
-
-  INSERT INTO public.memberships (institution_id, user_id, status)
-  VALUES ('10000000-0000-4000-8000-000000000001', v_admin_user, 'active')
-  ON CONFLICT (institution_id, user_id)
-  DO UPDATE SET status = 'active'
-  RETURNING id INTO v_membership_id;
-
-  INSERT INTO public.membership_roles (membership_id, institution_id, role_id)
-  VALUES (v_membership_id, '10000000-0000-4000-8000-000000000001', v_role_id)
-  ON CONFLICT DO NOTHING;
-END;
-$$;
-
 SELECT 'PASS: local-only Superadmin HTTP E2E tenant fixtures seeded' AS result;
 
 
