@@ -1,4 +1,4 @@
-\\set ON_ERROR_STOP on
+\set ON_ERROR_STOP on
 
 -- Verify the exact SELECTs used by /dashboard while running as authenticated.
 -- Each synthetic identity sees only its own active membership and its active school.
