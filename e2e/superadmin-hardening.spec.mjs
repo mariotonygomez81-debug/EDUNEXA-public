@@ -7,7 +7,9 @@ const targetUserId = process.env.E2E_TARGET_USER_ID;
 const password = process.env.E2E_SYNTHETIC_PASSWORD;
 
 async function api(page, path, method = "GET", body = null, extraHeaders = {}) {
-  const headers = { ...extraHeaders };
+  // APIRequestContext does not synthesize a browser Origin header. Preserve the
+  // same-origin write protection by sending the actual local app origin explicitly.
+  const headers = { Origin: new URL(page.url()).origin, ...extraHeaders };
   if (body !== null) headers["Content-Type"] = "application/json";
   if (method !== "GET" && !Object.keys(headers).some((key) => key.toLowerCase() === "idempotency-key")) {
     headers["Idempotency-Key"] = randomUUID();
