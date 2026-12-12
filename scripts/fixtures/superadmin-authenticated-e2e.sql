@@ -109,6 +109,14 @@ CREATE TABLE IF NOT EXISTS public.students (
   institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
   status text NOT NULL DEFAULT 'active'
 );
+-- The Superadmin fixture may create this minimal fallback table before the
+-- classroom workflow fixture runs. CREATE TABLE IF NOT EXISTS does not widen an
+-- existing table, so add the academic identity columns required by real workflows.
+ALTER TABLE public.students
+  ADD COLUMN IF NOT EXISTS student_number text,
+  ADD COLUMN IF NOT EXISTS first_name text,
+  ADD COLUMN IF NOT EXISTS last_name text,
+  ADD COLUMN IF NOT EXISTS email text;
 CREATE TABLE IF NOT EXISTS public.courses (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
