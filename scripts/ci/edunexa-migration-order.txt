@@ -1,5 +1,5 @@
 # Ordered migration replay for disposable CI only.
-# 239 hosted migration versions (including both branding revisions) plus 10 branch-only migrations.
+# 239 hosted migration versions (including both branding revisions) plus 12 branch-only migrations.
 # No remote connection is used by the runner.
 supabase/migrations/20261120024755_academic_core_and_learning_modules.sql
 supabase/migrations/20261120024857_secure_sensitive_tables_and_fk_indexes.sql
@@ -250,3 +250,5 @@ supabase/migrations/20261211195000_allow_feedback_only_classroom_submission_revi
 supabase/migrations/20261211200000_classroom_assignment_assessment_sync.sql
 supabase/migrations/20261211201000_report_card_snapshot_v3.sql
 supabase/migrations/20261211202000_extend_institution_backup_restore_classroom_assessments.sql
+supabase/migrations/20261212100000_self_scoped_institution_workspace_reads.sql
+supabase/migrations/20261212110000_revoke_institution_admin_with_ended_status.sql
