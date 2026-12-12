@@ -7,21 +7,18 @@ const targetUserId = process.env.E2E_TARGET_USER_ID;
 const password = process.env.E2E_SYNTHETIC_PASSWORD;
 
 async function api(page, path, method = "GET", body = null, extraHeaders = {}) {
-  return page.evaluate(async ({ path, method, body, extraHeaders }) => {
-    const headers = new Headers(extraHeaders);
-    if (body !== null) headers.set("Content-Type", "application/json");
-    if (method !== "GET" && !headers.has("Idempotency-Key")) headers.set("Idempotency-Key", crypto.randomUUID());
-    const response = await fetch(path, {
-      method,
-      credentials: "same-origin",
-      headers,
-      ...(body === null ? {} : { body: JSON.stringify(body) }),
-    });
-    return {
-      status: response.status,
-      payload: await response.json().catch(() => ({})),
-    };
-  }, { path, method, body, extraHeaders });
+  const headers = { ...extraHeaders };
+  if (body !== null) headers["Content-Type"] = "application/json";
+  if (method !== "GET" && !Object.keys(headers).some((key) => key.toLowerCase() === "idempotency-key")) {
+    headers["Idempotency-Key"] = randomUUID();
+  }
+  const url = new URL(path, page.url()).toString();
+  const response = await page.context().request.fetch(url, {
+    method,
+    headers,
+    ...(body === null ? {} : { data: body }),
+  });
+  return { status: response.status(), payload: await response.json().catch(() => ({})) };
 }
 
 async function signIn(browser, email, expectedStatus = 200) {

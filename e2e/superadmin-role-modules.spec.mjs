@@ -38,10 +38,8 @@ test("seven institutional identities authenticate and open only their assigned m
     expect(moduleResponse?.status(), `${profile.label} module must resolve over authenticated HTTP`).toBe(200);
     await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
 
-    const superadminApi = await page.evaluate(async () => {
-      const response = await fetch("/api/platform/superadmins", { credentials: "same-origin" });
-      return response.status;
-    });
+    const superadminResponse = await context.request.get(new URL("/api/platform/superadmins", baseURL).toString());
+    const superadminApi = superadminResponse.status();
     expect(superadminApi, `${profile.label} must not inherit global Superadmin access`).toBe(403);
     await context.close();
   }
