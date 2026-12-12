@@ -13,6 +13,12 @@ ON CONFLICT (id) DO UPDATE SET
   slug = EXCLUDED.slug,
   status = EXCLUDED.status;
 
+
+-- The full migration replay may leave the institutional role catalog empty in a fresh CI database.
+-- Seed only the required role; never create a fake Superadmin membership or platform role.
+INSERT INTO public.roles (key, name)
+VALUES ('institution_admin', 'Administrador institucional')
+ON CONFLICT (key) DO NOTHING;
 DO $$
 DECLARE
   v_admin_user uuid;
