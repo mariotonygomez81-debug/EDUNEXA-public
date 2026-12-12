@@ -115,7 +115,7 @@ jobs:
       - name: Reset disposable local Supabase database (migration replay disabled)
         run: npx --yes supabase@2.34.3 db reset --local
 
-      - name: Replay complete 249-migration schema for isolated browser E2E
+      - name: Replay complete 250-migration schema for isolated browser E2E
         env:
           SUPABASE_DB_URL: ${{ env.SUPABASE_DB_URL }}
           EDUNEXA_SKIP_PGTAP: "true"
