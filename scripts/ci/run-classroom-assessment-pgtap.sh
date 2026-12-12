@@ -34,6 +34,11 @@ if [[ "$applied" -ne 249 ]]; then
   exit 1
 fi
 
+if [[ "${EDUNEXA_SKIP_PGTAP:-false}" == "true" ]]; then
+  echo "PASS: 249 ordered migrations replayed for isolated browser E2E (pgTAP run in separate job)."
+  exit 0
+fi
+
 psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 \
   -c "CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;"
 
