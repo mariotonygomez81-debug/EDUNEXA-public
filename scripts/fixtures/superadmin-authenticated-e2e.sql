@@ -147,6 +147,21 @@ ALTER TABLE public.virtual_classrooms
   ADD COLUMN IF NOT EXISTS description text,
   ADD COLUMN IF NOT EXISTS created_by uuid,
   ADD COLUMN IF NOT EXISTS owner_membership_id uuid;
+-- The academic migration creates classroom_members, but the Superadmin
+-- control-plane fixture can run against a reduced schema. Supply the minimal
+-- tenant-scoped join table only when it is absent.
+CREATE TABLE IF NOT EXISTS public.classroom_members (
+  classroom_id uuid NOT NULL,
+  institution_id uuid NOT NULL,
+  membership_id uuid NOT NULL,
+  member_role text NOT NULL CHECK (member_role IN ('teacher','student','guardian')),
+  joined_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (classroom_id, membership_id),
+  FOREIGN KEY (classroom_id, institution_id)
+    REFERENCES public.virtual_classrooms(id, institution_id) ON DELETE CASCADE,
+  FOREIGN KEY (membership_id, institution_id)
+    REFERENCES public.memberships(id, institution_id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS public.attendance_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
