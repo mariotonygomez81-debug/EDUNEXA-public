@@ -128,6 +128,8 @@ jobs:
         run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f scripts/fixtures/superadmin-authenticated-e2e.sql
       - name: Seed isolated classroom teacher and student workflow
         run: psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f scripts/fixtures/classroom-assignment-e2e.sql
+      - name: Verify self-scoped workspace RLS for seven synthetic profiles
+        run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f scripts/fixtures/institution-workspace-rls.assertions.sql
 
       - name: Build application against disposable local Supabase
         run: npm run build

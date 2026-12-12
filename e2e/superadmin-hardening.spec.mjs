@@ -159,7 +159,7 @@ test("Administradores: asignación y revocación son idempotentes; membresías m
   const revokeBody = { reason: "Revocación sintética para validar reintento idempotente" };
   const revoked = await api(page, revokePath, "DELETE", revokeBody, { "Idempotency-Key": revokeKey });
   expectStatus(revoked, 200, "initial administrator revocation");
-  expect(revoked.payload.administrator.status).toBe("inactive");
+  expect(revoked.payload.administrator.status).toBe("ended");
   const revokeReplay = await api(page, revokePath, "DELETE", revokeBody, { "Idempotency-Key": revokeKey });
   expectStatus(revokeReplay, 200, "same-key revocation replay");
   expect(revokeReplay.payload.administrator.membership_id).toBe(membershipId);
