@@ -272,7 +272,7 @@ const workspaceClassroomDetail = read("../src/app/dashboard/[slug]/classroom/[cl
 const workspaceClassroomActions = read("../src/app/dashboard/[slug]/classroom/[classroomId]/actions.ts");
 const workspaceFixture = read("../scripts/fixtures/superadmin-control-plane-postgres.sql");
 const workspaceWorkflow = read("../.github/workflows/ci.yml");
-assert.ok(workspaceWorkflow.includes("20261201120000_superadmin_full_institution_workspace.sql"), "Authenticated local Supabase E2E must apply the institutional workspace migration before browser tests");
+assert.ok(workspaceWorkflow.includes("db reset --local"), "Authenticated local Supabase E2E must replay the complete ordered migration schema before browser tests");
 
 assert.ok(workspaceMigration.includes("platform_resolve_institution_workspace_by_slug"));
 assert.ok(workspaceMigration.includes("p_permission_key = any (array["), "Superadmin workspace permissions must use an explicit allowlist");
