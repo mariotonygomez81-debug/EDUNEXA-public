@@ -30,10 +30,10 @@ async function signIn(browser, email, expectedStatus = 200) {
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
   await page.getByRole("button", { name: "Ingresar", exact: true }).click();
-  await expect(page).toHaveURL(
-    expectedStatus === 200 ? /\\/dashboard\\/platform(?:\\/|$)/ : /\\/dashboard(?:\\/|$)/,
-    { timeout: 30_000 },
-  );
+  await expect.poll(async () => new URL(page.url()).pathname, {
+    timeout: 30_000,
+    message: `Auth identity ${email} must finish its role-specific dashboard redirect`,
+  }).toContain(expectedStatus === 200 ? "/dashboard/platform" : "/dashboard");
   await expect.poll(async () => (await api(page, "/api/platform/superadmins")).status, {
     message: `Auth identity ${email} must be checked by the real platform API`,
     timeout: 30_000,
