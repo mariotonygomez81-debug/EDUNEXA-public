@@ -100,3 +100,8 @@ grades.
 They do not yet replace behavioral integration tests that create synthetic
 institutions, assignments, submissions, and grade changes and exercise the
 full transaction path end to end.
+
+The clean replay also exercises historical follow-up migrations against the
+actual ordered branch history. The Secretary student-read migration is
+idempotent because the earlier division-scope hardening migration already
+contains the Secretary role in the shared student-access allowlist.
