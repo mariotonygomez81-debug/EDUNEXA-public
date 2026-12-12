@@ -124,13 +124,30 @@ test("student private draft, cross-tab conflict, PDF submission, teacher downloa
   expect(pdf.getPageCount()).toBeGreaterThan(1);
   await preview.getByRole("button", { name: "Cerrar vista previa" }).click();
 
+  // Force the first storage upload to fail after the submission text has persisted.
+  // Retrying must complete the existing submission, not submit the text a second time.
+  let failedFirstPdfUpload = false;
+  const failFirstPdfUpload = async (route) => {
+    if (!failedFirstPdfUpload) {
+      failedFirstPdfUpload = true;
+      await route.abort("failed");
+      return;
+    }
+    await route.continue();
+  };
+  await studentPage.route("**/storage/v1/object/classroom-files/**", failFirstPdfUpload);
   await restoredCard.getByRole("button", { name: /Entregar tarea en PDF|Actualizar entrega y PDF/ }).click();
+  await expect(restoredCard.getByText(/falló la carga del PDF/)).toBeVisible({ timeout: 60_000 });
+  await expect(restoredCard.getByRole("button", { name: "Completar PDF de la entrega" })).toBeVisible();
+  await restoredCard.getByRole("button", { name: "Completar PDF de la entrega" }).click();
   await expect(restoredCard.getByText("¡Tarea entregada! El documento PDF quedó adjunto para tu docente.")).toBeVisible({ timeout: 60_000 });
+  await studentPage.unroute("**/storage/v1/object/classroom-files/**", failFirstPdfUpload);
   await teacherPage.reload();
 
   const teacherCard = assignmentCard(teacherPage);
   await expect(teacherCard.getByText("Seguimiento y corrección")).toBeVisible();
   await teacherCard.getByText("Ver trabajo, calificar y devolver").click();
+  await expect(teacherCard.getByText(/1 versiones/)).toBeVisible();
   const fileLink = teacherCard.getByRole("link", { name: /Descargar Tarea-/ });
   await expect(fileLink).toBeVisible();
   await expect(fileLink).toHaveAttribute("href", /^https:\/\//);

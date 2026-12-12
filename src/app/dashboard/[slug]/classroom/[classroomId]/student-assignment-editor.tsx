@@ -64,6 +64,7 @@ type Props = {
   assignmentTitle: string;
   existingSubmissionId?: string;
   initialBody?: string | null;
+  hasSubmissionFile?: boolean;
   locked?: boolean;
 };
 
@@ -208,7 +209,7 @@ async function createTaskPdf(title: string, body: string, header = "", footer = 
 }
 
 export default function StudentAssignmentEditor({
-  slug, classroomId, assignmentId, assignmentTitle, existingSubmissionId, initialBody, locked = false,
+  slug, classroomId, assignmentId, assignmentTitle, existingSubmissionId, initialBody, hasSubmissionFile = false, locked = false,
 }: Props) {
   const editorRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -414,14 +415,23 @@ export default function StudentAssignmentEditor({
       formData.set("classroom_id", classroomId);
       formData.set("assignment_id", assignmentId);
       formData.set("body", body);
-      const result = await submitClassroomAssignment(formData);
-      if (!result.ok || !result.submissionId) throw new Error(result.message || "No se pudo registrar la entrega.");
+      // If the response was already persisted but its PDF upload failed, reuse that
+      // submission instead of updating submitted_at and creating a false revision.
+      const canCompleteExistingSubmission = Boolean(
+        existingSubmissionId && !hasSubmissionFile && body === (initialBody ?? ""),
+      );
+      let submissionId = canCompleteExistingSubmission ? existingSubmissionId : undefined;
+      if (!submissionId) {
+        const result = await submitClassroomAssignment(formData);
+        if (!result.ok || !result.submissionId) throw new Error(result.message || "No se pudo registrar la entrega.");
+        submissionId = result.submissionId;
+      }
 
       const supabase = createClient();
       const fileName = "Tarea-" + assignmentTitle.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").slice(0, 55) + ".pdf";
       const { data: intentRows, error: intentError } = await supabase.rpc("create_classroom_file_upload_intent", {
         p_material_id: null,
-        p_submission_id: result.submissionId,
+        p_submission_id: submissionId,
         p_original_filename: fileName,
         p_mime_type: "application/pdf",
         p_byte_size: pdfBlob.size,
@@ -519,7 +529,7 @@ export default function StudentAssignmentEditor({
         {locked ? <p className="mt-2 text-xs text-amber-700">Esta entrega ya tiene calificación y no puede modificarse.</p> : null}
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button type="button" onClick={downloadPdf} disabled={busy || locked} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><Eye size={16}/> Vista previa PDF</button>
-          <button type="button" onClick={submit} disabled={busy || locked || saved} className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-400">{busy ? <LoaderCircle className="animate-spin" size={17}/> : saved ? <CheckCircle2 size={17}/> : <Send size={16}/>} {busy ? "Preparando y entregando..." : saved ? "Entrega realizada" : existingSubmissionId ? "Actualizar entrega y PDF" : "Entregar tarea en PDF"}</button>
+          <button type="button" onClick={submit} disabled={busy || locked || saved} className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-700 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-violet-800 disabled:cursor-not-allowed disabled:bg-slate-400">{busy ? <LoaderCircle className="animate-spin" size={17}/> : saved ? <CheckCircle2 size={17}/> : <Send size={16}/>} {busy ? "Preparando y entregando..." : saved ? "Entrega realizada" : existingSubmissionId && !hasSubmissionFile ? "Completar PDF de la entrega" : existingSubmissionId ? "Actualizar entrega y PDF" : "Entregar tarea en PDF"}</button>
         </div>
         {message ? <p role="status" aria-live="polite" className="mt-3 rounded-xl bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-700">{message}</p> : null}
         <p className="mt-3 flex items-center gap-2 text-[11px] leading-5 text-slate-500"><Save size={13}/>{draftStatus}. El borrador se guarda de forma privada en tu cuenta; la copia local funciona como respaldo.</p>
