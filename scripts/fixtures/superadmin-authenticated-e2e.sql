@@ -159,8 +159,10 @@ CREATE TABLE IF NOT EXISTS public.classroom_members (
   PRIMARY KEY (classroom_id, membership_id),
   FOREIGN KEY (classroom_id)
     REFERENCES public.virtual_classrooms(id) ON DELETE CASCADE,
-  FOREIGN KEY (membership_id, institution_id)
-    REFERENCES public.memberships(id, institution_id) ON DELETE CASCADE
+  FOREIGN KEY (membership_id)
+    REFERENCES public.memberships(id) ON DELETE CASCADE,
+  FOREIGN KEY (institution_id)
+    REFERENCES public.institutions(id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS public.attendance_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
