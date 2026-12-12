@@ -140,6 +140,13 @@ ALTER TABLE public.enrollments
   ADD COLUMN IF NOT EXISTS student_id uuid,
   ADD COLUMN IF NOT EXISTS enrolled_on date,
   ADD COLUMN IF NOT EXISTS ended_on date;
+-- Earlier Superadmin fixtures can leave a minimal virtual classroom table in
+-- place; widen it to the columns consumed by the classroom workflow fixture.
+ALTER TABLE public.virtual_classrooms
+  ADD COLUMN IF NOT EXISTS title text,
+  ADD COLUMN IF NOT EXISTS description text,
+  ADD COLUMN IF NOT EXISTS created_by uuid,
+  ADD COLUMN IF NOT EXISTS owner_membership_id uuid;
 CREATE TABLE IF NOT EXISTS public.attendance_sessions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   institution_id uuid NOT NULL REFERENCES public.institutions(id) ON DELETE CASCADE,
