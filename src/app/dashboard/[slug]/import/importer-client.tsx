@@ -22,7 +22,52 @@ const defs:Def[]=[
 {key:"asignaciones_personal_propuesta",file:"asignaciones_personal_propuesta.csv",label:"Asignaciones de personal",detail:"Propuestas que requieren membresías activas.",stage:"6 · Relaciones",permission:"institution.manage",required:["staff_external_id","assignment_type","course_code"],unique:"staff_external_id+assignment_type+course_code+division_code+subject_code"},
 {key:"personas_resumen",file:"personas_resumen.csv",label:"Padrón consolidado",detail:"Solo referencia; no duplica entidades.",stage:"Referencia",permission:"none",required:["external_id","tipo","first_name","last_name"],unique:"external_id"}
 ];
-function parseCsv(s:string):Row[]{const matrix:string[][]=[];let row:string[]=[],cell="",quoted=false;for(let i=0;i<s.length;i++){const c=s[i];if(c==='"'){if(quoted&&s[i+1]==='"'){cell+='"';i++;}else quoted=!quoted;}else if(c===","&&!quoted){row.push(cell);cell="";}else if((c==="\n"||c==="\r")&&!quoted){if(c==="\r"&&s[i+1]==="\n")i++;row.push(cell);if(row.some(v=>v.trim()))matrix.push(row);row=[];cell="";}else cell+=c;}row.push(cell);if(row.some(v=>v.trim()))matrix.push(row);if(!matrix.length)return[];const headers=matrix[0].map(v=>v.replace(/^\uFEFF/,"").trim());return matrix.slice(1).map(r=>Object.fromEntries(headers.map((h,i)=>[h,(r[i]??"").trim()])));}
+function parseCsv(s:string):Row[]{
+ const firstRecord=(input:string)=>{
+  let quoted=false,commas=0,semicolons=0;
+  for(let i=0;i<input.length;i++){
+   const char=input[i];
+   if(char==='"'){if(quoted&&input[i+1]==='"'){i++;}else quoted=!quoted;}
+   else if(!quoted&&(char==="\\n"||char==="\\r"))break;
+   else if(!quoted&&char===",")commas++;
+   else if(!quoted&&char===";")semicolons++;
+  }
+  return semicolons>commas?";":",";
+ };
+ const delimiter=firstRecord(s),matrix:string[][]=[];
+ let row:string[]=[],cell="",quoted=false,fieldStart=true;
+ for(let i=0;i<s.length;i++){
+  const char=s[i];
+  if(char==='"'){
+   if(quoted&&s[i+1]==='"'){cell+='"';i++;}
+   else if(quoted){quoted=false;}
+   else if(fieldStart){quoted=true;fieldStart=false;}
+   else throw new Error("CSV inválido: comillas fuera de lugar en el carácter "+(i+1)+".");
+  }else if(char===delimiter&&!quoted){
+   row.push(cell);cell="";fieldStart=true;
+  }else if((char==="\\n"||char==="\\r")&&!quoted){
+   if(char==="\\r"&&s[i+1]==="\\n")i++;
+   row.push(cell);
+   if(row.some(value=>value.trim()))matrix.push(row);
+   row=[];cell="";fieldStart=true;
+  }else{
+   cell+=char;
+   if(!/\\s/.test(char))fieldStart=false;
+  }
+ }
+ if(quoted)throw new Error("CSV inválido: hay un campo entre comillas que no se cerró.");
+ row.push(cell);
+ if(row.some(value=>value.trim()))matrix.push(row);
+ if(!matrix.length)return[];
+ const headers=matrix[0].map(value=>value.replace(/^\\uFEFF/,"").trim().toLowerCase().replace(/\\s+/g,"_"));
+ if(headers.some(header=>!header))throw new Error("CSV inválido: hay una columna sin nombre en el encabezado.");
+ const duplicates=headers.filter((header,index)=>headers.indexOf(header)!==index);
+ if(duplicates.length)throw new Error("CSV inválido: encabezado duplicado ("+[...new Set(duplicates)].join(", ")+").");
+ return matrix.slice(1).map((values,index)=>{
+  if(values.length>headers.length&&values.slice(headers.length).some(value=>value.trim()))throw new Error("CSV inválido: la fila "+(index+2)+" contiene más columnas que el encabezado.");
+  return Object.fromEntries(headers.map((header,column)=>[header,(values[column]??"").trim()]));
+ });
+}
 const uniqueKey=(r:Row,key:string)=>key.split("+").map(k=>r[k]??"").join("|").toLowerCase();
 const recoveryKey=(d:Def,r:Row)=>((d.key==="personal_institucional"||d.key==="tutores")?(r.external_id||r.email||""):uniqueKey(r,d.unique)).toLowerCase();
 export default function InstitutionalImporter({slug,permissions,academicYears,readOnly=false,continueHref}:{slug:string;permissions:string[];academicYears:{id:string;name:string;status:string;starts_on:string}[];readOnly?:boolean;continueHref?:string}){
