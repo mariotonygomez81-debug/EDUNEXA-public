@@ -134,7 +134,7 @@ Deno.serve(async (req: Request) => {
       const roleKey = clean(body.role_key, 40);
       const subprofile = clean(body.director_subprofile, 40);
       const studentId = clean(body.student_id, 80);
-      if (!/^[^\\s@]+@[^\\s@]+\\.test$/.test(email) || firstName.length < 2 ||
+      if (!/^[^\s@]+@[^\s@]+\.test$/.test(email) || firstName.length < 2 ||
         lastName.length < 2 || !externalId || reason.length < 12 ||
         !allowedRoles.has(roleKey) ||
         (roleKey === "director" && !directorSubprofiles.has(subprofile)) ||
