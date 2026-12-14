@@ -59,4 +59,4 @@ if [[ "$passed" -ne 32 ]] || ! grep -Fxq '1..32' "$tap_output"; then
   exit 1
 fi
 
-echo "PASS: 252 ordered migrations replayed and all 29 pgTAP assertions passed."
+echo "PASS: 252 ordered migrations replayed and all 32 pgTAP assertions passed."

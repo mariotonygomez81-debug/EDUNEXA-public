@@ -182,7 +182,7 @@ jobs:
           echo "SUPABASE_DB_URL=$DB_URL" >> "$GITHUB_ENV"
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
-      - name: Replay the full ordered schema and run 29 pgTAP assertions
+      - name: Replay the full ordered schema and run 32 pgTAP assertions
         run: bash scripts/ci/run-classroom-assessment-pgtap.sh
       - name: Stop disposable local Supabase stack
         if: always()
