@@ -28,6 +28,8 @@ export default async function InstitutionalImportPage({params}:{params:Promise<{
   available=["institution.manage","students.manage","memberships.manage"].filter(p=>permissions.has(p));
  }
  if(!available.length) redirect(isSuperadmin?"/dashboard/platform":"/dashboard/"+slug);
+ const {data:academicYearsData}=await supabase.from("academic_years").select("id,name,status,starts_on").eq("institution_id",institution.id).order("starts_on",{ascending:false});
+ const academicYears=(academicYearsData??[]).map(year=>({id:year.id,name:year.name,status:year.status,starts_on:year.starts_on}));
  return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8"><div className="mx-auto max-w-6xl space-y-6">
   <Link href={`/dashboard/${slug}/admin-center`} className="inline-flex items-center gap-2 text-sm text-slate-500 hover:text-violet-700"><ArrowLeft size={16}/> Volver al Centro de control</Link>
   <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-violet-900 p-7 text-white shadow-sm sm:p-9">
@@ -35,6 +37,6 @@ export default async function InstitutionalImportPage({params}:{params:Promise<{
    <h1 className="mt-5 text-3xl font-bold tracking-tight">Importación masiva</h1>
    <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">{isSuperadmin?"Importá los CSV y creá cuentas institucionales ficticias sin invitaciones por correo en "+institution.display_name+".":"Previsualizá, validá y cargá archivos CSV por etapas dentro de "+institution.display_name+"."}</p>
   </header>
-  <InstitutionalImporter slug={slug} permissions={available} readOnly={false}/>
+  <InstitutionalImporter slug={slug} permissions={available} academicYears={academicYears} readOnly={false}/>
  </div></main>;
 }

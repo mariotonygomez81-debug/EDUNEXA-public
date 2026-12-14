@@ -3905,6 +3905,7 @@ export type Database = {
           birth_date: string | null
           created_at: string
           email: string | null
+          external_id: string | null
           first_name: string
           id: string
           institution_id: string
@@ -3919,6 +3920,7 @@ export type Database = {
           birth_date?: string | null
           created_at?: string
           email?: string | null
+          external_id?: string | null
           first_name: string
           id?: string
           institution_id: string
@@ -3932,11 +3934,12 @@ export type Database = {
           birth_date?: string | null
           created_at?: string
           email?: string | null
+          external_id?: string | null
           first_name?: string
           id?: string
           institution_id?: string
           last_name?: string
-          national_id_encrypted?: string | null
+          national_id_encrypted?: string
           status?: string
           student_number?: string | null
           updated_at?: string

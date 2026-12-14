@@ -108,13 +108,13 @@ async function persistImportTrace(
    if(period)addMapping(clean(row.academic_year)+":"+clean(row.name),"grading_period",period.id);
   }
  } else if (dataset === "alumnos") {
-  const numbers=[...new Set(rows.map(row=>clean(row.student_number)).filter(Boolean))];
-  if(numbers.length){
-   const {data}=await supabase.from("students").select("id,student_number,status").eq("institution_id",institutionId).in("student_number",numbers);
-   const byNumber=new Map((data??[]).map(item=>[item.student_number,item]));
+  const externalIds=[...new Set(rows.map(row=>clean(row.external_id)).filter(Boolean))];
+  if(externalIds.length){
+   const {data,error}=await supabase.from("students").select("id,external_id,status").eq("institution_id",institutionId).in("external_id",externalIds);
+   if(error)throw new Error("No se pudieron recuperar los legajos por identificador externo.");
+   const byExternalId=new Map((data??[]).map(item=>[item.external_id?.toLowerCase()??"",item]));
    for(const row of rows){
-    const target=byNumber.get(clean(row.student_number));
-    const source=clean(row.external_id)||clean(row.student_number);
+    const source=clean(row.external_id),target=byExternalId.get(source.toLowerCase());
     if(source&&!source.includes("@")&&source.length<=128&&target)mappings.push({source_external_id:source,target_type:"student",target_id:target.id,target_status:target.status});
    }
   }
@@ -296,33 +296,45 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     const {error}=await supabase.from("grading_periods").insert({institution_id:inst.id,academic_year_id:year.id,name,starts_on:a,ends_on:b,sort_order:Number(r.sort_order)||1});if(error)fail(i,"No se pudo crear el período.");else imported++;
    }
   }else if(dataset==="alumnos"){
-   const [{data:divisions},{data:courses},{data:years},{data:existing},{data:levels}]=await Promise.all([
+   const [{data:divisions,error:divisionError},{data:courses,error:courseError},{data:years,error:yearError},{data:existing,error:studentError},{data:levels,error:levelError}]=await Promise.all([
     supabase.from("divisions").select("id,name,course_id,academic_year_id").eq("institution_id",inst.id),
     supabase.from("courses").select("id,grade_number,level_id").eq("institution_id",inst.id),
     supabase.from("academic_years").select("id,name,starts_on").eq("institution_id",inst.id),
-    supabase.from("students").select("id,student_number").eq("institution_id",inst.id),
+    supabase.from("students").select("id,student_number,external_id,status").eq("institution_id",inst.id),
     supabase.from("education_levels").select("id,code").eq("institution_id",inst.id)]);
+   if(divisionError||courseError||yearError||studentError||levelError)throw new Error("No se pudo consultar la estructura o los legajos de la institución.");
    const levelIds=new Map((levels??[]).map(x=>[x.code,x.id]));
-   const known=new Map((existing??[]).filter(x=>x.student_number).map(x=>[x.student_number,x.id]));
-   for(let i=0;i<rows.length;i++){const r=rows[i],number=clean(r.student_number),first=clean(r.first_name),last=clean(r.last_name),birth=clean(r.birth_date),grade=Number(clean(r.course_grade_number)),levelId=levelIds.get(clean(r.course_level_code)),divName=clean(r.division_code).slice(-1),yearName=clean(r.academic_year);
-    if(!number||first.length<2||last.length<2||(birth&&!dateOK(birth))){fail(i,"Legajo, nombre, apellido o fecha inválidos.");continue;}
+   const byExternalId=new Map((existing??[]).filter(x=>x.external_id).map(x=>[x.external_id!.toLowerCase(),x]));
+   const byNumber=new Map((existing??[]).filter(x=>x.student_number).map(x=>[x.student_number!.toLowerCase(),x]));
+   for(let i=0;i<rows.length;i++){
+    const r=rows[i],externalId=clean(r.external_id),number=clean(r.student_number),first=clean(r.first_name),last=clean(r.last_name),birth=clean(r.birth_date),grade=Number(clean(r.course_grade_number)),levelId=levelIds.get(clean(r.course_level_code)),divName=clean(r.division_code).slice(-1),yearName=clean(r.academic_year);
+    if(!externalId||externalId.includes("@")||externalId.length>128||!number||first.length<2||last.length<2||(birth&&!dateOK(birth))){fail(i,"Identificador externo, legajo, nombre, apellido o fecha inválidos.");continue;}
     const courseMatches=(courses??[]).filter(c=>c.grade_number===grade&&c.level_id===levelId),course=courseMatches.length===1?courseMatches[0]:null;
     const divisionMatches=course?(divisions??[]).filter(d=>d.name===divName&&d.course_id===course.id&&(!yearName||(years??[]).some(y=>y.id===d.academic_year_id&&y.name===yearName))):[];
     const division=divisionMatches.length===1?divisionMatches[0]:null;
-    let studentId=known.get(number);
-    if(!studentId){
-      const {data:student,error}=await supabase.from("students").insert({institution_id:inst.id,student_number:number,first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null,status:"active"}).select("id").single();
-      if(error||!student){fail(i,"No se pudo crear el legajo.");continue;}
-      studentId=student.id;known.set(number,studentId);imported++;
-    }else{
-      const {error:updateError}=await supabase.from("students").update({first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null}).eq("institution_id",inst.id).eq("id",studentId);
-      if(updateError){fail(i,"No se pudo actualizar el legajo existente.");continue;}
-      imported++;
+    const byExternal=byExternalId.get(externalId.toLowerCase());
+    const byCurrentNumber=byNumber.get(number.toLowerCase());
+    if(byExternal&&byCurrentNumber&&byExternal.id!==byCurrentNumber.id){fail(i,"El identificador externo y el número de legajo apuntan a dos personas distintas; requiere conciliación.");continue;}
+    if(byCurrentNumber&&byCurrentNumber.external_id&&byCurrentNumber.external_id.toLowerCase()!==externalId.toLowerCase()&&byCurrentNumber.external_id.toLowerCase()!==String(byCurrentNumber.student_number??"").toLowerCase()){
+     fail(i,"El número de legajo ya pertenece a otra identidad externa.");continue;
     }
+    const existingStudent=byExternal??byCurrentNumber;
+    let studentId=existingStudent?.id;
+    if(!studentId){
+      const {data:student,error}=await supabase.from("students").insert({institution_id:inst.id,external_id:externalId,student_number:number,first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null,status:"active"}).select("id").single();
+      if(error||!student){fail(i,"No se pudo crear el legajo; verificá si el identificador externo o el número ya existen.");continue;}
+      studentId=student.id;imported++;
+    }else{
+      const {error:updateError}=await supabase.from("students").update({external_id:externalId,student_number:number,first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null}).eq("institution_id",inst.id).eq("id",studentId);
+      if(updateError){fail(i,"No se pudo actualizar el legajo o el nuevo número ya está asignado a otra persona.");continue;}
+      imported++;
+      if(existingStudent?.student_number)byNumber.delete(existingStudent.student_number.toLowerCase());
+    }
+    const resolvedStudent={id:studentId,student_number:number,external_id:externalId,status:existingStudent?.status??"active"};
+    byExternalId.set(externalId.toLowerCase(),resolvedStudent);byNumber.set(number.toLowerCase(),resolvedStudent);
     const studentEmail=clean(r.email).toLowerCase();
     if(studentEmail.endsWith(".test")){
      if(!perms.has("memberships.manage")){fail(i,"Falta memberships.manage para crear la cuenta de acceso del alumno.");continue;}
-     const externalId=clean(r.external_id)||number;
      const {data:account,error:accountError}=await supabase.functions.invoke("manage-institution-users",{body:{
       action:"create_synthetic_user",slug,email:studentEmail,first_name:first,last_name:last,
       external_id:externalId,role_key:"student",student_id:studentId,
@@ -332,14 +344,20 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
      if(typeof account.password==="string")credentials.push({external_id:externalId,email:studentEmail,password:account.password,role_key:"student"});
     }
     if(!division){deferred++;continue;}
-    const {data:existingEnrollment,error:enrollmentLookupError}=await supabase.from("enrollments").select("id")
-      .eq("institution_id",inst.id).eq("student_id",studentId).eq("division_id",division.id).maybeSingle();
-    if(enrollmentLookupError){fail(i,"No se pudo comprobar la matrícula existente.");continue;}
-    if(existingEnrollment){skipped++;continue;}
     const start=(years??[]).find(y=>y.id===division.academic_year_id)?.starts_on;
     if(!start){deferred++;continue;}
-    const {error:enrollmentError}=await supabase.rpc("create_student_enrollment",{p_institution_id:inst.id,p_student_id:studentId,p_division_id:division.id,p_enrolled_on:start});
-    if(enrollmentError)fail(i,"Legajo disponible; matrícula pendiente: "+enrollmentError.message.slice(0,120));
+    const {data:enrollments,error:enrollmentLookupError}=await supabase.from("enrollments").select("id,division_id,status,enrolled_on")
+      .eq("institution_id",inst.id).eq("student_id",studentId).order("enrolled_on",{ascending:false});
+    if(enrollmentLookupError){fail(i,"No se pudo comprobar el historial de matrículas.");continue;}
+    const activeEnrollment=(enrollments??[]).find(item=>item.status==="active");
+    if(activeEnrollment?.division_id===division.id){skipped++;continue;}
+    if(activeEnrollment){
+     const {error:transferError}=await supabase.rpc("transfer_student_enrollment",{p_institution_id:inst.id,p_student_id:studentId,p_new_division_id:division.id,p_effective_on:start,p_reason:"Reimportación institucional; actualización de ciclo lectivo."});
+     if(transferError)fail(i,"Legajo actualizado; matrícula pendiente de transferencia: "+transferError.message.slice(0,120));
+    }else{
+     const {error:enrollmentError}=await supabase.rpc("create_student_enrollment",{p_institution_id:inst.id,p_student_id:studentId,p_division_id:division.id,p_enrolled_on:start,p_reason:"Importación masiva de alumnos."});
+     if(enrollmentError)fail(i,"Legajo actualizado; matrícula pendiente: "+enrollmentError.message.slice(0,120));
+    }
    }
   }else if(dataset==="vinculos_tutor_alumno"){
    const prior=await readInstitutionImportMappings(supabase,inst.id,["tutores","alumnos"]);
@@ -442,7 +460,7 @@ const preflightDefs = [
   { key:"divisiones", label:"Divisiones", permission:"institution.manage", required:["division_code","course_code","course_level_code","course_grade_number","academic_year","name"], unique:"division_code" },
   { key:"materias_por_curso", label:"Materias por curso", permission:"institution.manage", required:["course_code","course_level_code","course_grade_number","subject_code","weekly_hours"], unique:"course_code+subject_code" },
   { key:"periodos_calificacion_propuesta", label:"Trimestres", permission:"institution.manage", required:["academic_year","name","starts_on","ends_on"], unique:"academic_year+name" },
-  { key:"alumnos", label:"Alumnos", permission:"students.manage", required:["student_number","first_name","last_name"], unique:"student_number" },
+  { key:"alumnos", label:"Alumnos", permission:"students.manage", required:["external_id","student_number","first_name","last_name"], unique:"external_id" },
   { key:"personal_institucional", label:"Personal", permission:"memberships.manage", required:["external_id","first_name","last_name","email","role_key"], unique:"email" },
   { key:"tutores", label:"Tutores", permission:"memberships.manage", required:["external_id","first_name","last_name","email"], unique:"email" },
   { key:"vinculos_tutor_alumno", label:"Vínculos tutor-alumno", permission:"students.manage", required:["guardian_external_id","student_external_id"], unique:"guardian_external_id+student_external_id" },
@@ -510,7 +528,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   const [yearsQ,campusesQ,levelsQ,coursesQ,subjectsQ,divisionsQ,courseSubjectsQ,periodsQ] = queries;
   const years=yearsQ.data??[], campuses=campusesQ.data??[], levels=levelsQ.data??[], courses=coursesQ.data??[], subjects=subjectsQ.data??[], divisions=divisionsQ.data??[], courseSubjects=courseSubjectsQ.data??[], periods=periodsQ.data??[];
   const studentsQ = perms.has("students.manage")
-    ? await supabase.from("students").select("id,student_number").eq("institution_id",institution.id)
+    ? await supabase.from("students").select("id,student_number,external_id").eq("institution_id",institution.id)
     : { data: [], error: null };
   if (studentsQ.error) return fail("No se pudieron consultar los legajos existentes.");
   const students=studentsQ.data??[];
@@ -566,8 +584,9 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   const levelByCode = new Map(levels.map(l=>[l.code,l]));
   const subjectByCode = new Map(subjects.map(s=>[s.code,s]));
   const campusByCode = new Map(campuses.map(c=>[c.code,c]));
-  const studentNumbers = new Set(students.map(s=>s.student_number).filter(Boolean));
-  const studentIdsByNumber = new Map(students.map(s=>[s.student_number,s.id]));
+  const studentByExternalId = new Map(students.filter(s=>s.external_id).map(s=>[s.external_id!.toLowerCase(),s]));
+  const studentByNumber = new Map(students.filter(s=>s.student_number).map(s=>[s.student_number!.toLowerCase(),s]));
+  const studentIdsByExternalId = new Map(students.filter(s=>s.external_id).map(s=>[s.external_id!.toLowerCase(),s.id]));
   const guardianLinksQuery = perms.has("students.manage")
     ? await supabase.from("student_guardians").select("student_id,guardian_id").eq("institution_id",institution.id)
     : { data: [], error: null };
@@ -596,7 +615,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
       if(requiredMissing.length){put("blocked",index,"Faltan campos: "+requiredMissing.join(", "));return;}
       if(seen.has(unique)){put("blocked",index,"Clave duplicada dentro del CSV: "+def.unique);return;}
       seen.add(unique);
-      if(["personal_institucional","tutores"].includes(key)){const externalId=clean(r.external_id);if(seenExternalIds.has(externalId)){put("blocked",index,"Identificador externo duplicado dentro del CSV.");return;}seenExternalIds.add(externalId);}
+      if(["alumnos","personal_institucional","tutores"].includes(key)){const externalId=clean(r.external_id).toLowerCase();if(seenExternalIds.has(externalId)){put("blocked",index,"Identificador externo duplicado dentro del CSV.");return;}seenExternalIds.add(externalId);}
       if(!can(key)){put("blocked",index,"Falta permiso efectivo para "+(def.permission==="none"?"consultar este archivo":"ejecutar esta etapa ("+def.permission+")")+".");return;}
       if(key==="personas_resumen"){put("skipped",index,"Archivo consolidado de referencia; no se importa para evitar duplicar entidades.");return;}
       if(key==="ciclos_lectivos"){
@@ -639,10 +658,18 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         else if(periods.some(p=>p.name===r.name&&p.academic_year_id===yearByName.get(r.academic_year)?.id))put("skipped",index,"El período ya existe.");
         else put("importable",index,"Período nuevo; depende del ciclo lectivo.");
       } else if(key==="alumnos"){
-        if(r.birth_date && !dateOK(r.birth_date))put("blocked",index,"Fecha de nacimiento inválida.");
-        else if(!clean(r.course_code)||!clean(r.division_code))put(studentNumbers.has(r.student_number)?"importable":"importable",index,studentNumbers.has(r.student_number)?"Legajo existente; se actualizarán sus datos sin duplicar la identidad.":"Legajo nuevo; se creará sin matrícula y podrá asociarse al ciclo más adelante.");
+        const externalId=clean(r.external_id).toLowerCase(),number=clean(r.student_number).toLowerCase();
+        const byExternal=studentByExternalId.get(externalId),byNumber=studentByNumber.get(number);
+        const conflictingNumber=Boolean(byNumber&&byNumber.external_id&&byNumber.external_id.toLowerCase()!==externalId&&byNumber.external_id.toLowerCase()!==String(byNumber.student_number??"").toLowerCase());
+        const conflictingIdentity=Boolean(byExternal&&byNumber&&byExternal.id!==byNumber.id);
+        const duplicateNumberInFile=rows.slice(0,index).some(previous=>clean(previous.student_number).toLowerCase()===number);
+        if(!externalId||externalId.includes("@")||externalId.length>128)put("blocked",index,"Identificador externo institucional inválido.");
+        else if(duplicateNumberInFile)put("blocked",index,"Número de legajo duplicado dentro del CSV.");
+        else if(conflictingIdentity||conflictingNumber)put("blocked",index,"El identificador externo y/o el legajo corresponden a identidades distintas; requiere conciliación.");
+        else if(r.birth_date && !dateOK(r.birth_date))put("blocked",index,"Fecha de nacimiento inválida.");
+        else if(!clean(r.course_code)||!clean(r.division_code))put("importable",index,byExternal||byNumber?"Identidad existente; se actualizará el legajo sin duplicar a la persona.":"Identidad nueva; se creará el legajo y podrá asociarse al ciclo más adelante.");
         else if(!plannedCourse.has(r.course_code) || !dependencyReady("cursos",r.course_code) || !planned("divisiones").some(d=>d.division_code===r.division_code&&d.course_code===r.course_code&&dependencyReady("divisiones",d.division_code)))put("deferred",index,"Legajo importable; la matrícula queda pendiente hasta que exista una división compatible.");
-        else put("importable",index,studentNumbers.has(r.student_number)?"Legajo existente; se actualizarán sus datos y se conciliará la matrícula.":"Legajo nuevo; matrícula posterior a la creación de la división.");
+        else put("importable",index,byExternal||byNumber?"Identidad existente; se actualizará el legajo y se conciliará la matrícula.":"Identidad nueva; matrícula posterior a la creación de la división.");
       } else if(key==="personal_institucional"||key==="tutores"){
         const email=clean(r.email).toLowerCase(),role=key==="tutores"?"guardian":clean(r.role_key);
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))put("blocked",index,"Correo inválido.");
@@ -660,8 +687,8 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
       } else if(key==="vinculos_tutor_alumno"){
         const tutor=plannedTutors.get(r.guardian_external_id),student=plannedStudents.get(r.student_external_id);
         if(!tutor||!student)put("blocked",index,"Referencia externa de tutor o alumno inexistente en los CSV seleccionados.");
-        else if(!activeGuardians.has(clean(tutor.email).toLowerCase())||!studentNumbers.has(student.student_number))put("deferred",index,"Pendiente: requiere Tutor con membresía activa/aprobada y legajo existente.");
-        else { const guardianId=guardianIdsByEmail.get(clean(tutor.email).toLowerCase()),studentId=studentIdsByNumber.get(student.student_number); if(guardianId&&studentId&&existingGuardianLinks.has(studentId+"|"+guardianId))put("skipped",index,"El vínculo tutor-alumno ya existe."); else if(!guardianId||!studentId)put("deferred",index,"No se pudo resolver el identificador institucional del tutor o alumno."); else put("importable",index,"Tutor activo y alumno existente; vínculo nuevo."); }
+        else if(!activeGuardians.has(clean(tutor.email).toLowerCase())||!studentByExternalId.has(clean(student.external_id).toLowerCase()))put("deferred",index,"Pendiente: requiere Tutor con membresía activa/aprobada y legajo existente.");
+        else { const guardianId=guardianIdsByEmail.get(clean(tutor.email).toLowerCase()),studentId=studentIdsByExternalId.get(clean(student.external_id).toLowerCase()); if(guardianId&&studentId&&existingGuardianLinks.has(studentId+"|"+guardianId))put("skipped",index,"El vínculo tutor-alumno ya existe."); else if(!guardianId||!studentId)put("deferred",index,"No se pudo resolver el identificador institucional del tutor o alumno."); else put("importable",index,"Tutor activo y alumno existente; vínculo nuevo."); }
       } else if(key==="asignaciones_personal_propuesta"){
         const staff=plannedStaff.get(r.staff_external_id);
         if(!staff)put("blocked",index,"Personal externo no encontrado en personal_institucional.csv.");
