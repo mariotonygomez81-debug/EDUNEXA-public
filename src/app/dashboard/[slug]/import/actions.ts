@@ -314,6 +314,19 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
       if(error||!student){fail(i,"No se pudo crear el legajo.");continue;}
       studentId=student.id;known.set(number,studentId);imported++;
     }else skipped++;
+    const studentEmail=clean(r.email).toLowerCase();
+    if(studentEmail.endsWith(".test")){
+     if(!perms.has("memberships.manage")){fail(i,"Falta memberships.manage para crear la cuenta de acceso del alumno.");continue;}
+     const externalId=clean(r.external_id)||number;
+     const {data:account,error:accountError}=await supabase.functions.invoke("manage-institution-users",{body:{
+      action:"create_synthetic_user",slug,email:studentEmail,first_name:first,last_name:last,
+      external_id:externalId,role_key:"student",student_id:studentId,
+      reason:"Alta de cuenta ficticia de alumno vinculada a su legajo institucional.",
+     }});
+     if(accountError||!account?.ok){fail(i,typeof account?.error==="string"?account.error:"No se pudo crear la cuenta ficticia del alumno.");continue;}
+     if(typeof account.membership_id==="string")identityMappings.push({source_external_id:externalId,target_type:"student_membership",target_id:account.membership_id,target_roles:["student"]});
+     if(typeof account.password==="string")credentials.push({external_id:externalId,email:studentEmail,password:account.password,role_key:"student"});
+    }
     const {data:existingEnrollment,error:enrollmentLookupError}=await supabase.from("enrollments").select("id")
       .eq("institution_id",inst.id).eq("student_id",studentId).eq("division_id",division.id).maybeSingle();
     if(enrollmentLookupError){fail(i,"No se pudo comprobar la matrícula existente.");continue;}
