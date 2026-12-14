@@ -12,6 +12,10 @@ DECLARE
   v_student uuid := '20000000-0000-4000-8000-000000000007';
   v_classroom uuid := '20000000-0000-4000-8000-000000000008';
   v_assignment uuid := '20000000-0000-4000-8000-000000000009';
+  v_grading_period uuid := '20000000-0000-4000-8000-000000000010';
+  v_assessment uuid := '20000000-0000-4000-8000-000000000011';
+  v_grading_scale uuid := '20000000-0000-4000-8000-000000000012';
+  v_grading_scale_level uuid := '20000000-0000-4000-8000-000000000013';
   v_teacher_user uuid;
   v_student_user uuid;
   v_teacher_membership uuid;
@@ -52,9 +56,32 @@ BEGIN
   WHERE p.key IN ('classroom.read','classroom.submit')
   ON CONFLICT DO NOTHING;
 
+  -- Real academic permissions for the task-to-report-card workflow.
+  INSERT INTO public.permissions(key,description) VALUES
+    ('grades.read','Read grades and report cards in the isolated E2E fixture'),
+    ('grades.manage','Manage grades in the isolated E2E fixture'),
+    ('grades.close_period','Close grading periods in the isolated E2E fixture'),
+    ('report_cards.approve','Approve report cards in the isolated E2E fixture'),
+    ('report_cards.publish','Publish report cards in the isolated E2E fixture')
+  ON CONFLICT (key) DO NOTHING;
+  INSERT INTO public.role_permissions(role_id,permission_id)
+  SELECT v_teacher_role,p.id FROM public.permissions p
+  WHERE p.key IN ('grades.read','grades.manage')
+  ON CONFLICT DO NOTHING;
+  INSERT INTO public.role_permissions(role_id,permission_id)
+  SELECT r.id,p.id
+  FROM public.roles r CROSS JOIN public.permissions p
+  WHERE r.key='institution_admin'
+    AND p.key IN ('grades.read','grades.close_period','report_cards.approve','report_cards.publish')
+  ON CONFLICT DO NOTHING;
+
   INSERT INTO public.academic_years(id,institution_id,name,starts_on,ends_on,status)
   VALUES(v_academic_year,v_institution,'Ciclo E2E',current_date-30,current_date+365,'active')
   ON CONFLICT(id) DO UPDATE SET starts_on=EXCLUDED.starts_on,ends_on=EXCLUDED.ends_on,status='active';
+  INSERT INTO public.grading_periods(id,institution_id,academic_year_id,name,starts_on,ends_on,sort_order)
+  VALUES(v_grading_period,v_institution,v_academic_year,'Trimestre E2E',current_date-30,current_date-1,1)
+  ON CONFLICT(id) DO UPDATE SET academic_year_id=EXCLUDED.academic_year_id,
+    name=EXCLUDED.name,starts_on=EXCLUDED.starts_on,ends_on=EXCLUDED.ends_on,sort_order=EXCLUDED.sort_order;
   INSERT INTO public.education_levels(id,institution_id,name,code,sort_order)
   VALUES(v_level,v_institution,'Nivel E2E','E2E',1)
   ON CONFLICT(id) DO NOTHING;
@@ -70,6 +97,31 @@ BEGIN
   INSERT INTO public.course_subjects(id,institution_id,course_id,subject_id,weekly_hours)
   VALUES(v_course_subject,v_institution,v_course,v_subject,3)
   ON CONFLICT(id) DO NOTHING;
+
+  INSERT INTO public.grading_scales(
+    id,institution_id,name,description,display_mode,minimum_value,maximum_value,passing_value
+  ) VALUES(
+    v_grading_scale,v_institution,'Escala E2E','Escala sintética para validar el boletín','both',1,10,6
+  ) ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name,display_mode=EXCLUDED.display_mode,
+    minimum_value=EXCLUDED.minimum_value,maximum_value=EXCLUDED.maximum_value,passing_value=EXCLUDED.passing_value;
+  INSERT INTO public.grading_scale_levels(
+    id,institution_id,grading_scale_id,minimum_percentage,maximum_percentage,label,grade_value,is_passing,sort_order
+  ) VALUES(v_grading_scale_level,v_institution,v_grading_scale,0,100,'Aprobado',10,true,1)
+  ON CONFLICT(id) DO UPDATE SET grading_scale_id=EXCLUDED.grading_scale_id,
+    minimum_percentage=EXCLUDED.minimum_percentage,maximum_percentage=EXCLUDED.maximum_percentage,
+    label=EXCLUDED.label,grade_value=EXCLUDED.grade_value,is_passing=EXCLUDED.is_passing,sort_order=EXCLUDED.sort_order;
+  UPDATE public.academic_years SET grading_scale_id=v_grading_scale
+  WHERE id=v_academic_year AND institution_id=v_institution;
+
+  INSERT INTO public.assessments(
+    id,institution_id,course_subject_id,division_id,grading_period_id,title,assessment_date,max_score,description,created_by
+  ) VALUES(
+    v_assessment,v_institution,v_course_subject,v_division,v_grading_period,
+    'Evaluación integradora E2E',current_date-2,10,'Evaluación trimestral vinculada a una tarea virtual',v_teacher_user
+  ) ON CONFLICT(id) DO UPDATE SET course_subject_id=EXCLUDED.course_subject_id,
+    division_id=EXCLUDED.division_id,grading_period_id=EXCLUDED.grading_period_id,
+    title=EXCLUDED.title,assessment_date=EXCLUDED.assessment_date,max_score=EXCLUDED.max_score,
+    description=EXCLUDED.description,created_by=EXCLUDED.created_by;
 
   INSERT INTO public.staff_assignments(
     institution_id,membership_id,course_subject_id,division_id,assignment_type,starts_on,ends_on
@@ -111,7 +163,7 @@ BEGIN
     title=EXCLUDED.title,instructions=EXCLUDED.instructions,due_at=EXCLUDED.due_at,
     max_score=EXCLUDED.max_score,published_at=EXCLUDED.published_at;
 
-  RAISE NOTICE 'PASS: isolated classroom, teacher assignment, student enrollment, membership and published task seeded';
+  RAISE NOTICE 'PASS: isolated classroom, teacher assignment, student enrollment, grading period, assessment, grading scale and published task seeded';
 END;
 $$;
 NOTIFY pgrst, 'reload schema';

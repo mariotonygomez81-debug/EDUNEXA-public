@@ -10,6 +10,11 @@ const required = [
   "E2E_STUDENT_PASSWORD",
   "E2E_TEACHER_EMAIL",
   "E2E_TEACHER_PASSWORD",
+  "E2E_STUDENT_ID",
+  "E2E_GRADING_PERIOD_ID",
+  "E2E_ASSESSMENT_ID",
+  "E2E_INSTITUTION_ADMIN_EMAIL",
+  "E2E_SYNTHETIC_PASSWORD",
 ];
 for (const key of required) {
   if (!process.env[key]) throw new Error(`Missing required E2E environment variable: ${key}`);
@@ -121,6 +126,15 @@ test("student private draft, cross-tab conflict, PDF submission, teacher downloa
   await expect(teacherCardBeforeSubmit.getByText("Aún no hay trabajo para revisar")).toBeVisible();
   await expect(teacherCardBeforeSubmit.getByText(/versión elegida desde segunda pestaña/i)).toHaveCount(0);
 
+  // Link the real classroom task to the open quarterly assessment before grading.
+  const assignmentConfiguration = teacherCardBeforeSubmit.locator("details").filter({ hasText: "Configurar actividad" });
+  await assignmentConfiguration.locator("summary").click();
+  await expect(assignmentConfiguration.getByText("Impacto en el boletín")).toBeVisible();
+  await assignmentConfiguration.getByLabel("Vincular con una evaluación académica")
+    .selectOption(process.env.E2E_ASSESSMENT_ID);
+  await assignmentConfiguration.getByRole("button", { name: "Vincular" }).click();
+  await expect(assignmentConfiguration.getByText(/Vinculada con Evaluación integradora E2E/)).toBeVisible({ timeout: 30_000 });
+
   await restoredCard.getByRole("button", { name: "Vista previa PDF" }).click();
   const preview = studentPage.getByRole("dialog", { name: "Vista previa PDF" });
   await expect(preview).toBeVisible();
@@ -171,6 +185,44 @@ test("student private draft, cross-tab conflict, PDF submission, teacher downloa
 
   await studentPage.reload();
   await expect(assignmentCard(studentPage).getByText(/Calificación: 95/)).toBeVisible({ timeout: 30_000 });
+
+  // The teacher submits the closed-period report; a distinct institutional admin
+  // closes the period, approves and publishes it. The SQL step verifies the snapshot.
+  const reportCardUrl = `/dashboard/${encodeURIComponent(slug)}/report-cards?student=${process.env.E2E_STUDENT_ID}&period=${process.env.E2E_GRADING_PERIOD_ID}`;
+  await teacherPage.goto(reportCardUrl);
+  await expect(teacherPage.getByRole("heading", { name: "Boletines de calificaciones" })).toBeVisible();
+
+  const adminContext = await browser.newContext();
+  const adminPage = await adminContext.newPage();
+  await adminPage.goto("/login");
+  await adminPage.locator("#email").fill(process.env.E2E_INSTITUTION_ADMIN_EMAIL);
+  await adminPage.locator("#password").fill(process.env.E2E_SYNTHETIC_PASSWORD);
+  await adminPage.getByRole("button", { name: /Ingresar/ }).click();
+  await expect(adminPage).toHaveURL(/\\/dashboard(?:$|\\/)/, { timeout: 30_000 });
+  await adminPage.goto(reportCardUrl);
+  await expect(adminPage.getByRole("heading", { name: "Boletines de calificaciones" })).toBeVisible();
+  const closePeriodForm = adminPage.locator("form").filter({ has: adminPage.locator('textarea[name="reason"]') }).first();
+  await closePeriodForm.getByLabel("Cerrar período de calificación").fill("Cierre institucional E2E con todas las notas completas.");
+  await closePeriodForm.getByRole("button", { name: "Cerrar período" }).click();
+  await expect(adminPage.getByText(/El período se cerró correctamente/)).toBeVisible({ timeout: 30_000 });
+
+  await teacherPage.reload();
+  await expect(teacherPage.getByRole("button", { name: "Enviar a revisión" })).toBeVisible();
+  await teacherPage.getByRole("button", { name: "Enviar a revisión" }).click();
+  await expect(teacherPage.getByText("El estado del boletín se actualizó correctamente.")).toBeVisible({ timeout: 30_000 });
+  await expect(teacherPage.getByText("Enviado a revisión")).toBeVisible();
+
+  await adminPage.reload();
+  await expect(adminPage.getByRole("button", { name: "Aprobar boletín" })).toBeVisible();
+  await adminPage.getByRole("button", { name: "Aprobar boletín" }).click();
+  await expect(adminPage.getByText("El estado del boletín se actualizó correctamente.")).toBeVisible({ timeout: 30_000 });
+  await expect(adminPage.getByText("Aprobado", { exact: true })).toBeVisible();
+  await adminPage.getByRole("button", { name: "Publicar boletín" }).click();
+  await expect(adminPage.getByText("El estado del boletín se actualizó correctamente.")).toBeVisible({ timeout: 30_000 });
+  await expect(adminPage.getByText("Publicado", { exact: true })).toBeVisible();
+  await expect(adminPage.getByRole("link", { name: /Descargar boletín PDF · v1/ })).toBeVisible();
+
+  await adminContext.close();
   await teacherContext.close();
   await studentContext.close();
 });
