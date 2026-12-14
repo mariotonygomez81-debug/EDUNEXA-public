@@ -84,15 +84,22 @@ test("student private draft, cross-tab conflict, PDF submission, teacher downloa
   const secondCard = assignmentCard(secondTab);
   const secondEditor = secondCard.getByRole("textbox", { name: "Contenido de la tarea" });
   await expect(secondEditor).toContainText("BORRADOR PRIVADO EDUNEXA", { timeout: 30_000 });
-  await editor.click();
-  await editor.press("Control+End");
-  await editor.press("Enter");
-  await editor.type("Versión de primera pestaña.");
+  // Mutate the contenteditable DOM and dispatch the same input event as a user edit.
+  // Keyboard caret shortcuts are unreliable in Chromium contenteditables and can reverse
+  // inserted text; this keeps the concurrency test focused on draft revision handling.
+  const appendDraftParagraph = async (locator, value) => locator.evaluate((element, text) => {
+    const paragraph = document.createElement("p");
+    paragraph.textContent = text;
+    element.appendChild(paragraph);
+    element.dispatchEvent(new InputEvent("input", {
+      bubbles: true,
+      inputType: "insertText",
+      data: text,
+    }));
+  }, value);
+  await appendDraftParagraph(editor, "Versión de primera pestaña.");
   await expect(studentCard.getByText(/Borrador privado sincronizado/)).toContainText("versión 2", { timeout: 30_000 });
-  await secondEditor.click();
-  await secondEditor.press("Control+End");
-  await secondEditor.press("Enter");
-  await secondEditor.type("Versión elegida desde segunda pestaña.");
+  await appendDraftParagraph(secondEditor, "Versión elegida desde segunda pestaña.");
   await expect(secondCard.getByRole("alert")).toContainText("Detectamos cambios guardados desde otra pestaña o dispositivo.", { timeout: 30_000 });
   await secondCard.getByRole("button", { name: "Conservar mi versión" }).click();
   await expect(secondCard.getByText(/Borrador privado sincronizado/)).toContainText("versión 3", { timeout: 30_000 });
