@@ -153,7 +153,8 @@ jobs:
           E2E_SKIP_NOTIFICATION_ASSERTIONS: "true"
         run: npx playwright test --config=e2e/classroom-local-playwright.config.mjs
 
-      - name: Verify classroom submission persistence in disposable PostgreSQL
+      - name: Verify classroom submission persistence in disposable PostgreSQL (even after E2E failure)
+        if: ${{ always() && env.SUPABASE_DB_URL != '' }}
         run: psql "$SUPABASE_DB_URL" -X -v ON_ERROR_STOP=1 -f scripts/fixtures/classroom-assignment-e2e.assertions.sql
 
       - name: Stop disposable local Supabase stack
