@@ -324,7 +324,6 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
       reason:"Alta de cuenta ficticia de alumno vinculada a su legajo institucional.",
      }});
      if(accountError||!account?.ok){fail(i,typeof account?.error==="string"?account.error:"No se pudo crear la cuenta ficticia del alumno.");continue;}
-     if(typeof account.membership_id==="string")identityMappings.push({source_external_id:externalId,target_type:"student_membership",target_id:account.membership_id,target_roles:["student"]});
      if(typeof account.password==="string")credentials.push({external_id:externalId,email:studentEmail,password:account.password,role_key:"student"});
     }
     const {data:existingEnrollment,error:enrollmentLookupError}=await supabase.from("enrollments").select("id")
