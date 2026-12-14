@@ -192,7 +192,7 @@ async function persistImportTrace(
 }
 
 const dateOK=(v:string)=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(new Date(v+"T12:00:00Z").getTime())&&new Date(v+"T12:00:00Z").toISOString().slice(0,10)===v;
-const subprofiles:Record<string,string>={Rector:"rector",Vicerrector:"vicerrector","Secretaría":"secretaria","Director de Deportes":"director_deportes","Director de Proyectos":"director_proyectos","Representante Legal":"representante_legal",Pedagoga:"pedagoga"};
+const subprofiles:Record<string,string>={Rector:"rector",Vicerrector:"vicerrector","Director de Deportes":"director_deportes","Director de Proyectos":"director_proyectos","Representante Legal":"representante_legal",Pedagoga:"pedagoga"};
 
 export async function importInstitutionalRows(slug:string,dataset:string,rows:Row[]):Promise<Outcome>{
  const result=(message:string):Outcome=>({ok:false,dataset,imported:0,skipped:0,deferred:0,errors:[],message});
