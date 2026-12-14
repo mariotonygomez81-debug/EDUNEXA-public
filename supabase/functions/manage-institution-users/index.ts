@@ -202,7 +202,7 @@ Deno.serve(async (req: Request) => {
           .select("role_id,roles!inner(key)").eq("membership_id", existingMembership.id);
         if (currentRolesError) throw currentRolesError;
         const hasRequestedRole = (currentRoles ?? []).some((item) =>
-          (Array.isArray(item.roles) ? item.roles[0]?.key : item.roles?.key) === roleKey
+          firstRelation(item.roles)?.key === roleKey
         );
         if (!hasRequestedRole) {
           const { error: clearRolesError } = await admin.from("membership_roles")
