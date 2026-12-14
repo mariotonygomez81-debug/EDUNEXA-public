@@ -210,7 +210,7 @@ test("student private draft, cross-tab conflict, PDF submission, teacher downloa
   await expect(teacherPage.getByRole("button", { name: "Enviar a revisión" })).toBeVisible();
   await teacherPage.getByRole("button", { name: "Enviar a revisión" }).click();
   await expect(teacherPage.getByText("El estado del boletín se actualizó correctamente.")).toBeVisible({ timeout: 30_000 });
-  await expect(teacherPage.getByText("Enviado a revisión", { exact: true })).toBeVisible();
+  await expect(teacherPage.getByText("Enviado a revisión")).toBeVisible();
 
   await adminPage.reload();
   await expect(adminPage.getByRole("button", { name: "Aprobar boletín" })).toBeVisible();

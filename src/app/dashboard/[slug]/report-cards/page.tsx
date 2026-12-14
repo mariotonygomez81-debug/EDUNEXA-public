@@ -228,7 +228,17 @@ export default async function ReportCardsPage({
   const allAssessmentsComplete = subjectReports.length > 0 &&
     subjectReports.every((report) => report.assessments.length > 0 &&
       report.assessments.every((item) => item.score !== null));
-  const canSubmitWorkflow = canManageGrades && periodEnded && periodClosed && allAssessmentsComplete;
+  let canSubmitWorkflow = false;
+  if (selectedStudent && selectedPeriod && canManageGrades) {
+    // The database is authoritative for submission readiness. Do not infer it
+    // from several independently RLS-filtered report queries that can silently
+    // collapse to empty arrays when one scoped read is denied.
+    const { data: submissionReady } = await supabase.rpc("can_submit_report_card", {
+      p_student_id: selectedStudent.id,
+      p_grading_period_id: selectedPeriod.id,
+    });
+    canSubmitWorkflow = submissionReady === true;
+  }
 
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-800 sm:px-8">

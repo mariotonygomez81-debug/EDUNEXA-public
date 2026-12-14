@@ -2,7 +2,7 @@
 -- after replaying the complete migration history; this file is not a production test.
 set search_path to public, extensions;
 begin;
-select plan(29);
+select plan(32);
 
 select ok((select c.relrowsecurity from pg_class c join pg_namespace n on n.oid=c.relnamespace
  where n.nspname='public' and c.relname='classroom_assignment_assessments'),
@@ -83,6 +83,15 @@ select ok(position('source_submission_id' in pg_get_functiondef('private.grade_c
 select ok(position('classroom_assignment_assessments' in pg_get_functiondef('public.restore_institution_backup(uuid,jsonb,text)'::regprocedure))>0
  and position('p_archive->''data''->v_table is null' in pg_get_functiondef('public.restore_institution_backup(uuid,jsonb,text)'::regprocedure))>0,
  'restore includes new relations and accepts legacy archives without them');
+
+select ok(to_regprocedure('public.can_submit_report_card(uuid,uuid)') is not null,
+ 'authoritative report-card submission readiness RPC exists');
+select ok((select prosecdef from pg_proc where oid='private.can_submit_report_card_impl(uuid,uuid)'::regprocedure),
+ 'private report-card readiness implementation is SECURITY DEFINER');
+select ok(not (select prosecdef from pg_proc where oid='public.can_submit_report_card(uuid,uuid)'::regprocedure)
+ and has_function_privilege('authenticated','public.can_submit_report_card(uuid,uuid)','EXECUTE')
+ and not has_function_privilege('anon','public.can_submit_report_card(uuid,uuid)','EXECUTE'),
+ 'report-card readiness wrapper is SECURITY INVOKER and authenticated-only');
 
 select * from finish();
 rollback;
