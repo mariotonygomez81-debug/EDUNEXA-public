@@ -160,8 +160,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
    for(let offset=0;offset<chosen.length;offset+=20){
     const batchIndexes=chosen.slice(offset,offset+20);
     const result=await importInstitutionalRows(slug,d.key,batchIndexes.map(index=>entry.rows[index]));
-    imported+=result.imported;skipped+=result.skipped;deferred+=result.deferred;credentials.push(...(result.credentials??[]));
-    credentials.push(...(result.credentials??[]));mappings.push(...(result.mappings??[]));
+    imported+=result.imported;skipped+=result.skipped;deferred+=result.deferred;credentials.push(...(result.credentials??[]));mappings.push(...(result.mappings??[]));
     errors.push(...result.errors.map(issue=>({...issue,row:batchIndexes[issue.row-1]!==undefined?batchIndexes[issue.row-1]+2:issue.row+offset})));
     setProgress({dataset:d.key,completed:Math.min(chosen.length,offset+batchIndexes.length),total:chosen.length,imported,skipped,deferred,errors:errors.length,label:"Creación de cuentas ficticias .test sin correos ni invitaciones"});
    }
