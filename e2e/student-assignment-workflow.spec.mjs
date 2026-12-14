@@ -198,7 +198,7 @@ test("student private draft, cross-tab conflict, PDF submission, teacher downloa
   await adminPage.locator("#email").fill(process.env.E2E_INSTITUTION_ADMIN_EMAIL);
   await adminPage.locator("#password").fill(process.env.E2E_SYNTHETIC_PASSWORD);
   await adminPage.getByRole("button", { name: /Ingresar/ }).click();
-  await expect(adminPage).toHaveURL(/\\/dashboard(?:$|\\/)/, { timeout: 30_000 });
+  await expect(adminPage).toHaveURL(/\/dashboard(?:$|\/)/, { timeout: 30_000 });
   await adminPage.goto(reportCardUrl);
   await expect(adminPage.getByRole("heading", { name: "Boletines de calificaciones" })).toBeVisible();
   const closePeriodForm = adminPage.locator("form").filter({ has: adminPage.locator('textarea[name="reason"]') }).first();
