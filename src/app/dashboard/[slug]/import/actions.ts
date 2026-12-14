@@ -352,7 +352,11 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     const activeEnrollment=(enrollments??[]).find(item=>item.status==="active");
     if(activeEnrollment?.division_id===division.id){skipped++;continue;}
     if(activeEnrollment){
-     const {error:transferError}=await supabase.rpc("transfer_student_enrollment",{p_institution_id:inst.id,p_student_id:studentId,p_new_division_id:division.id,p_effective_on:start,p_reason:"Reimportación institucional; actualización de ciclo lectivo."});
+     const minimumTransferDate=new Date(activeEnrollment.enrolled_on+"T12:00:00Z");
+     minimumTransferDate.setUTCDate(minimumTransferDate.getUTCDate()+1);
+     const earliestTransferDate=minimumTransferDate.toISOString().slice(0,10);
+     const transferDate=start>earliestTransferDate?start:earliestTransferDate;
+     const {error:transferError}=await supabase.rpc("transfer_student_enrollment",{p_institution_id:inst.id,p_student_id:studentId,p_new_division_id:division.id,p_effective_on:transferDate,p_reason:"Reimportación institucional; actualización de ciclo lectivo."});
      if(transferError)fail(i,"Legajo actualizado; matrícula pendiente de transferencia: "+transferError.message.slice(0,120));
     }else{
      const {error:enrollmentError}=await supabase.rpc("create_student_enrollment",{p_institution_id:inst.id,p_student_id:studentId,p_division_id:division.id,p_enrolled_on:start,p_reason:"Importación masiva de alumnos."});

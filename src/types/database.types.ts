@@ -3939,7 +3939,7 @@ export type Database = {
           id?: string
           institution_id?: string
           last_name?: string
-          national_id_encrypted?: string
+          national_id_encrypted?: string | null
           status?: string
           student_number?: string | null
           updated_at?: string
