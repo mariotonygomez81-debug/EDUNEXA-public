@@ -138,7 +138,7 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
   setPreflightBusy(true);setError("");setPreflightReport(null);
   try{
    const payload=Object.fromEntries(Object.entries(files).filter(([key])=>userKeys.includes(key)&&(userType==="all"||key===userType)).map(([key,value])=>[key,value.rows]));
-   const report=await previewInstitutionalImport(slug,payload);
+   const report=await previewInstitutionalImport(slug,payload,targetAcademicYear);
    setPreflightReport(report);
    if(!report.ok)setError(report.message??"No se pudo generar el informe.");
   }catch(e){setError(e instanceof Error?e.message:"No se pudo generar el informe de preimportación.");}

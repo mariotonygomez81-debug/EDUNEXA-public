@@ -472,7 +472,7 @@ const preflightDefs = [
   { key:"personas_resumen", label:"Padrón consolidado", permission:"none", required:["external_id","tipo","first_name","last_name"], unique:"external_id" },
 ] as const;
 
-export async function previewInstitutionalImport(slug: string, datasets: PreflightInput): Promise<PreflightReport> {
+export async function previewInstitutionalImport(slug: string, datasets: PreflightInput, targetAcademicYear = ""): Promise<PreflightReport> {
   const fail = (message: string): PreflightReport => ({ ok:false as const, message, datasets:[] });
   if (!/^[a-z0-9-]{2,80}$/i.test(slug) || !datasets || typeof datasets !== "object") return fail("Solicitud de preimportación inválida.");
   const entries = Object.entries(datasets);
@@ -667,13 +667,24 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         const conflictingNumber=Boolean(byNumber&&byNumber.external_id&&byNumber.external_id.toLowerCase()!==externalId&&byNumber.external_id.toLowerCase()!==String(byNumber.student_number??"").toLowerCase());
         const conflictingIdentity=Boolean(byExternal&&byNumber&&byExternal.id!==byNumber.id);
         const duplicateNumberInFile=rows.slice(0,index).some(previous=>clean(previous.student_number).toLowerCase()===number);
+        const selectedYear=clean(targetAcademicYear)||clean(r.academic_year);
         if(!externalId||externalId.includes("@")||externalId.length>128)put("blocked",index,"Identificador externo institucional inválido.");
         else if(duplicateNumberInFile)put("blocked",index,"Número de legajo duplicado dentro del CSV.");
         else if(conflictingIdentity||conflictingNumber)put("blocked",index,"El identificador externo y/o el legajo corresponden a identidades distintas; requiere conciliación.");
         else if(r.birth_date && !dateOK(r.birth_date))put("blocked",index,"Fecha de nacimiento inválida.");
-        else if(!clean(r.course_code)||!clean(r.division_code))put("importable",index,byExternal||byNumber?"Identidad existente; se actualizará el legajo sin duplicar a la persona.":"Identidad nueva; se creará el legajo y podrá asociarse al ciclo más adelante.");
-        else if(!plannedCourse.has(r.course_code) || !dependencyReady("cursos",r.course_code) || !planned("divisiones").some(d=>d.division_code===r.division_code&&d.course_code===r.course_code&&dependencyReady("divisiones",d.division_code)))put("deferred",index,"Legajo importable; la matrícula queda pendiente hasta que exista una división compatible.");
-        else put("importable",index,byExternal||byNumber?"Identidad existente; se actualizará el legajo y se conciliará la matrícula.":"Identidad nueva; matrícula posterior a la creación de la división.");
+        else if(!clean(r.course_code)||!clean(r.division_code))put("importable",index,byExternal||byNumber?"Identidad existente; se actualizará el legajo sin duplicar a la persona. No se intentará matricular hasta asociar curso y división.":"Identidad nueva; se creará el legajo sin matrícula y podrá asociarse al ciclo más adelante.");
+        else if(!selectedYear)put("deferred",index,"Legajo importable; elegí un ciclo lectivo para intentar la matrícula.");
+        else if(!yearByName.has(selectedYear))put("blocked",index,"El ciclo lectivo elegido no existe en esta institución.");
+        else if(yearByName.get(selectedYear)?.status==="closed")put("deferred",index,"El legajo se puede importar, pero el ciclo elegido está cerrado; la matrícula queda pendiente.");
+        else {
+          const courseRow=plannedCourse.get(r.course_code);
+          const existingCourse=courseForRow({course_code:r.course_code,course_level_code:r.course_level_code||courseRow?.level_code||"",course_grade_number:r.course_grade_number||courseRow?.grade_number||""});
+          const divisionName=clean(r.division_code).slice(-1);
+          const existingDivision=Boolean(existingCourse&&divisions.some(d=>d.course_id===existingCourse.id&&d.name===divisionName&&d.academic_year_id===yearByName.get(selectedYear)?.id));
+          const plannedDivision=Boolean(courseRow&&dependencyReady("cursos",r.course_code)&&planned("divisiones").some(d=>d.division_code===r.division_code&&d.course_code===r.course_code&&clean(d.academic_year)===selectedYear&&dependencyReady("divisiones",d.division_code)));
+          if(existingDivision||plannedDivision)put("importable",index,byExternal||byNumber?"Identidad existente; se actualizará el legajo y se conciliará la matrícula en "+selectedYear+".":"Identidad nueva; se creará el legajo y se asociará a la división de "+selectedYear+".");
+          else put("deferred",index,"Legajo importable; no se encontró una división compatible para "+selectedYear+". La matrícula queda pendiente y el historial se conserva.");
+        }
       } else if(key==="personal_institucional"||key==="tutores"){
         const email=clean(r.email).toLowerCase(),role=key==="tutores"?"guardian":clean(r.role_key);
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))put("blocked",index,"Correo inválido.");
