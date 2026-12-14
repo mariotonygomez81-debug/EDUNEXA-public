@@ -149,8 +149,8 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
   if(!["personal_institucional","tutores"].includes(d.key)){setError("La creación sintética solo admite personal y tutores.");return;}
   const entry=files[d.key];if(!entry)return;
   const indexes=selectedSynthetic[d.key]??[];
-  if(!indexes.length){setError("Seleccioná al menos una cuenta .test para crear.");return;}
-  const chosen=indexes.filter(index=>(entry.rows[index]?.email??"").toLowerCase().endsWith(".test"));
+  const chosen=(indexes.length?indexes:entry.rows.map((_,index)=>index)).filter(index=>(entry.rows[index]?.email??"").toLowerCase().endsWith(".test"));
+  if(!chosen.length){setError("No hay cuentas .test en este archivo.");return;}
   if(chosen.length!==indexes.length){setError("Esta operación crea únicamente identidades ficticias con dominio .test.");return;}
   setSyntheticBusy(d.key);setError("");
   try{
@@ -334,7 +334,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
   <div className="flex flex-wrap gap-2"><button type="button" onClick={()=>setSelectedSynthetic(old=>({...old,[d.key]:entry.rows.map((row,index)=>({row,index})).filter(item=>(item.row.email??"").toLowerCase().endsWith(".test")).map(item=>item.index)}))} className="rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-semibold text-violet-950">Seleccionar todas las cuentas .test</button><button type="button" onClick={()=>setSelectedSynthetic(old=>({...old,[d.key]:[]}))} className="rounded-lg border border-violet-300 bg-white px-3 py-2 text-xs font-semibold text-violet-950">Quitar selección</button></div>
   <div className="max-h-44 space-y-1 overflow-y-auto rounded-lg bg-white p-2">{entry.rows.map((row,index)=>(row.email??"").toLowerCase().endsWith(".test")?<label key={index} className="flex items-start gap-2 border-b border-slate-100 px-2 py-2 text-xs last:border-0"><input type="checkbox" checked={(selectedSynthetic[d.key]??[]).includes(index)} onChange={event=>setSelectedSynthetic(old=>({...old,[d.key]:event.target.checked?[...(old[d.key]??[]),index]:(old[d.key]??[]).filter(i=>i!==index)}))}/><span><strong>{row.first_name} {row.last_name}</strong><span className="block text-slate-500">{row.email} · Fila {index+2}</span></span></label>:null)}</div>
   <input value={syntheticReason} onChange={event=>setSyntheticReason(event.target.value)} maxLength={1000} placeholder="Referencia del lote (opcional)" className="w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-xs"/>
-  <button type="button" disabled={Boolean(syntheticBusy)||Boolean(busy)||!(selectedSynthetic[d.key]?.length)} onClick={()=>void prepareSelectedSynthetic(d)} className="w-full rounded-lg bg-violet-800 px-4 py-2.5 text-sm font-semibold text-white disabled:bg-slate-300">{syntheticBusy===d.key?"Creando cuentas…":"Crear "+(selectedSynthetic[d.key]?.length??0)+" cuentas ficticias"}</button>
+  <button type="button" disabled={Boolean(syntheticBusy)||Boolean(busy)} onClick={()=>void prepareSelectedSynthetic(d)} className="w-full rounded-lg bg-violet-800 px-4 py-2.5 text-sm font-semibold text-white disabled:bg-slate-300">{syntheticBusy===d.key?"Creando cuentas…":(selectedSynthetic[d.key]?.length?("Crear "+selectedSynthetic[d.key].length+" cuentas ficticias"):"Importar todos los datos de prueba .test sin prevalidación")}</button>
  </div>}
 {!readOnly&&entry&&["personal_institucional","tutores"].includes(d.key)&&<div className="mt-3 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
  <div><p className="text-sm font-semibold text-amber-950">Invitaciones bajo decisión del administrador</p><p className="mt-1 text-xs text-amber-900">Importar el padrón no envía correos. Elegí individualmente a quién invitar o seleccioná todas las filas habilitadas. El envío ocurre solo al presionar el botón.</p></div>

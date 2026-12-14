@@ -384,7 +384,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(error)fail(i,"No se pudo guardar la asignación.");else{imported++;seen.add(identity);}
    }
   }else if(dataset==="personal_institucional"||dataset==="tutores"){
-   const batch=rows.slice(0,20);
+   const batch=rows;
    for(let i=0;i<batch.length;i++){const r=batch[i],role=dataset==="tutores"?"guardian":clean(r.role_key),email=clean(r.email).toLowerCase(),first=clean(r.first_name),last=clean(r.last_name),externalId=clean(r.external_id);
     if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||first.length<2||last.length<2||!externalId){fail(i,"Correo, nombre, apellido o identificador externo inválido.");continue;}
     const subprofile=role==="director"?(subprofiles[clean(r.subprofile)]??""):"";
@@ -403,7 +403,6 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
     if(typeof data.membership_id==="string")identityMappings.push({source_external_id:externalId,target_type:dataset==="tutores"?"guardian_membership":"staff_membership",target_id:data.membership_id,target_roles:[role]});
     imported++;
    }
-   deferred=Math.max(0,rows.length-batch.length);
   }else return result("Archivo no reconocido.");
  }catch(e){
   const interrupted: Outcome={ok:false,dataset,imported,skipped,deferred,errors:[...errors,{row:0,message:e instanceof Error?e.message:"Error inesperado."}],message:"Etapa interrumpida; revisá lo ya procesado antes de reintentar.",mappings:identityMappings,credentials};

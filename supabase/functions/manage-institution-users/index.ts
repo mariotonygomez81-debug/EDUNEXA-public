@@ -176,11 +176,22 @@ Deno.serve(async (req: Request) => {
           existing.app_metadata?.synthetic_institution_id === institution.id &&
           existing.app_metadata?.synthetic_external_id === externalId;
         if (!sameSynthetic) return response({ error: "El correo o identificador externo ya pertenece a otra identidad; no se modificó." }, 409, origin);
-        const { data: existingMembership } = await admin.from("memberships").select("id,status")
+        const { data: existingMembership, error: existingMembershipError } = await admin.from("memberships").select("id,status")
           .eq("institution_id", institution.id).eq("user_id", existing.id).maybeSingle();
+        if (existingMembershipError) throw existingMembershipError;
+        if (!existingMembership || existingMembership.status !== "active") {
+          return response({ error: "La identidad sintética existe, pero su membresía no está activa; no se alteró su estado." }, 409, origin);
+        }
+        const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+        const random = new Uint8Array(24);
+        crypto.getRandomValues(random);
+        const password = Array.from(random, (n) => alphabet[n % alphabet.length]).join("") + "aA7!";
+        const { error: passwordError } = await admin.auth.admin.updateUserById(existing.id, { password, email_confirm: true });
+        if (passwordError) throw passwordError;
         return response({ ok: true, reused: true, user_id: existing.id,
-          membership_id: existingMembership?.id ?? null, membership_status: existingMembership?.status ?? null,
-          message: "La identidad sintética ya existe; no se regeneró la contraseña." }, 200, origin);
+          membership_id: existingMembership.id, membership_status: existingMembership.status,
+          email, password, role_key: roleKey, synthetic: true,
+          message: "Identidad sintética recuperada; se generó una nueva contraseña de acceso para este lote." }, 200, origin);
       }
 
       const { data: role, error: roleError } = await admin.from("roles").select("id,key").eq("key", roleKey).maybeSingle();
