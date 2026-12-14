@@ -7,7 +7,7 @@ import { getMembershipPermissions } from "@/lib/auth/permissions";
 import { isPlatformSuperAdmin } from "@/lib/auth/platform-admin";
 
 type Row=Record<string,string>;
-type Outcome={ok:boolean;dataset:string;imported:number;skipped:number;deferred:number;errors:{row:number;message:string}[];message:string;mappings?:{source_external_id:string;target_type:string;target_id:string;target_roles?:string[]}[]};
+type Outcome={ok:boolean;dataset:string;imported:number;skipped:number;deferred:number;errors:{row:number;message:string}[];message:string;mappings?:{source_external_id:string;target_type:string;target_id:string;target_roles?:string[]}[];credentials?:{external_id:string;email:string;password:string;role_key:string}[]};
 const clean=(v:unknown)=>typeof v==="string"?v.trim():"";
 const IMPORT_TRACE_VERSION = "1.0.0";
 type ImportIdentityMapping = { source_external_id:string; target_type:string; target_id:string; [key:string]:unknown };
@@ -211,7 +211,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
   const {data:workspacePermissions,error:permissionsError}=await rpc.rpc("platform_list_workspace_permissions",{p_institution_id:inst.id});
   if(permissionsError||!Array.isArray(workspacePermissions))return result("No se pudieron comprobar los permisos efectivos del contexto Superadministrador.");
   perms=new Set(["institution.manage","students.manage","memberships.manage"].filter(permission=>workspacePermissions.includes(permission)));
-  return result("El contexto Superadministrador es exclusivamente de revisión: las acciones de importación e invitación están bloqueadas en el servidor.");
+  // El contexto global auditado puede ejecutar importaciones con permisos efectivos; la Edge Function vuelve a comprobarlo.
  }else{
   const {data:ordinaryInstitution}=await supabase.from("institutions").select("id").eq("slug",slug).eq("status","active").maybeSingle();
   if(!ordinaryInstitution)return result("Institución inexistente o inactiva.");
@@ -233,7 +233,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
   return referenceOutcome;
  }
 
- let imported=0,skipped=0,deferred=0;const errors:Outcome["errors"]=[];const identityMappings:NonNullable<Outcome["mappings"]>=[];
+ let imported=0,skipped=0,deferred=0;const errors:Outcome["errors"]=[];const identityMappings:NonNullable<Outcome["mappings"]>=[];const credentials:NonNullable<Outcome["credentials"]>=[];
  const fail=(i:number,msg:string)=>errors.push({row:i+2,message:msg});
  try{
   if(dataset==="ciclos_lectivos"){
@@ -373,38 +373,33 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
    }
   }else if(dataset==="personal_institucional"||dataset==="tutores"){
    const batch=rows.slice(0,20);
-   const {data:rosterData,error:rosterError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"list",slug}});
-   if(rosterError||!Array.isArray(rosterData?.users))throw new Error("No se pudo cotejar el padrón institucional antes de procesar cuentas sintéticas.");
-   const rosterByEmail=new Map((rosterData.users as {email:string;status:string;is_synthetic?:boolean;membership_id:string;role_keys?:string[]}[]).map(item=>[clean(item.email).toLowerCase(),item]));
-   for(let i=0;i<batch.length;i++){const r=batch[i],role=dataset==="tutores"?"guardian":clean(r.role_key),email=clean(r.email).toLowerCase(),first=clean(r.first_name),last=clean(r.last_name);
-    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||first.length<2||last.length<2){fail(i,"Correo, nombre o apellido inválido.");continue;}
-    if(email.endsWith(".test")){
-     const synthetic=rosterByEmail.get(email);
-     if(synthetic?.is_synthetic===true&&synthetic.status==="active"&&(synthetic.role_keys??[]).includes(role)){
-      const externalId=clean(r.external_id);
-      if(externalId)identityMappings.push({source_external_id:externalId,target_type:dataset==="tutores"?"guardian_membership":"staff_membership",target_id:synthetic.membership_id,target_roles:synthetic.role_keys??[]});
-      skipped++;continue;
-     }
-     fail(i,"Dominio .test reservado para identidades sintéticas preexistentes, activas y con perfil coincidente; nunca se envían invitaciones.");continue;
-    }
+   for(let i=0;i<batch.length;i++){const r=batch[i],role=dataset==="tutores"?"guardian":clean(r.role_key),email=clean(r.email).toLowerCase(),first=clean(r.first_name),last=clean(r.last_name),externalId=clean(r.external_id);
+    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||first.length<2||last.length<2||!externalId){fail(i,"Correo, nombre, apellido o identificador externo inválido.");continue;}
     const subprofile=role==="director"?(subprofiles[clean(r.subprofile)]??""):"";
     if(role==="director"&&!subprofile){fail(i,"Subperfil de Directivos no reconocido.");continue;}
+    if(email.endsWith(".test")){
+     const {data,error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"create_synthetic_user",slug,email,first_name:first,last_name:last,external_id:externalId,role_key:role,director_subprofile:subprofile,relationship_label:dataset==="tutores"?clean(r.relationship_label):undefined,reason:"Importación ficticia solicitada por el Superadministrador; sin envío de correo."}});
+     if(error||!data?.ok){fail(i,typeof data?.error==="string"?data.error:"No se pudo crear la cuenta ficticia.");continue;}
+     if(typeof data.membership_id==="string")identityMappings.push({source_external_id:externalId,target_type:dataset==="tutores"?"guardian_membership":"staff_membership",target_id:data.membership_id,target_roles:[role]});
+     if(typeof data.password==="string")credentials.push({external_id:externalId,email,password:data.password,role_key:role});
+     imported++;continue;
+    }
     const requestId=crypto.randomUUID();
     const idempotencyKey=createHash("sha256").update([inst.id,dataset,email,role].join("|")).digest("hex");
     const {data,error}=await supabase.functions.invoke("manage-institution-users",{body:{action:"invite",slug,email,first_name:first,last_name:last,role_key:role,director_subprofile:subprofile,relationship_label:dataset==="tutores"?clean(r.relationship_label):undefined,...(superadmin?{request_id:requestId,idempotency_key:idempotencyKey,reason:"Importación masiva de padrón institucional desde Superadministrador"}:{})}});
     if(error||!data?.ok){fail(i,typeof data?.error==="string"?data.error:"No se pudo enviar la invitación.");continue;}
-    if(clean(r.external_id)&&typeof data.membership_id==="string")identityMappings.push({source_external_id:clean(r.external_id),target_type:dataset==="tutores"?"guardian_membership":"staff_membership",target_id:data.membership_id,target_roles:[role]});
+    if(typeof data.membership_id==="string")identityMappings.push({source_external_id:externalId,target_type:dataset==="tutores"?"guardian_membership":"staff_membership",target_id:data.membership_id,target_roles:[role]});
     imported++;
    }
    deferred=Math.max(0,rows.length-batch.length);
   }else return result("Archivo no reconocido.");
  }catch(e){
-  const interrupted: Outcome={ok:false,dataset,imported,skipped,deferred,errors:[...errors,{row:0,message:e instanceof Error?e.message:"Error inesperado."}],message:"Etapa interrumpida; revisá lo ya procesado antes de reintentar.",mappings:identityMappings};
+  const interrupted: Outcome={ok:false,dataset,imported,skipped,deferred,errors:[...errors,{row:0,message:e instanceof Error?e.message:"Error inesperado."}],message:"Etapa interrumpida; revisá lo ya procesado antes de reintentar.",mappings:identityMappings,credentials};
   try { await persistImportTrace(supabase,inst.id,slug,dataset,rows,interrupted); } catch { /* Preserve the original processing error. */ }
   return interrupted;
  }
  revalidatePath(`/dashboard/${slug}`);revalidatePath(`/dashboard/${slug}/students`);revalidatePath(`/dashboard/${slug}/settings/academic-structure`);
- const outcome: Outcome = {ok:errors.length===0,dataset,imported,skipped,deferred,errors,message:errors.length?"Importación parcial: revisá los errores.":"Etapa procesada.",mappings:identityMappings};
+ const outcome: Outcome = {ok:errors.length===0,dataset,imported,skipped,deferred,errors,message:errors.length?"Importación parcial: revisá los errores.":"Etapa procesada.",mappings:identityMappings,credentials};
  try { await persistImportTrace(supabase, inst.id, slug, dataset, rows, outcome); }
  catch (traceError) { return {...outcome,ok:false,message:traceError instanceof Error?traceError.message:"No se pudo conservar la trazabilidad del proceso."}; }
  return outcome;
