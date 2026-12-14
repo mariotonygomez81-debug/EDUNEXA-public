@@ -313,7 +313,11 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
       const {data:student,error}=await supabase.from("students").insert({institution_id:inst.id,student_number:number,first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null,status:"active"}).select("id").single();
       if(error||!student){fail(i,"No se pudo crear el legajo.");continue;}
       studentId=student.id;known.set(number,studentId);imported++;
-    }else skipped++;
+    }else{
+      const {error:updateError}=await supabase.from("students").update({first_name:first,last_name:last,birth_date:birth||null,email:clean(r.email)||null}).eq("institution_id",inst.id).eq("id",studentId);
+      if(updateError){fail(i,"No se pudo actualizar el legajo existente.");continue;}
+      imported++;
+    }
     const studentEmail=clean(r.email).toLowerCase();
     if(studentEmail.endsWith(".test")){
      if(!perms.has("memberships.manage")){fail(i,"Falta memberships.manage para crear la cuenta de acceso del alumno.");continue;}
@@ -676,7 +680,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   }),{files:0,rows:0,importable:0,skipped:0,deferred:0,blocked:0});
   return {
     ok:true, institution:institution.display_name, generated_at:new Date().toISOString(),
-    expected_files:14, loaded_files:selected.size, missing_files:preflightDefs.filter(d=>!selected.has(d.key)).map(d=>d.key+".csv"),
+    expected_files:3, loaded_files:selected.size, missing_files:preflightDefs.filter(d=>["alumnos","personal_institucional","tutores"].includes(d.key)&&!selected.has(d.key)).map(d=>d.key+".csv"),
     permissions:{institution_manage:perms.has("institution.manage"),students_manage:perms.has("students.manage"),memberships_manage:perms.has("memberships.manage")},
     totals, datasets:summaries,
     user_reset_context:{available:Boolean(resetPreview),active:resetPreview?.active??0,invited:resetPreview?.invited??0,suspended:resetPreview?.suspended??0,ended:0,protected_global_accounts:resetPreview?.protected_global_accounts??0,note:"El alcance coincide con el previsualizador del reseteo: excluye tu cuenta y las cuentas globales Superadministrador. Solo finaliza membresías de esta institución; no elimina cuentas Auth, alumnos, estructura académica ni historiales."},
