@@ -113,7 +113,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const superadminImportAction = actor.app_metadata?.platform_role === "superadmin"
-      && ["list_import_roles", "validate_import_rows", "invite", "list"].includes(action);
+      && ["list_import_roles", "validate_import_rows", "invite", "list", "create_synthetic_user"].includes(action);
     if (superadminImportAction) {
       const workspaceAuthorized = await requireActiveSuperadminWorkspace(token, slug, institution.id);
       if (!workspaceAuthorized) {
@@ -121,6 +121,138 @@ Deno.serve(async (req: Request) => {
           error: "Se requiere un contexto institucional Superadministrador activo, vigente y auditado para esta operación.",
         }, 403, origin);
       }
+    }
+
+    if (action === "create_synthetic_user") {
+      // Direct, no-email provisioning for controlled .test datasets only.
+      // The returned password is shown once to the importing administrator.
+      const reason = clean(body.reason, 1000);
+      const email = clean(body.email, 254).toLowerCase();
+      const firstName = clean(body.first_name, 80);
+      const lastName = clean(body.last_name, 80);
+      const externalId = clean(body.external_id, 128);
+      const roleKey = clean(body.role_key, 40);
+      const subprofile = clean(body.director_subprofile, 40);
+      const studentId = clean(body.student_id, 80);
+      if (!/^[^\\s@]+@[^\\s@]+\\.test$/.test(email) || firstName.length < 2 ||
+        lastName.length < 2 || !externalId || reason.length < 12 ||
+        !allowedRoles.has(roleKey) ||
+        (roleKey === "director" && !directorSubprofiles.has(subprofile)) ||
+        (roleKey === "student" && !studentId)) {
+        return response({ error: "Se requieren email .test, nombre, apellido, identificador externo, motivo y perfil válidos; los alumnos deben incluir student_id." }, 400, origin);
+      }
+
+      let authorized = false;
+      if (actor.app_metadata?.platform_role === "superadmin") {
+        authorized = await requireActiveSuperadminWorkspace(token, slug, institution.id, "memberships.manage");
+      } else {
+        const { data: actorMembership, error: actorMembershipError } = await admin.from("memberships")
+          .select("id").eq("institution_id", institution.id).eq("user_id", actor.id).eq("status", "active").maybeSingle();
+        if (!actorMembershipError && actorMembership) {
+          const { data: actorRoles, error: actorRolesError } = await admin.from("membership_roles")
+            .select("role_id").eq("membership_id", actorMembership.id);
+          if (actorRolesError) throw actorRolesError;
+          const ids = (actorRoles ?? []).map((item) => item.role_id);
+          const { data: grants, error: grantsError } = await admin.from("role_permissions")
+            .select("permissions!inner(key)").in("role_id", ids);
+          if (grantsError) throw grantsError;
+          authorized = (grants ?? []).some((g) => firstRelation(g.permissions)?.key === "memberships.manage");
+        }
+      }
+      if (!authorized) return response({ error: "Se requiere contexto Superadministrador auditado o permiso institucional memberships.manage." }, 403, origin);
+
+      // Idempotency: an external source key may only resolve to the same synthetic identity.
+      const { data: allUsers, error: usersError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      if (usersError) throw usersError;
+      const existing = allUsers.users.find((u) =>
+        u.email?.toLowerCase() === email ||
+        (u.app_metadata?.edunexa_synthetic === true &&
+         u.app_metadata?.synthetic_institution_id === institution.id &&
+         u.app_metadata?.synthetic_external_id === externalId)
+      );
+      if (existing) {
+        const sameSynthetic = existing.email?.toLowerCase() === email &&
+          existing.app_metadata?.edunexa_synthetic === true &&
+          existing.app_metadata?.synthetic_institution_id === institution.id &&
+          existing.app_metadata?.synthetic_external_id === externalId;
+        if (!sameSynthetic) return response({ error: "El correo o identificador externo ya pertenece a otra identidad; no se modificó." }, 409, origin);
+        const { data: existingMembership } = await admin.from("memberships").select("id,status")
+          .eq("institution_id", institution.id).eq("user_id", existing.id).maybeSingle();
+        return response({ ok: true, reused: true, user_id: existing.id,
+          membership_id: existingMembership?.id ?? null, membership_status: existingMembership?.status ?? null,
+          message: "La identidad sintética ya existe; no se regeneró la contraseña." }, 200, origin);
+      }
+
+      const { data: role, error: roleError } = await admin.from("roles").select("id,key").eq("key", roleKey).maybeSingle();
+      if (roleError) throw roleError;
+      if (!role) return response({ error: "El perfil solicitado no existe en el catálogo de roles." }, 400, origin);
+      if (roleKey === "student") {
+        const { data: student, error: studentError } = await admin.from("students").select("id")
+          .eq("id", studentId).eq("institution_id", institution.id).maybeSingle();
+        if (studentError) throw studentError;
+        if (!student) return response({ error: "El legajo indicado no pertenece a la institución seleccionada." }, 409, origin);
+      }
+
+      const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+      const random = new Uint8Array(24);
+      crypto.getRandomValues(random);
+      const password = Array.from(random, (n) => alphabet[n % alphabet.length]).join("") + "aA7!";
+      const { data: created, error: createError } = await admin.auth.admin.createUser({
+        email, password, email_confirm: true,
+        user_metadata: { first_name: firstName, last_name: lastName, display_name: firstName + " " + lastName },
+        app_metadata: { edunexa_synthetic: true, synthetic_institution_id: institution.id,
+          synthetic_institution_slug: slug, synthetic_external_id: externalId, synthetic_role: roleKey },
+      });
+      if (createError || !created.user) {
+        return response({ error: createError?.message ?? "No se pudo crear la identidad Auth." }, 502, origin);
+      }
+      let membershipId: string | null = null;
+      try {
+        const { error: profileError } = await admin.from("profiles").upsert({
+          id: created.user.id, first_name: firstName, last_name: lastName,
+          display_name: firstName + " " + lastName,
+        }, { onConflict: "id" });
+        if (profileError) throw profileError;
+        const { data: membership, error: membershipError } = await admin.from("memberships").insert({
+          institution_id: institution.id, user_id: created.user.id, status: "active",
+          joined_at: new Date().toISOString(),
+          director_subprofile: roleKey === "director" ? subprofile : null,
+        }).select("id").single();
+        if (membershipError || !membership) throw membershipError ?? new Error("No se creó la membresía.");
+        membershipId = membership.id;
+        const { error: roleInsertError } = await admin.from("membership_roles").insert({
+          membership_id: membership.id, institution_id: institution.id, role_id: role.id,
+        });
+        if (roleInsertError) throw roleInsertError;
+        if (roleKey === "guardian") {
+          const { error } = await admin.from("guardians").insert({
+            institution_id: institution.id, membership_id: membership.id,
+            relationship_label: clean(body.relationship_label, 80) || null, receives_notifications: false,
+          });
+          if (error) throw error;
+        }
+        if (roleKey === "student") {
+          const { error } = await admin.from("student_memberships").insert({
+            institution_id: institution.id, student_id: studentId, membership_id: membership.id,
+          });
+          if (error) throw error;
+        }
+        await audit(institution.id, actor.id, "membership.synthetic_created", membership.id, {
+          external_id: externalId, role_key: roleKey, synthetic: true, reason,
+        });
+      } catch (provisionError) {
+        if (membershipId) {
+          await admin.from("student_memberships").delete().eq("membership_id", membershipId).eq("institution_id", institution.id);
+          await admin.from("guardians").delete().eq("membership_id", membershipId).eq("institution_id", institution.id);
+          await admin.from("membership_roles").delete().eq("membership_id", membershipId).eq("institution_id", institution.id);
+          await admin.from("memberships").delete().eq("id", membershipId).eq("institution_id", institution.id);
+        }
+        await admin.auth.admin.deleteUser(created.user.id);
+        throw provisionError;
+      }
+      return response({ ok: true, user_id: created.user.id, membership_id: membershipId,
+        email, password, role_key: roleKey, synthetic: true,
+        message: "Cuenta ficticia creada y activa. La contraseña se entrega una sola vez; guardá el archivo de credenciales." }, 201, origin);
     }
 
     if (action === "prepare_synthetic_membership") {
