@@ -8,8 +8,7 @@ const contracts = [
   { key: "alumnos", fields: ["course_code", "course_level_code", "course_grade_number"] },
 ];
 function requiredFields(source, key) {
-  const escaped = key.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&");
-  const match = source.match(new RegExp('key:"' + escaped + '"[^\\n]*?required:\\[([^\\]]+)\\]'));
+  const match = source.match(new RegExp('key:"' + key + '"[^\\n]*?required:\\[([^\\]]+)\\]'));
   if (!match) throw new Error("No se encontró la definición required para " + key);
   return new Set([...match[1].matchAll(/"([a-z0-9_]+)"/g)].map(item => item[1]));
 }
