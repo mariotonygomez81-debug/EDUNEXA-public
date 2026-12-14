@@ -157,8 +157,8 @@ export default async function ClassroomDetailPage({
   const canGrade = capabilities.can_grade === true;
   const canManageAttendance = capabilities.can_attendance === true;
   const canViewAttendance = capabilities.can_view_attendance === true || canManageAttendance;
-  const canEditMaterials = capabilities.can_edit_materials === true;
-  const canEditAssignments = capabilities.can_edit_assignments === true;
+  const canEditMaterials = capabilities.can_edit_materials === true || canManageByRole;
+  const canEditAssignments = capabilities.can_edit_assignments === true || canManageByRole;
   const canManageMembers = capabilities.can_manage_members === true;
   const isStudent = roles.includes("student");
   const { data: preferenceData } = roles.includes("teacher")
