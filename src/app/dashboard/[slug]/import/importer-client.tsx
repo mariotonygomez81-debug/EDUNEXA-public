@@ -160,7 +160,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
    for(let offset=0;offset<chosen.length;offset+=20){
     const batchIndexes=chosen.slice(offset,offset+20);
     const result=await importInstitutionalRows(slug,d.key,batchIndexes.map(index=>entry.rows[index]));
-    imported+=result.imported;skipped+=result.skipped;deferred+=result.deferred;
+    imported+=result.imported;skipped+=result.skipped;deferred+=result.deferred;credentials.push(...(result.credentials??[]));
     credentials.push(...(result.credentials??[]));mappings.push(...(result.mappings??[]));
     errors.push(...result.errors.map(issue=>({...issue,row:batchIndexes[issue.row-1]!==undefined?batchIndexes[issue.row-1]+2:issue.row+offset})));
     setProgress({dataset:d.key,completed:Math.min(chosen.length,offset+batchIndexes.length),total:chosen.length,imported,skipped,deferred,errors:errors.length,label:"Creación de cuentas ficticias .test sin correos ni invitaciones"});
@@ -236,7 +236,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
   const batchSize=isInvite?20:25,total=entry.rows.length;
   const base:Recovery=carriedCounts?{...carriedCounts,fileName:entry.name,rowCount:total,fingerprint:entry.fingerprint,rowKeys:entry.rowKeys,failedIndexes,uncertainIndexes,errors:carriedErrors}:{fileName:entry.name,rowCount:total,fingerprint:entry.fingerprint,rowKeys:entry.rowKeys,completed:0,imported:0,skipped:0,deferred:0,errors:[],failedIndexes:[],uncertainIndexes:[],reconciledIndexes:[],finished:false,updatedAt:new Date().toISOString()};
   const nextFailed=new Set(failedIndexes),nextUncertain=new Set(uncertainIndexes),nextReconciled=new Set(base.reconciledIndexes??[]);
-  let imported=base.imported,skipped=base.skipped,deferred=base.deferred,errors=[...base.errors],processed=0;
+  let imported=base.imported,skipped=base.skipped,deferred=base.deferred,errors=[...base.errors],processed=0;const credentials:{external_id:string;email:string;password:string;role_key:string}[]=[];
   setBusy(d.key);setError("");
   setProgress({dataset:d.key,completed:base.completed,total,imported,skipped,deferred,errors:errors.length,label:sameFile?"Reanudando solo filas con error…":"Preparando importación…"});
   const persist=(finished:boolean)=>{const failed=[...nextFailed].sort((a,b)=>a-b),uncertain=[...nextUncertain].sort((a,b)=>a-b);const completedCount=Math.max(0,total-failed.length-uncertain.length);const record:Recovery={fileName:entry.name,rowCount:total,fingerprint:entry.fingerprint,rowKeys:entry.rowKeys,completed:completedCount,imported,skipped,deferred,errors,failedIndexes:failed,uncertainIndexes:uncertain,reconciledIndexes:[...nextReconciled].sort((a,b)=>a-b),finished,updatedAt:new Date().toISOString()};setRecoveries(old=>({...old,[d.key]:record}));setProgress({dataset:d.key,completed:completedCount,total,imported,skipped,deferred,errors:errors.length,label:finished?(failed.length||uncertain.length?"Importación parcial; hay filas para revisar":"Importación completada"):"Avance guardado después de "+processed+" filas procesadas"});return record;};
@@ -284,7 +284,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
     processed+=batch.length;persist(false);
    }
    const record=persist(true);
-   const summary={ok:record.failedIndexes.length===0&&record.uncertainIndexes.length===0,dataset:d.key,imported:record.imported,skipped:record.skipped,deferred:record.deferred,errors:record.errors,message:record.failedIndexes.length||record.uncertainIndexes.length?"Importación parcial: quedan filas para revisar o reintentar.":"Importación completada correctamente."};
+   const summary={ok:record.failedIndexes.length===0&&record.uncertainIndexes.length===0,dataset:d.key,imported:record.imported,skipped:record.skipped,deferred:record.deferred,errors:record.errors,message:record.failedIndexes.length||record.uncertainIndexes.length?"Importación parcial: quedan filas para revisar o reintentar.":"Importación completada correctamente.",credentials};
    setOutcomes(o=>({...o,[d.key]:summary}));
    setPreflightReport(null);
    if(record.imported)router.refresh();
