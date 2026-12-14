@@ -151,7 +151,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
   const indexes=selectedSynthetic[d.key]??[];
   const chosen=(indexes.length?indexes:entry.rows.map((_,index)=>index)).filter(index=>(entry.rows[index]?.email??"").toLowerCase().endsWith(".test"));
   if(!chosen.length){setError("No hay cuentas .test en este archivo.");return;}
-  if(chosen.length!==indexes.length){setError("Esta operación crea únicamente identidades ficticias con dominio .test.");return;}
+  if(indexes.length>0&&chosen.length!==indexes.length){setError("Esta operación crea únicamente identidades ficticias con dominio .test.");return;}
   setSyntheticBusy(d.key);setError("");
   try{
    let imported=0,skipped=0,deferred=0;const errors:{row:number;message:string}[]=[];
