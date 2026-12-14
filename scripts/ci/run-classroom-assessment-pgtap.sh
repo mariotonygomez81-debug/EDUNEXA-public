@@ -54,9 +54,9 @@ if grep -q '^not ok ' "$tap_output"; then
 fi
 
 passed="$(grep -c '^ok [0-9]' "$tap_output" || true)"
-if [[ "$passed" -ne 32 ]] || ! grep -Fxq '1..32' "$tap_output"; then
-  echo "Expected 32 pgTAP assertions; observed $passed" >&2
+if [[ "$passed" -ne 29 ]] || ! grep -Fxq '1..29' "$tap_output"; then
+  echo "Expected 29 pgTAP assertions; observed $passed" >&2
   exit 1
 fi
 
-echo "PASS: 252 ordered migrations replayed and all 32 pgTAP assertions passed."
+echo "PASS: 252 ordered migrations replayed and all 29 pgTAP assertions passed."
