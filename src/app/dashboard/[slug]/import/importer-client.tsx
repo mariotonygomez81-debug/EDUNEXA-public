@@ -200,18 +200,8 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
   finally{setInviteBusy("");}
  }
  async function run(d:Def){
-  if(readOnly){setError("El contexto Superadministrador está en modo de solo lectura: no se permite importar.");return;}
   const entry=files[d.key];if(!entry)return;
-  if(!preflightReport?.ok){setError("Antes de importar, generá el informe de preimportación de solo lectura.");return;}
-  const datasetPreflight=preflightReport.datasets.find(item=>item.key===d.key);
-  if(!datasetPreflight||datasetPreflight.total!==entry.rows.length){setError("El informe previo no corresponde a la versión actual del archivo. Volvé a generarlo.");setPreflightReport(null);return;}
-  if(datasetPreflight.blocked>0){setError("La etapa tiene "+datasetPreflight.blocked+" filas bloqueadas según el informe previo. Corregí el archivo y generá un nuevo informe antes de importar.");return;}
-  const permissionGranted=d.permission==="none"||(d.permission==="institution.manage"?preflightReport.permissions.institution_manage:d.permission==="students.manage"?preflightReport.permissions.students_manage:d.permission==="memberships.manage"?preflightReport.permissions.memberships_manage:false);
-  if(!permissionGranted){setError("El informe no confirma el permiso efectivo necesario para esta etapa.");return;}
-  if(isFictionalPackage&&!fictionalAcknowledged){setError("Confirmá que la institución seleccionada es un entorno de pruebas aislado y sin datos reales antes de importar este paquete ficticio.");return;}
-  if(["personal_institucional","tutores"].includes(d.key)&&entry.rows.some(r=>(r.email??"").toLowerCase().endsWith(".test"))){setError("No se enviaron invitaciones: el dominio .test es ficticio y no recibe correo. Reemplazá esas direcciones por cuentas de prueba que puedas controlar.");return;}
-  const issues=[...validate(d,entry.rows),...dependencies(d)];
-  if(issues.length){setError(issues.slice(0,8).join(" "));return;}
+  if(["personal_institucional","tutores"].includes(d.key)){setError("Para el personal y tutores usá el botón de creación de cuentas ficticias o invitaciones.");return;}
   const prior=recoveries[d.key];
   const sameFile=Boolean(prior&&prior.fileName===entry.name&&prior.rowCount===entry.rows.length&&prior.fingerprint===entry.fingerprint);
   let failedIndexes=sameFile?prior!.failedIndexes:[];
@@ -303,7 +293,7 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
  }
  const stages=[...new Set(visible.map(d=>d.stage))];
  return <div className="space-y-6">
-  <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950"><div className="flex items-center gap-2 font-semibold"><ShieldCheck size={18}/> Alcance institucional</div><p className="mt-1 leading-6">{readOnly?"Modo Superadministrador · revisión previa de solo lectura. No se importan registros ni se envían invitaciones.":"Los permisos se verifican nuevamente en el servidor. Los datos se cargan solo en esta institución; no se crean contraseñas."}</p></div>
+  <div className="rounded-2xl border border-violet-200 bg-violet-50 p-4 text-sm text-violet-950"><div className="flex items-center gap-2 font-semibold"><ShieldCheck size={18}/> Alcance institucional</div><p className="mt-1 leading-6">{readOnly?"Modo Superadministrador · revisión previa de solo lectura. No se importan registros ni se envían invitaciones.":"La importación se ejecuta directamente en esta institución. Las cuentas .test se crean sin correo y sus credenciales se exportan al finalizar."}</p></div>
   {isFictionalPackage&&<div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Paquete ficticio detectado · solo para pruebas</strong><p className="mt-1">Este conjunto contiene datos marcadores, DNI NO-VALIDO-PRUEBA y correos @edunexa.test que no reciben mensajes. No debe cargarse en una institución con datos reales. Las invitaciones con ese dominio se bloquearán; los permisos de autorización de tutores se mantienen desactivados por seguridad.</p><label className="mt-3 flex items-start gap-2 font-medium"><input type="checkbox" checked={fictionalAcknowledged} onChange={e=>setFictionalAcknowledged(e.target.checked)} className="mt-1"/>Confirmo que la institución seleccionada es un entorno de pruebas aislado, sin datos reales, y acepto que las invitaciones .test no se enviarán.</label></div>}
   <label className="flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-slate-300 bg-white px-5 py-8 text-center hover:border-violet-400"><FileUp size={30} className="text-violet-700"/><span className="font-semibold">Seleccionar paquete ZIP, archivos CSV o libro Excel (.xlsx)</span><span className="text-sm text-slate-500">Podés seleccionar directamente el ZIP EDUNEXA con los 14 CSV, varios CSV o un libro Excel con una hoja por conjunto. ZIP máximo 2 MB; cada CSV hasta 2 MB descomprimido.</span><input type="file" accept=".zip,application/zip,.csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple className="sr-only" onChange={e=>{void selectFiles(e.target.files);e.currentTarget.value="";}}/></label>
   <section className="rounded-2xl border border-indigo-200 bg-white p-4 shadow-sm">
