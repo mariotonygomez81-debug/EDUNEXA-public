@@ -192,48 +192,41 @@ Deno.serve(async (req: Request) => {
         if (!existingMembership || existingMembership.status !== "active") {
           return response({ error: "La identidad sintética existe, pero su membresía no está activa; no se alteró su estado." }, 409, origin);
         }
+        if (existing.app_metadata?.synthetic_role !== roleKey) {
+          return response({ error: "La identidad ya existe con otro perfil institucional. No se cambió el rol ni se alteraron sus relaciones; requiere un cambio de perfil separado y auditado." }, 409, origin);
+        }
         const { error: profileError } = await admin.from("profiles").upsert({
           id: existing.id, first_name: firstName, last_name: lastName,
           display_name: firstName + " " + lastName,
         }, { onConflict: "id" });
         if (profileError) throw profileError;
-
-        const { data: currentRoles, error: currentRolesError } = await admin.from("membership_roles")
-          .select("role_id,roles!inner(key)").eq("membership_id", existingMembership.id);
-        if (currentRolesError) throw currentRolesError;
-        const hasRequestedRole = (currentRoles ?? []).some((item) =>
-          firstRelation(item.roles)?.key === roleKey
-        );
-        if (!hasRequestedRole) {
-          const { error: clearRolesError } = await admin.from("membership_roles")
-            .delete().eq("institution_id", institution.id).eq("membership_id", existingMembership.id);
-          if (clearRolesError) throw clearRolesError;
-          const { error: roleInsertError } = await admin.from("membership_roles").insert({
-            membership_id: existingMembership.id, institution_id: institution.id, role_id: role.id,
-          });
-          if (roleInsertError) throw roleInsertError;
-        }
         const { error: membershipUpdateError } = await admin.from("memberships").update({
           director_subprofile: roleKey === "director" ? subprofile : null,
         }).eq("id", existingMembership.id).eq("institution_id", institution.id);
         if (membershipUpdateError) throw membershipUpdateError;
 
         if (roleKey === "guardian") {
-          const { error } = await admin.from("guardians").upsert({
-            institution_id: institution.id, membership_id: existingMembership.id,
-            relationship_label: clean(body.relationship_label, 80) || null, receives_notifications: false,
-          }, { onConflict: "membership_id" });
+          const { data: guardian, error: guardianLookupError } = await admin.from("guardians").select("id")
+            .eq("institution_id", institution.id).eq("membership_id", existingMembership.id).maybeSingle();
+          if (guardianLookupError) throw guardianLookupError;
+          const guardianValues = { relationship_label: clean(body.relationship_label, 80) || null, receives_notifications: false };
+          const { error } = guardian
+            ? await admin.from("guardians").update(guardianValues).eq("id", guardian.id).eq("institution_id", institution.id)
+            : await admin.from("guardians").insert({ institution_id: institution.id, membership_id: existingMembership.id, ...guardianValues });
           if (error) throw error;
         }
         if (roleKey === "student") {
-          const { error } = await admin.from("student_memberships").upsert({
-            institution_id: institution.id, student_id: studentId, membership_id: existingMembership.id,
-          }, { onConflict: "membership_id" });
+          const { data: studentMembership, error: studentMembershipLookupError } = await admin.from("student_memberships").select("id")
+            .eq("institution_id", institution.id).eq("membership_id", existingMembership.id).maybeSingle();
+          if (studentMembershipLookupError) throw studentMembershipLookupError;
+          const studentValues = { student_id: studentId };
+          const { error } = studentMembership
+            ? await admin.from("student_memberships").update(studentValues).eq("id", studentMembership.id).eq("institution_id", institution.id)
+            : await admin.from("student_memberships").insert({ institution_id: institution.id, membership_id: existingMembership.id, ...studentValues });
           if (error) throw error;
         }
         const { error: metadataError } = await admin.auth.admin.updateUserById(existing.id, {
           user_metadata: { ...existing.user_metadata, first_name: firstName, last_name: lastName, display_name: firstName + " " + lastName },
-          app_metadata: { ...existing.app_metadata, synthetic_role: roleKey },
           email_confirm: true,
         });
         if (metadataError) throw metadataError;
