@@ -442,7 +442,7 @@ const preflightDefs = [
   { key:"divisiones", label:"Divisiones", permission:"institution.manage", required:["division_code","course_code","course_level_code","course_grade_number","academic_year","name"], unique:"division_code" },
   { key:"materias_por_curso", label:"Materias por curso", permission:"institution.manage", required:["course_code","course_level_code","course_grade_number","subject_code","weekly_hours"], unique:"course_code+subject_code" },
   { key:"periodos_calificacion_propuesta", label:"Trimestres", permission:"institution.manage", required:["academic_year","name","starts_on","ends_on"], unique:"academic_year+name" },
-  { key:"alumnos", label:"Alumnos", permission:"students.manage", required:["student_number","first_name","last_name","course_code","course_level_code","course_grade_number","division_code"], unique:"student_number" },
+  { key:"alumnos", label:"Alumnos", permission:"students.manage", required:["student_number","first_name","last_name"], unique:"student_number" },
   { key:"personal_institucional", label:"Personal", permission:"memberships.manage", required:["external_id","first_name","last_name","email","role_key"], unique:"email" },
   { key:"tutores", label:"Tutores", permission:"memberships.manage", required:["external_id","first_name","last_name","email"], unique:"email" },
   { key:"vinculos_tutor_alumno", label:"Vínculos tutor-alumno", permission:"students.manage", required:["guardian_external_id","student_external_id"], unique:"guardian_external_id+student_external_id" },
@@ -639,10 +639,10 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
         else if(periods.some(p=>p.name===r.name&&p.academic_year_id===yearByName.get(r.academic_year)?.id))put("skipped",index,"El período ya existe.");
         else put("importable",index,"Período nuevo; depende del ciclo lectivo.");
       } else if(key==="alumnos"){
-        if(studentNumbers.has(r.student_number))put("skipped",index,"El número de legajo ya existe en esta institución.");
-        else if(!plannedCourse.has(r.course_code) || !dependencyReady("cursos",r.course_code) || !planned("divisiones").some(d=>d.division_code===r.division_code&&d.course_code===r.course_code&&dependencyReady("divisiones",d.division_code)))put("blocked",index,"Curso o división no encontrados, bloqueados o no relacionados en los CSV.");
-        else if(r.birth_date && !dateOK(r.birth_date))put("blocked",index,"Fecha de nacimiento inválida.");
-        else put("importable",index,"Legajo nuevo; matrícula posterior a la creación de la división.");
+        if(r.birth_date && !dateOK(r.birth_date))put("blocked",index,"Fecha de nacimiento inválida.");
+        else if(!clean(r.course_code)||!clean(r.division_code))put(studentNumbers.has(r.student_number)?"importable":"importable",index,studentNumbers.has(r.student_number)?"Legajo existente; se actualizarán sus datos sin duplicar la identidad.":"Legajo nuevo; se creará sin matrícula y podrá asociarse al ciclo más adelante.");
+        else if(!plannedCourse.has(r.course_code) || !dependencyReady("cursos",r.course_code) || !planned("divisiones").some(d=>d.division_code===r.division_code&&d.course_code===r.course_code&&dependencyReady("divisiones",d.division_code)))put("deferred",index,"Legajo importable; la matrícula queda pendiente hasta que exista una división compatible.");
+        else put("importable",index,studentNumbers.has(r.student_number)?"Legajo existente; se actualizarán sus datos y se conciliará la matrícula.":"Legajo nuevo; matrícula posterior a la creación de la división.");
       } else if(key==="personal_institucional"||key==="tutores"){
         const email=clean(r.email).toLowerCase(),role=key==="tutores"?"guardian":clean(r.role_key);
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))put("blocked",index,"Correo inválido.");
