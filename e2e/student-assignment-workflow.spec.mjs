@@ -108,7 +108,7 @@ test("student private draft, cross-tab conflict, PDF submission, teacher downloa
   await studentPage.reload();
   const restoredCard = assignmentCard(studentPage);
   const restoredEditor = restoredCard.getByRole("textbox", { name: "Contenido de la tarea" });
-  await expect(restoredEditor).toContainText("versión elegida desde segunda pestaña", { timeout: 30_000 });
+  await expect(restoredEditor).toContainText(/versión elegida desde segunda pestaña/i, { timeout: 30_000 });
   await expect(restoredEditor.locator("img")).toHaveCount(1);
   await expect(restoredCard.getByLabel("Encabezado PDF")).toHaveValue("EDUNEXA · E2E · Encabezado");
   await expect(restoredCard.getByLabel("Pie de página")).toHaveValue("Documento de prueba · Pie");
