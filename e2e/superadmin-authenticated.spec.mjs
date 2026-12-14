@@ -162,7 +162,7 @@ test("two independent authenticated Superadmins govern privileges, invitations a
 
   // A global Superadmin who is not an administrator in institution 2 cannot approve there.
   const crossTenantInvitation = await api(a.page, `/api/platform/institutions/${institutionTwo}/administrators/invite`, "POST", {
-    email: "invited-admin-two@edunexa.test",
+    email: "api-invited-admin-two@edunexa.test",
     firstName: "Synthetic",
     lastName: "AdminTwo",
     reason: "Invitación sintética para validar aislamiento entre instituciones",
