@@ -390,7 +390,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
   }else if(dataset==="personal_institucional"||dataset==="tutores"){
    const batch=rows;
    for(let i=0;i<batch.length;i++){const r=batch[i],role=dataset==="tutores"?"guardian":clean(r.role_key),email=clean(r.email).toLowerCase(),first=clean(r.first_name),last=clean(r.last_name),externalId=clean(r.external_id);
-    if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||first.length<2||last.length<2||!externalId){fail(i,"Correo, nombre, apellido o identificador externo inválido.");continue;}
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||first.length<2||last.length<2||!externalId){fail(i,"Correo, nombre, apellido o identificador externo inválido.");continue;}
     const subprofile=role==="director"?(subprofiles[clean(r.subprofile)]??""):"";
     if(role==="director"&&!subprofile){fail(i,"Subperfil de Directivos no reconocido.");continue;}
     if(email.endsWith(".test")){
