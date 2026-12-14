@@ -146,43 +146,28 @@ export default function InstitutionalImporter({slug,permissions,readOnly=false,c
  }
 
  async function prepareSelectedSynthetic(d:Def){
-  if(readOnly){setError("El contexto Superadministrador es exclusivamente de revisión; no puede aprobar membresías sintéticas.");return;}
-  if(!["personal_institucional","tutores"].includes(d.key)){setError("La preparación sintética solo admite personal y tutores.");return;}
+  if(!["personal_institucional","tutores"].includes(d.key)){setError("La creación sintética solo admite personal y tutores.");return;}
   const entry=files[d.key];if(!entry)return;
   const indexes=selectedSynthetic[d.key]??[];
-  if(!indexes.length){setError("Seleccioná al menos una cuenta sintética.");return;}
-  if(!preflightReport?.ok||!preflightReport.permissions.memberships_manage){setError("Generá el preinforme y verificá memberships.manage antes de aprobar.");return;}
-  if(syntheticReason.trim().length<12){setError("Escribí un motivo de aprobación de al menos 12 caracteres.");return;}
-  const summary=preflightReport.datasets.find(item=>item.key===d.key);
-  if(!summary||summary.total!==entry.rows.length){setError("El preinforme no corresponde al archivo actual.");return;}
-  const selectedRows=indexes.map(index=>({index,row:entry.rows[index]}));
-  for(const item of selectedRows){
-   const email=(item.row.email??"").toLowerCase();
-   const issue=summary.issues.find(value=>value.row===item.index+2);
-   if(!email.endsWith(".test")||!issue||issue.status!=="blocked"||!issue.message.includes("Dominio .test ficticio")){
-    setError("Solo pueden aprobarse filas bloqueadas exclusivamente por el dominio .test. Corregí o revisá las demás observaciones.");
-    return;
-   }
-  }
+  if(!indexes.length){setError("Seleccioná al menos una cuenta .test para crear.");return;}
+  const chosen=indexes.filter(index=>(entry.rows[index]?.email??"").toLowerCase().endsWith(".test"));
+  if(chosen.length!==indexes.length){setError("Esta operación crea únicamente identidades ficticias con dominio .test.");return;}
   setSyntheticBusy(d.key);setError("");
   try{
-   let completed=0;const errors:{row:number;message:string}[]=[];
-   for(const item of selectedRows){
-    const row=item.row;
-    const subprofiles:Record<string,string>={Rector:"rector",Vicerrector:"vicerrector","Director de Deportes":"director_deportes","Director de Proyectos":"director_proyectos","Representante Legal":"representante_legal",Pedagoga:"pedagoga"};
-    const result=await prepareSyntheticMembership(slug,{
-     external_id:row.external_id,email:row.email,first_name:row.first_name,last_name:row.last_name,
-     role_key:d.key==="tutores"?"guardian":row.role_key,
-     director_subprofile:subprofiles[row.subprofile]??row.subprofile,
-     relationship_label:row.relationship_label,approval_reason:syntheticReason,approved:true,
-    });
-    if(result.ok)completed++;else errors.push({row:item.index+2,message:result.message});
-    setProgress({dataset:d.key,completed:completed+errors.length,total:selectedRows.length,imported:completed,skipped:0,deferred:0,errors:errors.length,label:"Preparación aprobada de membresías sintéticas; sin correos ni invitaciones"});
+   let imported=0,skipped=0,deferred=0;const errors:{row:number;message:string}[]=[];
+   const credentials:{external_id:string;email:string;password:string;role_key:string}[]=[];
+   const mappings:{source_external_id:string;target_type:string;target_id:string;target_roles?:string[]}[]=[];
+   for(let offset=0;offset<chosen.length;offset+=20){
+    const batchIndexes=chosen.slice(offset,offset+20);
+    const result=await importInstitutionalRows(slug,d.key,batchIndexes.map(index=>entry.rows[index]));
+    imported+=result.imported;skipped+=result.skipped;deferred+=result.deferred;
+    credentials.push(...(result.credentials??[]));mappings.push(...(result.mappings??[]));
+    errors.push(...result.errors.map(issue=>({...issue,row:batchIndexes[issue.row-1]!==undefined?batchIndexes[issue.row-1]+2:issue.row+offset})));
+    setProgress({dataset:d.key,completed:Math.min(chosen.length,offset+batchIndexes.length),total:chosen.length,imported,skipped,deferred,errors:errors.length,label:"Creación de cuentas ficticias .test sin correos ni invitaciones"});
    }
-   setOutcomes(old=>({...old,[d.key]:{ok:errors.length===0,dataset:d.key,imported:completed,skipped:0,deferred:0,errors,message:errors.length?"Preparación sintética finalizada con observaciones.":"Membresías sintéticas aprobadas y creadas sin enviar correos."}}));
+   setOutcomes(old=>({...old,[d.key]:{ok:errors.length===0,dataset:d.key,imported,skipped,deferred,errors,message:errors.length?"Importación finalizada con errores por fila.":"Cuentas ficticias creadas y activadas.",credentials,mappings}}));
    setSelectedSynthetic(old=>({...old,[d.key]:[]}));
-   setPreflightReport(null);
-  }catch(e){setError(e instanceof Error?e.message:"No se pudo preparar la membresía sintética.");}
+  }catch(e){setError(e instanceof Error?e.message:"No se pudieron crear las cuentas ficticias.");}
   finally{setSyntheticBusy("");}
  }
  async function sendSelectedInvitations(d:Def){
