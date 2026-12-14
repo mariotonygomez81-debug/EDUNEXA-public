@@ -174,15 +174,18 @@ Deno.serve(async (req: Request) => {
       // Idempotency: an external source key may only resolve to the same synthetic identity.
       const { data: allUsers, error: usersError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       if (usersError) throw usersError;
-      const existing = allUsers.users.find((u) =>
-        u.email?.toLowerCase() === email ||
-        (u.app_metadata?.edunexa_synthetic === true &&
-         u.app_metadata?.synthetic_institution_id === institution.id &&
-         u.app_metadata?.synthetic_external_id === externalId)
+      const existingByEmail = allUsers.users.find((u) => u.email?.toLowerCase() === email);
+      const existingByExternalId = allUsers.users.find((u) =>
+        u.app_metadata?.edunexa_synthetic === true &&
+        u.app_metadata?.synthetic_institution_id === institution.id &&
+        u.app_metadata?.synthetic_external_id === externalId
       );
+      if (existingByEmail && existingByExternalId && existingByEmail.id !== existingByExternalId.id) {
+        return response({ error: "El correo y el identificador externo corresponden a identidades distintas; no se modificó ninguna." }, 409, origin);
+      }
+      const existing = existingByExternalId ?? existingByEmail;
       if (existing) {
-        const sameSynthetic = existing.email?.toLowerCase() === email &&
-          existing.app_metadata?.edunexa_synthetic === true &&
+        const sameSynthetic = existing.app_metadata?.edunexa_synthetic === true &&
           existing.app_metadata?.synthetic_institution_id === institution.id &&
           existing.app_metadata?.synthetic_external_id === externalId;
         if (!sameSynthetic) return response({ error: "El correo o identificador externo ya pertenece a otra identidad; no se modificó." }, 409, origin);
@@ -226,8 +229,8 @@ Deno.serve(async (req: Request) => {
           if (error) throw error;
         }
         const { error: metadataError } = await admin.auth.admin.updateUserById(existing.id, {
+          email, email_confirm: true,
           user_metadata: { ...existing.user_metadata, first_name: firstName, last_name: lastName, display_name: firstName + " " + lastName },
-          email_confirm: true,
         });
         if (metadataError) throw metadataError;
         await audit(institution.id, actor.id, "membership.synthetic_reimported", existingMembership.id, {
