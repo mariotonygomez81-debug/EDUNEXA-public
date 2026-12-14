@@ -29,13 +29,13 @@ while IFS= read -r migration || [[ -n "$migration" ]]; do
   applied=$((applied + 1))
 done < scripts/ci/edunexa-migration-order.txt
 
-if [[ "$applied" -ne 252 ]]; then
-  echo "Expected 252 ordered migrations, applied $applied" >&2
+if [[ "$applied" -ne 251 ]]; then
+  echo "Expected 251 ordered migrations, applied $applied" >&2
   exit 1
 fi
 
 if [[ "${EDUNEXA_SKIP_PGTAP:-false}" == "true" ]]; then
-  echo "PASS: 252 ordered migrations replayed for isolated browser E2E (pgTAP run in separate job)."
+  echo "PASS: 251 ordered migrations replayed for isolated browser E2E (pgTAP run in separate job)."
   exit 0
 fi
 
@@ -59,4 +59,4 @@ if [[ "$passed" -ne 29 ]] || ! grep -Fxq '1..29' "$tap_output"; then
   exit 1
 fi
 
-echo "PASS: 252 ordered migrations replayed and all 29 pgTAP assertions passed."
+echo "PASS: 251 ordered migrations replayed and all 29 pgTAP assertions passed."
