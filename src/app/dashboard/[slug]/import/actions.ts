@@ -219,6 +219,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
   inst={id:state.institution.id};
   perms=new Set(["institution.manage","students.manage","memberships.manage"].filter(permission=>state.permissions!.includes(permission)));
  }else{
+  if(rows.some(row=>clean(row.email).toLowerCase().endsWith(".test")))return result("Las identidades .test solo pueden crearse desde Superadministrador en la institución de prueba 01.");
   const {data:ordinaryInstitution}=await supabase.from("institutions").select("id").eq("slug",slug).eq("status","active").maybeSingle();
   if(!ordinaryInstitution)return result("Institución inexistente o inactiva.");
   inst=ordinaryInstitution;

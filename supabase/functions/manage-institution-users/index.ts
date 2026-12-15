@@ -170,27 +170,14 @@ Deno.serve(async (req: Request) => {
         return response({ error: "Se requieren email .test, nombre, apellido, identificador externo, motivo y perfil válidos; los alumnos deben incluir student_id." }, 400, origin);
       }
 
-      let authorized = false;
-      if (actor.app_metadata?.platform_role === "superadmin") {
-        authorized = slug === "01" && institution.id === "49a2c80a-6d53-40d9-b93e-4307fa82462b"
-          && email.endsWith(".test")
-          && await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "memberships.manage")
-          && (roleKey !== "student" || await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "students.manage"));
-      } else {
-        const { data: actorMembership, error: actorMembershipError } = await admin.from("memberships")
-          .select("id").eq("institution_id", institution.id).eq("user_id", actor.id).eq("status", "active").maybeSingle();
-        if (!actorMembershipError && actorMembership) {
-          const { data: actorRoles, error: actorRolesError } = await admin.from("membership_roles")
-            .select("role_id").eq("membership_id", actorMembership.id);
-          if (actorRolesError) throw actorRolesError;
-          const ids = (actorRoles ?? []).map((item) => item.role_id);
-          const { data: grants, error: grantsError } = await admin.from("role_permissions")
-            .select("permissions!inner(key)").in("role_id", ids);
-          if (grantsError) throw grantsError;
-          authorized = (grants ?? []).some((g) => firstRelation(g.permissions)?.key === "memberships.manage");
-        }
+      if (actor.app_metadata?.platform_role !== "superadmin") {
+        return response({ error: "Las cuentas sintéticas .test solo pueden crearse desde Superadministrador en la institución de prueba 01." }, 403, origin);
       }
-      if (!authorized) return response({ error: "Se requiere contexto Superadministrador auditado o permiso institucional memberships.manage." }, 403, origin);
+      const authorized = slug === "01" && institution.id === "49a2c80a-6d53-40d9-b93e-4307fa82462b"
+        && email.endsWith(".test")
+        && await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "memberships.manage")
+        && (roleKey !== "student" || await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "students.manage"));
+      if (!authorized) return response({ error: "Se requiere contexto Superadministrador activo y permisos efectivos en la institución de prueba 01." }, 403, origin);
 
       const { data: role, error: roleError } = await admin.from("roles").select("id,key").eq("key", roleKey).maybeSingle();
       if (roleError) throw roleError;
