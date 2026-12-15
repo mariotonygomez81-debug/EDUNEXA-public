@@ -177,7 +177,21 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
   setFiles(next);setOutcomes({});setProgress(null);setFictionalAcknowledged(false);setPreflightReport(null);
  }
  function validate(d:Def,rows:Row[]){const issues:string[]=[];const seen=new Set<string>();rows.forEach((r,i)=>{for(const k of d.required)if(!String(r[k]??"").trim())issues.push(`Fila ${i+2}: falta ${k}.`);const key=uniqueKey(r,d.unique);if(key.replaceAll("|","")){if(seen.has(key))issues.push(`Fila ${i+2}: clave duplicada (${d.unique}).`);seen.add(key);}});return issues;}
- function duplicateRowIssues(d:Def,rows:Row[]){return validate(d,rows).filter(issue=>issue.includes("clave duplicada"));}
+ function duplicateRowIssues(d:Def,rows:Row[]){
+  const issues=validate(d,rows).filter(issue=>issue.includes("clave duplicada"));
+  const seenExternalIds=new Set<string>(),seenEmails=new Set<string>();
+  if(["alumnos","personal_institucional","tutores"].includes(d.key)){
+   rows.forEach((row,index)=>{
+    const externalId=(row.external_id??"").trim().toLowerCase();
+    if(externalId){if(seenExternalIds.has(externalId))issues.push(`Fila ${index+2}: identificador externo duplicado (external_id).`);seenExternalIds.add(externalId);}
+    if(["personal_institucional","tutores"].includes(d.key)){
+     const email=(row.email??"").trim().toLowerCase();
+     if(email){if(seenEmails.has(email))issues.push(`Fila ${index+2}: correo duplicado (email).`);seenEmails.add(email);}
+    }
+   });
+  }
+  return [...new Set(issues)];
+ }
  function dependencies(d:Def){const has=(k:string)=>Boolean(files[k]);const e:string[]=[];if(d.key==="cursos"&&!has("niveles"))e.push("Primero cargá niveles.csv.");if(d.key==="divisiones"&&(!has("cursos")||!has("ciclos_lectivos")))e.push("Primero cargá cursos.csv y ciclos_lectivos.csv.");if(d.key==="materias_por_curso"&&(!has("cursos")||!has("materias")))e.push("Primero cargá cursos.csv y materias.csv.");if(d.key==="periodos_calificacion_propuesta"&&!has("ciclos_lectivos"))e.push("Primero cargá ciclos_lectivos.csv.");if(d.key==="vinculos_tutor_alumno"&&(!has("tutores")||!has("alumnos")))e.push("Cargá tutores.csv y alumnos.csv.");if(d.key==="vinculos_tutor_alumno"&&has("tutores")&&has("alumnos")){const tutorIds=new Set(files.tutores.rows.map(r=>r.external_id));const studentIds=new Set(files.alumnos.rows.map(r=>r.external_id));files.vinculos_tutor_alumno?.rows.forEach((r,i)=>{if(!tutorIds.has(r.guardian_external_id)||!studentIds.has(r.student_external_id))e.push("Fila "+(i+2)+": referencia externa de tutor o alumno no encontrada.");});}if(d.key==="asignaciones_personal_propuesta"&&(!has("personal_institucional")||!has("materias_por_curso")||!has("divisiones")))e.push("Cargá personal_institucional.csv, materias_por_curso.csv y divisiones.csv.");if(d.key==="asignaciones_personal_propuesta"&&has("personal_institucional")){const staffIds=new Set(files.personal_institucional.rows.map(r=>r.external_id));files.asignaciones_personal_propuesta?.rows.forEach((r,i)=>{if(!staffIds.has(r.staff_external_id))e.push("Fila "+(i+2)+": integrante externo no encontrado.");});}if(d.key==="alumnos"&&files.divisiones){const codes=new Set(files.divisiones.rows.map(r=>r.division_code));files.alumnos?.rows.forEach((r,i)=>{if(!codes.has(r.division_code))e.push(`Fila ${i+2}: división ${r.division_code} no encontrada.`);});}return e;}
  async function runPreflight(){
   if(!visible.some(d=>Boolean(files[d.key]))){setError("Seleccioná el archivo del tipo de usuario que querés importar.");return;}
