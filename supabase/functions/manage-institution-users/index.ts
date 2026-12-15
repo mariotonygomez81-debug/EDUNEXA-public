@@ -862,13 +862,15 @@ Deno.serve(async (req: Request) => {
         || institution.id !== "49a2c80a-6d53-40d9-b93e-4307fa82462b") {
         return response({ error: "La trazabilidad sintética solo está habilitada para la institución de prueba 01." }, 403, origin);
       }
-      if (!await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "memberships.manage")) {
-        return response({ error: "Se requiere un contexto Superadministrador activo con memberships.manage." }, 403, origin);
+      const requiredTracePermission = body.trace?.dataset === "alumnos" ? "students.manage" : "memberships.manage";
+      if (!await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "memberships.manage")
+        || (requiredTracePermission === "students.manage" && !await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "students.manage"))) {
+        return response({ error: "Se requiere un contexto Superadministrador activo con permisos efectivos para el conjunto importado." }, 403, origin);
       }
       const batchId = clean(body.batch_id, 36);
       const trace = body.trace;
       if (!/^[0-9a-f-]{36}$/i.test(batchId) || !trace || typeof trace !== "object" || Array.isArray(trace)
-        || trace.process_version !== "1.0.0" || !["personal_institucional", "tutores"].includes(String(trace.dataset))
+        || trace.process_version !== "1.0.0" || !["alumnos", "personal_institucional", "tutores"].includes(String(trace.dataset))
         || !Array.isArray(trace.errors) || !Array.isArray(trace.external_to_internal)
         || !Number.isInteger(trace.source_rows) || Number(trace.source_rows) < 1 || Number(trace.source_rows) > 500) {
         return response({ error: "La trazabilidad de importación sintética es inválida." }, 400, origin);

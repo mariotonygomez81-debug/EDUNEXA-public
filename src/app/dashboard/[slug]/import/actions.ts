@@ -211,7 +211,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
  let inst:{id:string};
  let perms:Set<string>;
  if(superadmin){
-  if(slug!=="01"||!["personal_institucional","tutores"].includes(dataset))return result("El Superadministrador solo puede importar Personal y Tutores sintéticos en la institución de prueba 01.");
+  if(slug!=="01"||!["alumnos","personal_institucional","tutores"].includes(dataset))return result("El Superadministrador solo puede importar Alumnos, Personal y Tutores sintéticos en la institución de prueba 01.");
   if(rows.some(row=>!clean(row.email).toLowerCase().endsWith(".test")))return result("El modo de prueba admite exclusivamente correos ficticios con dominio .test; no se enviaron invitaciones.");
   const {data:context,error:contextError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"resolve_import_context",slug}});
   const state=context as {ok?:boolean;institution?:{id:string};permissions?:string[]}|null;
