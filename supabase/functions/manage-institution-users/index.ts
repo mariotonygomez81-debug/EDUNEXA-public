@@ -174,7 +174,8 @@ Deno.serve(async (req: Request) => {
       if (actor.app_metadata?.platform_role === "superadmin") {
         authorized = slug === "01" && institution.id === "49a2c80a-6d53-40d9-b93e-4307fa82462b"
           && email.endsWith(".test")
-          && await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "memberships.manage");
+          && await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "memberships.manage")
+          && (roleKey !== "student" || await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "students.manage"));
       } else {
         const { data: actorMembership, error: actorMembershipError } = await admin.from("memberships")
           .select("id").eq("institution_id", institution.id).eq("user_id", actor.id).eq("status", "active").maybeSingle();
