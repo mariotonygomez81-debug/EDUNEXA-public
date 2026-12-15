@@ -206,6 +206,7 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
  }
 
  async function prepareSelectedSynthetic(d:Def){
+  if(readOnly){setError("Modo de revisión: la creación de cuentas y membresías está deshabilitada.");return;}
   if(!["personal_institucional","tutores"].includes(d.key)){setError("La creación sintética solo admite personal y tutores.");return;}
   const entry=files[d.key];if(!entry)return;
   const duplicates=duplicateRowIssues(d,entry.rows);if(duplicates.length){setError("El archivo contiene "+duplicates.length+" filas con claves duplicadas. No se crearon cuentas; corregí el CSV y volvé a cargarlo.");return;}
@@ -261,6 +262,7 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
   finally{setInviteBusy("");}
  }
  async function run(d:Def){
+  if(readOnly){setError("Modo de revisión: la importación está deshabilitada.");return;}
   const entry=files[d.key];if(!entry)return;
   const duplicates=duplicateRowIssues(d,entry.rows);if(duplicates.length){setError("El archivo contiene "+duplicates.length+" filas con identificadores externos duplicados. No se importó ningún legajo; corregí el CSV y volvé a cargarlo.");return;}
   if(["personal_institucional","tutores"].includes(d.key)){setError("Para el personal y tutores usá el botón de creación de cuentas ficticias o invitaciones.");return;}
