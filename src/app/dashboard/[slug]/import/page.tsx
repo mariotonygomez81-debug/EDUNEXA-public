@@ -48,8 +48,8 @@ export default async function InstitutionalImportPage({params}:{params:Promise<{
   <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-violet-900 p-7 text-white shadow-sm sm:p-9">
    <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-indigo-100"><FileSpreadsheet size={14}/> HERRAMIENTAS INSTITUCIONALES</span>
    <h1 className="mt-5 text-3xl font-bold tracking-tight">Importación masiva</h1>
-   <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">{isSuperadmin?"Importá los CSV y creá cuentas institucionales ficticias sin invitaciones por correo en "+institution.display_name+".":"Previsualizá, validá y cargá archivos CSV por etapas dentro de "+institution.display_name+"."}</p>
+   <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">{isSuperadmin?"Cargá archivos CSV o ZIP y revisá los registros en modo de solo lectura en "+institution.display_name+".":"Previsualizá, validá y cargá archivos CSV por etapas dentro de "+institution.display_name+"."}</p>
   </header>
-  <InstitutionalImporter slug={slug} permissions={available} academicYears={academicYears} readOnly={false}/>
+  <InstitutionalImporter slug={slug} permissions={available} academicYears={academicYears} readOnly={isSuperadmin}/>
  </div></main>;
 }
