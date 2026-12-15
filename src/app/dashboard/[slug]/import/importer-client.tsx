@@ -177,6 +177,7 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
   setFiles(next);setOutcomes({});setProgress(null);setFictionalAcknowledged(false);setPreflightReport(null);
  }
  function validate(d:Def,rows:Row[]){const issues:string[]=[];const seen=new Set<string>();rows.forEach((r,i)=>{for(const k of d.required)if(!String(r[k]??"").trim())issues.push(`Fila ${i+2}: falta ${k}.`);const key=uniqueKey(r,d.unique);if(key.replaceAll("|","")){if(seen.has(key))issues.push(`Fila ${i+2}: clave duplicada (${d.unique}).`);seen.add(key);}});return issues;}
+ function duplicateRowIssues(d:Def,rows:Row[]){return validate(d,rows).filter(issue=>issue.includes("clave duplicada"));}
  function dependencies(d:Def){const has=(k:string)=>Boolean(files[k]);const e:string[]=[];if(d.key==="cursos"&&!has("niveles"))e.push("Primero cargá niveles.csv.");if(d.key==="divisiones"&&(!has("cursos")||!has("ciclos_lectivos")))e.push("Primero cargá cursos.csv y ciclos_lectivos.csv.");if(d.key==="materias_por_curso"&&(!has("cursos")||!has("materias")))e.push("Primero cargá cursos.csv y materias.csv.");if(d.key==="periodos_calificacion_propuesta"&&!has("ciclos_lectivos"))e.push("Primero cargá ciclos_lectivos.csv.");if(d.key==="vinculos_tutor_alumno"&&(!has("tutores")||!has("alumnos")))e.push("Cargá tutores.csv y alumnos.csv.");if(d.key==="vinculos_tutor_alumno"&&has("tutores")&&has("alumnos")){const tutorIds=new Set(files.tutores.rows.map(r=>r.external_id));const studentIds=new Set(files.alumnos.rows.map(r=>r.external_id));files.vinculos_tutor_alumno?.rows.forEach((r,i)=>{if(!tutorIds.has(r.guardian_external_id)||!studentIds.has(r.student_external_id))e.push("Fila "+(i+2)+": referencia externa de tutor o alumno no encontrada.");});}if(d.key==="asignaciones_personal_propuesta"&&(!has("personal_institucional")||!has("materias_por_curso")||!has("divisiones")))e.push("Cargá personal_institucional.csv, materias_por_curso.csv y divisiones.csv.");if(d.key==="asignaciones_personal_propuesta"&&has("personal_institucional")){const staffIds=new Set(files.personal_institucional.rows.map(r=>r.external_id));files.asignaciones_personal_propuesta?.rows.forEach((r,i)=>{if(!staffIds.has(r.staff_external_id))e.push("Fila "+(i+2)+": integrante externo no encontrado.");});}if(d.key==="alumnos"&&files.divisiones){const codes=new Set(files.divisiones.rows.map(r=>r.division_code));files.alumnos?.rows.forEach((r,i)=>{if(!codes.has(r.division_code))e.push(`Fila ${i+2}: división ${r.division_code} no encontrada.`);});}return e;}
  async function runPreflight(){
   if(!visible.some(d=>Boolean(files[d.key]))){setError("Seleccioná el archivo del tipo de usuario que querés importar.");return;}
@@ -193,6 +194,7 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
  async function prepareSelectedSynthetic(d:Def){
   if(!["personal_institucional","tutores"].includes(d.key)){setError("La creación sintética solo admite personal y tutores.");return;}
   const entry=files[d.key];if(!entry)return;
+  const duplicates=duplicateRowIssues(d,entry.rows);if(duplicates.length){setError("El archivo contiene "+duplicates.length+" filas con claves duplicadas. No se crearon cuentas; corregí el CSV y volvé a cargarlo.");return;}
   const indexes=selectedSynthetic[d.key]??[];
   const chosen=(indexes.length?indexes:entry.rows.map((_,index)=>index)).filter(index=>(entry.rows[index]?.email??"").toLowerCase().endsWith(".test"));
   if(!chosen.length){setError("No hay cuentas .test en este archivo.");return;}
@@ -217,6 +219,7 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
  async function sendSelectedInvitations(d:Def){
   if(readOnly){setError("El contexto Superadministrador está en modo de revisión: las invitaciones están deshabilitadas.");return;}
   const entry=files[d.key];if(!entry)return;
+  const duplicates=duplicateRowIssues(d,entry.rows);if(duplicates.length){setError("El archivo contiene "+duplicates.length+" filas con correos duplicados. No se enviaron invitaciones; corregí el CSV y generá un informe previo nuevo.");return;}
   const indexes=selectedInvites[d.key]??[];
   if(!indexes.length){setError("Seleccioná al menos una persona para invitar.");return;}
   if(!preflightReport?.ok){setError("Primero generá el informe previo del padrón.");return;}
@@ -245,6 +248,7 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
  }
  async function run(d:Def){
   const entry=files[d.key];if(!entry)return;
+  const duplicates=duplicateRowIssues(d,entry.rows);if(duplicates.length){setError("El archivo contiene "+duplicates.length+" filas con identificadores externos duplicados. No se importó ningún legajo; corregí el CSV y volvé a cargarlo.");return;}
   if(["personal_institucional","tutores"].includes(d.key)){setError("Para el personal y tutores usá el botón de creación de cuentas ficticias o invitaciones.");return;}
   const prior=recoveries[d.key];
   const sameFile=Boolean(prior&&prior.fileName===entry.name&&prior.rowCount===entry.rows.length&&prior.fingerprint===entry.fingerprint);
