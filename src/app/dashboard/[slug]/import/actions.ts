@@ -185,6 +185,14 @@ async function persistImportTrace(
  const rpcClient = supabase as unknown as { rpc: (name:string,args:Record<string,unknown>) => Promise<{data:unknown;error:{message:string}|null}> };
  const identity = createHash("sha256").update(JSON.stringify({ institutionId, dataset, rows, outcome, mappings })).digest("hex").slice(0,32);
  const batchId = identity.slice(0,8)+"-"+identity.slice(8,12)+"-"+identity.slice(12,16)+"-"+identity.slice(16,20)+"-"+identity.slice(20);
+ const {data:{user}} = await supabase.auth.getUser();
+ if(user && isPlatformSuperAdmin(user)){
+  const {data,error}=await supabase.functions.invoke("manage-institution-users",{body:{
+   action:"record_synthetic_import_trace",slug,batch_id:batchId,trace,
+  }});
+  if(error||data?.ok!==true)throw new Error(typeof data?.error==="string"?data.error:"No se pudo guardar la trazabilidad sintética de la importación.");
+  return;
+ }
  const { error } = await rpcClient.rpc("record_institution_import_trace", {
   p_institution_id: institutionId, p_batch_id: batchId, p_trace: trace,
  });
@@ -200,19 +208,16 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
  const supabase=await createClient();const {data:{user}}=await supabase.auth.getUser();
  if(!user||user.is_anonymous)return result("Iniciá sesión para importar.");
  const superadmin=isPlatformSuperAdmin(user);
- if(superadmin)return result("Modo de revisión Superadministrador: la importación y toda escritura están deshabilitadas. Usá únicamente el informe previo de solo lectura.");
  let inst:{id:string};
  let perms:Set<string>;
  if(superadmin){
-  const rpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
-  const {data:workspace,error:workspaceError}=await rpc.rpc("platform_resolve_institution_workspace_by_slug",{p_slug:slug});
-  const state=workspace as {status?:string;identity_mode?:string;institution_id?:string}|null;
-  if(workspaceError||state?.status!=="active"||state.identity_mode!=="global_superadmin"||!state.institution_id)return result("Seleccioná la institución desde el panel global y mantené activo su contexto auditado.");
-  inst={id:state.institution_id};
-  const {data:workspacePermissions,error:permissionsError}=await rpc.rpc("platform_list_workspace_permissions",{p_institution_id:inst.id});
-  if(permissionsError||!Array.isArray(workspacePermissions))return result("No se pudieron comprobar los permisos efectivos del contexto Superadministrador.");
-  perms=new Set(["institution.manage","students.manage","memberships.manage"].filter(permission=>workspacePermissions.includes(permission)));
-  // El contexto global auditado puede ejecutar importaciones con permisos efectivos; la Edge Function vuelve a comprobarlo.
+  if(slug!=="01"||!["personal_institucional","tutores"].includes(dataset))return result("El Superadministrador solo puede importar Personal y Tutores sintéticos en la institución de prueba 01.");
+  if(rows.some(row=>!clean(row.email).toLowerCase().endsWith(".test")))return result("El modo de prueba admite exclusivamente correos ficticios con dominio .test; no se enviaron invitaciones.");
+  const {data:context,error:contextError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"resolve_import_context",slug}});
+  const state=context as {ok?:boolean;institution?:{id:string};permissions?:string[]}|null;
+  if(contextError||state?.ok!==true||state.institution?.id!=="49a2c80a-6d53-40d9-b93e-4307fa82462b"||!Array.isArray(state.permissions)||!state.permissions.includes("memberships.manage"))return result("No se pudo verificar el contexto Superadministrador activo y autorizado para la institución de prueba 01.");
+  inst={id:state.institution.id};
+  perms=new Set(["institution.manage","students.manage","memberships.manage"].filter(permission=>state.permissions!.includes(permission)));
  }else{
   const {data:ordinaryInstitution}=await supabase.from("institutions").select("id").eq("slug",slug).eq("status","active").maybeSingle();
   if(!ordinaryInstitution)return result("Institución inexistente o inactiva.");
@@ -484,18 +489,14 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   const superadmin = isPlatformSuperAdmin(user);
   let institution: { id:string; display_name:string } | null = null;
   let perms:Set<string>;
-  const rpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
   if(superadmin){
-    // Global Superadmins must resolve the selected tenant through the audited workspace RPC.
-    // A direct institutions SELECT can be hidden by tenant RLS and falsely look like a missing school.
-    const {data:workspace,error:workspaceError}=await rpc.rpc("platform_resolve_institution_workspace_by_slug",{p_slug:slug});
-    const state=workspace as {status?:string;identity_mode?:string;institution_id?:string;display_name?:string}|null;
-    if(workspaceError||state?.status!=="active"||state.identity_mode!=="global_superadmin"||!state.institution_id) return fail("Ingresá primero al escritorio de esta institución desde Superadministrador.");
-    institution={id:state.institution_id,display_name:state.display_name??slug};
+    if(slug!=="01") return fail("El Superadministrador solo puede previsualizar el padrón de la institución de prueba 01.");
+    const {data:context,error:contextError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"resolve_import_context",slug}});
+    const state=context as {ok?:boolean;institution?:{id:string;display_name?:string};permissions?:string[]}|null;
+    if(contextError||state?.ok!==true||state.institution?.id!=="49a2c80a-6d53-40d9-b93e-4307fa82462b"||!Array.isArray(state.permissions)) return fail("Ingresá primero al escritorio de la institución de prueba 01 desde Superadministrador.");
+    institution={id:state.institution.id,display_name:state.institution.display_name??slug};
     const keys=["institution.manage","students.manage","memberships.manage"];
-    const {data:workspacePermissions,error:permissionsError}=await rpc.rpc("platform_list_workspace_permissions",{p_institution_id:institution.id});
-    if(permissionsError||!Array.isArray(workspacePermissions)) return fail("No se pudieron resolver los permisos del contexto Superadministrador.");
-    perms=new Set(keys.filter(key=>workspacePermissions.includes(key)));
+    perms=new Set(keys.filter(key=>state.permissions!.includes(key)));
   }else{
     const { data:ordinaryInstitution, error:institutionError } = await supabase.from("institutions")
       .select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();

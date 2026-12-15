@@ -17,18 +17,12 @@ export default async function InstitutionalImportPage({params}:{params:Promise<{
  let available:string[]=[];
 
  if(isSuperadmin){
-  // Global Superadmins must resolve the tenant through the audited workspace RPC.
-  // A direct institutions SELECT is intentionally avoided because tenant RLS only exposes
-  // institutions to active members; Superadmin access must never depend on fake membership.
-  const rpc=supabase as unknown as {rpc:(name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>};
-  const {data:workspace,error:workspaceError}=await rpc.rpc("platform_resolve_institution_workspace_by_slug",{p_slug:slug});
-  const state=workspace as {status?:string;identity_mode?:string;institution_id?:string;display_name?:string}|null;
-  if(workspaceError||state?.status!=="active"||state.identity_mode!=="global_superadmin"||!state.institution_id) redirect("/dashboard/platform");
-
-  institution={id:state.institution_id,display_name:state.display_name??slug};
-  const {data:workspacePermissions,error:permissionsError}=await rpc.rpc("platform_list_workspace_permissions",{p_institution_id:institution.id});
-  if(permissionsError||!Array.isArray(workspacePermissions)) redirect("/dashboard/platform");
-  available=["institution.manage","students.manage","memberships.manage"].filter(permission=>workspacePermissions.includes(permission));
+  if(slug!=="01") redirect("/dashboard/platform");
+  const {data:context,error:contextError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"resolve_import_context",slug}});
+  const state=context as {ok?:boolean;institution?:{id:string;display_name?:string};permissions?:string[]}|null;
+  if(contextError||state?.ok!==true||state.institution?.id!=="49a2c80a-6d53-40d9-b93e-4307fa82462b"||!Array.isArray(state.permissions)) redirect("/dashboard/platform");
+  institution={id:state.institution.id,display_name:state.institution.display_name??slug};
+  available=["institution.manage","students.manage","memberships.manage"].filter(permission=>state.permissions!.includes(permission));
  }else{
   const {data:ordinaryInstitution}=await supabase.from("institutions").select("id,display_name").eq("slug",slug).eq("status","active").maybeSingle();
   if(!ordinaryInstitution) redirect("/dashboard");
@@ -48,8 +42,8 @@ export default async function InstitutionalImportPage({params}:{params:Promise<{
   <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-violet-900 p-7 text-white shadow-sm sm:p-9">
    <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-indigo-100"><FileSpreadsheet size={14}/> HERRAMIENTAS INSTITUCIONALES</span>
    <h1 className="mt-5 text-3xl font-bold tracking-tight">Importación masiva</h1>
-   <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">{isSuperadmin?"Cargá archivos CSV o ZIP y revisá los registros en modo de solo lectura en "+institution.display_name+".":"Previsualizá, validá y cargá archivos CSV por etapas dentro de "+institution.display_name+"."}</p>
+   <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">{isSuperadmin?"Entorno de prueba controlado: cargá únicamente Personal y Tutores ficticios con correos .test en "+institution.display_name+". No se envían invitaciones ni correos.":"Previsualizá, validá y cargá archivos CSV por etapas dentro de "+institution.display_name+"."}</p>
   </header>
-  <InstitutionalImporter slug={slug} permissions={available} academicYears={academicYears} readOnly={isSuperadmin}/>
+  <InstitutionalImporter slug={slug} permissions={available} academicYears={academicYears} readOnly={isSuperadmin&&slug!=="01"} syntheticOnly={isSuperadmin&&slug==="01"}/>
  </div></main>;
 }

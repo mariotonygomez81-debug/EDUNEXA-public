@@ -81,6 +81,20 @@ async function requireActiveSuperadminWorkspace(token: string, slug: string, ins
     && Array.isArray(permissions)
     && permissions.includes(requiredPermission);
 }
+async function getActiveSuperadminWorkspacePermissions(token: string, institutionId: string): Promise<string[] | null> {
+  const actorScoped = createClient(supabaseUrl, serviceKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data, error } = await actorScoped.rpc("platform_list_workspace_permissions", {
+    p_institution_id: institutionId,
+  });
+  return !error && Array.isArray(data) ? data as string[] : null;
+}
+async function requireActiveSuperadminWorkspaceReadOnly(token: string, institutionId: string, requiredPermission = "memberships.manage") {
+  const permissions = await getActiveSuperadminWorkspacePermissions(token, institutionId);
+  return Boolean(permissions?.includes(requiredPermission));
+}
 async function audit(institutionId: string, actorId: string, action: string, entityId: string, metadata: Record<string, unknown>) {
   const { error } = await admin.from("audit_logs").insert({
     institution_id: institutionId, actor_user_id: actorId,
@@ -103,11 +117,8 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const action = clean(body.action, 40);
-    if (actor.app_metadata?.platform_role === "superadmin"
-      && ["create_synthetic_user", "invite"].includes(action)) {
-      return response({
-        error: "El modo de revisión Superadministrador es de solo lectura: la creación de cuentas sintéticas y las invitaciones están deshabilitadas.",
-      }, 403, origin);
+    if (actor.app_metadata?.platform_role === "superadmin" && action === "invite") {
+      return response({ error: "Las invitaciones por correo están deshabilitadas para el Superadministrador." }, 403, origin);
     }
     const slug = clean(body.slug, 80);
     if (!slug) return response({ error: "Institution is required." }, 400, origin);
@@ -118,10 +129,22 @@ Deno.serve(async (req: Request) => {
       return response({ error: "Institution not found or inactive." }, 404, origin);
     }
 
+    if (action === "resolve_import_context") {
+      if (actor.app_metadata?.platform_role !== "superadmin" || slug !== "01"
+        || institution.id !== "49a2c80a-6d53-40d9-b93e-4307fa82462b") {
+        return response({ error: "La resolución de contexto de importación solo está disponible para la institución de prueba 01." }, 403, origin);
+      }
+      const permissions = await getActiveSuperadminWorkspacePermissions(token, institution.id);
+      if (!permissions?.includes("memberships.manage")) {
+        return response({ error: "Se requiere un contexto Superadministrador activo con memberships.manage." }, 403, origin);
+      }
+      return response({ ok: true, institution: { id: institution.id, display_name: institution.display_name, slug }, permissions }, 200, origin);
+    }
+
     const superadminImportAction = actor.app_metadata?.platform_role === "superadmin"
       && ["list_import_roles", "validate_import_rows", "list"].includes(action);
     if (superadminImportAction) {
-      const workspaceAuthorized = await requireActiveSuperadminWorkspace(token, slug, institution.id);
+      const workspaceAuthorized = await requireActiveSuperadminWorkspaceReadOnly(token, institution.id);
       if (!workspaceAuthorized) {
         return response({
           error: "Se requiere un contexto institucional Superadministrador activo, vigente y auditado para esta operación.",
@@ -150,7 +173,9 @@ Deno.serve(async (req: Request) => {
 
       let authorized = false;
       if (actor.app_metadata?.platform_role === "superadmin") {
-        authorized = await requireActiveSuperadminWorkspace(token, slug, institution.id, "memberships.manage");
+        authorized = slug === "01" && institution.id === "49a2c80a-6d53-40d9-b93e-4307fa82462b"
+          && email.endsWith(".test")
+          && await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "memberships.manage");
       } else {
         const { data: actorMembership, error: actorMembershipError } = await admin.from("memberships")
           .select("id").eq("institution_id", institution.id).eq("user_id", actor.id).eq("status", "active").maybeSingle();
@@ -437,7 +462,7 @@ Deno.serve(async (req: Request) => {
     if (["list_guardians", "link_guardian", "unlink_guardian"].includes(action)) {
       const superadminGuardianRead = actor.app_metadata?.platform_role === "superadmin" && action === "list_guardians";
       if (superadminGuardianRead) {
-        const workspaceAuthorized = await requireActiveSuperadminWorkspace(token, slug, institution.id, "students.manage");
+        const workspaceAuthorized = await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "students.manage");
         if (!workspaceAuthorized) return response({ error: "Se requiere contexto Superadministrador auditado con permiso efectivo students.manage para consultar tutores." }, 403, origin);
       } else {
         const { data: actorMembership, error: actorMembershipError } = await admin
@@ -642,14 +667,16 @@ Deno.serve(async (req: Request) => {
       if (!/^[0-9a-f-]{36}$/i.test(validationRequestId) || validationIdempotencyKey.length < 16) {
         return response({ error: "Validation request id and idempotency key are required." }, 400, origin);
       }
-      const { error: validationAuditError } = await admin.rpc("platform_user_import_validation_audit", {
-        p_actor_id: actor.id, p_institution_id: institution.id, p_role_key: roleKey,
-        p_request_id: validationRequestId, p_idempotency_key: validationIdempotencyKey,
-        p_rows: validatedRows.map(row => ({
-          row_number: row.row_number, email: row.email, status: row.status, detail: row.detail,
-        })),
-      });
-      if (validationAuditError) throw validationAuditError;
+      if (actor.app_metadata?.platform_role !== "superadmin") {
+        const { error: validationAuditError } = await admin.rpc("platform_user_import_validation_audit", {
+          p_actor_id: actor.id, p_institution_id: institution.id, p_role_key: roleKey,
+          p_request_id: validationRequestId, p_idempotency_key: validationIdempotencyKey,
+          p_rows: validatedRows.map(row => ({
+            row_number: row.row_number, email: row.email, status: row.status, detail: row.detail,
+          })),
+        });
+        if (validationAuditError) throw validationAuditError;
+      }
       return response({ rows: validatedRows, role_key: roleKey, request_id: validationRequestId }, 200, origin);
     }
 
@@ -828,6 +855,41 @@ Deno.serve(async (req: Request) => {
             ? "Perfil retirado de la institución. Los demás perfiles y el historial se conservaron."
             : "Accesos institucionales finalizados. Las cuentas Auth y el historial se conservaron.",
       }, failures.length ? 207 : 200, origin);
+    }
+
+    if (action === "record_synthetic_import_trace") {
+      if (actor.app_metadata?.platform_role !== "superadmin" || slug !== "01"
+        || institution.id !== "49a2c80a-6d53-40d9-b93e-4307fa82462b") {
+        return response({ error: "La trazabilidad sintética solo está habilitada para la institución de prueba 01." }, 403, origin);
+      }
+      if (!await requireActiveSuperadminWorkspaceReadOnly(token, institution.id, "memberships.manage")) {
+        return response({ error: "Se requiere un contexto Superadministrador activo con memberships.manage." }, 403, origin);
+      }
+      const batchId = clean(body.batch_id, 36);
+      const trace = body.trace;
+      if (!/^[0-9a-f-]{36}$/i.test(batchId) || !trace || typeof trace !== "object" || Array.isArray(trace)
+        || trace.process_version !== "1.0.0" || !["personal_institucional", "tutores"].includes(String(trace.dataset))
+        || !Array.isArray(trace.errors) || !Array.isArray(trace.external_to_internal)
+        || !Number.isInteger(trace.source_rows) || Number(trace.source_rows) < 1 || Number(trace.source_rows) > 500) {
+        return response({ error: "La trazabilidad de importación sintética es inválida." }, 400, origin);
+      }
+      const serializedTrace = JSON.stringify(trace);
+      if (serializedTrace.length > 1048576
+        || /"(password|access_token|refresh_token|token|secret|authorization|email|auth_user_id)"\s*:/i.test(serializedTrace)) {
+        return response({ error: "La trazabilidad contiene campos sensibles o supera el límite permitido." }, 400, origin);
+      }
+      const { data: existingTrace, error: existingTraceError } = await admin.from("audit_logs").select("id")
+        .eq("institution_id", institution.id).eq("action", "institution.import.batch_completed")
+        .eq("entity_type", "institution_import_batch").eq("entity_id", batchId).maybeSingle();
+      if (existingTraceError) throw existingTraceError;
+      if (existingTrace) return response({ ok: true, duplicate: true }, 200, origin);
+      const { error: traceError } = await admin.from("audit_logs").insert({
+        institution_id: institution.id, actor_user_id: actor.id,
+        action: "institution.import.batch_completed", entity_type: "institution_import_batch",
+        entity_id: batchId, metadata: trace,
+      });
+      if (traceError) throw traceError;
+      return response({ ok: true, duplicate: false }, 201, origin);
     }
 
     if (action === "list") {
