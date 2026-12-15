@@ -43,6 +43,6 @@ export default async function InstitutionalImportPage({params}:{params:Promise<{
    <h1 className="mt-5 text-3xl font-bold tracking-tight">Importación masiva</h1>
    <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">{isSuperadmin?(slug==="01"?"Entorno de prueba controlado: cargá Alumnos, Personal y Tutores ficticios con correos .test en "+institution.display_name+". No se envían invitaciones ni correos.":"Modo de consulta Superadministrador: podés previsualizar el padrón; las escrituras están restringidas a la institución de prueba 01."):"Previsualizá, validá y cargá archivos CSV por etapas dentro de "+institution.display_name+"."}</p>
   </header>
-  <InstitutionalImporter slug={slug} permissions={available} academicYears={academicYears} readOnly={isSuperadmin&&slug!=="01"} syntheticOnly={isSuperadmin&&slug==="01"}/>
+  <InstitutionalImporter slug={slug} permissions={available} academicYears={academicYears} readOnly={isSuperadmin&&slug!=="01"} syntheticOnly={isSuperadmin&&slug==="01"} continueHref={`/dashboard/${slug}/admin-center`}/>
  </div></main>;
 }
