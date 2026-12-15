@@ -17,7 +17,6 @@ export default async function InstitutionalImportPage({params}:{params:Promise<{
  let available:string[]=[];
 
  if(isSuperadmin){
-  if(slug!=="01") redirect("/dashboard/platform");
   const {data:context,error:contextError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"resolve_import_context",slug}});
   const state=context as {ok?:boolean;institution?:{id:string;display_name?:string};permissions?:string[]}|null;
   if(contextError||state?.ok!==true||state.institution?.id!=="49a2c80a-6d53-40d9-b93e-4307fa82462b"||!Array.isArray(state.permissions)) redirect("/dashboard/platform");
@@ -42,7 +41,7 @@ export default async function InstitutionalImportPage({params}:{params:Promise<{
   <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-violet-900 p-7 text-white shadow-sm sm:p-9">
    <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-indigo-100"><FileSpreadsheet size={14}/> HERRAMIENTAS INSTITUCIONALES</span>
    <h1 className="mt-5 text-3xl font-bold tracking-tight">Importación masiva</h1>
-   <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">{isSuperadmin?"Entorno de prueba controlado: cargá Alumnos, Personal y Tutores ficticios con correos .test en "+institution.display_name+". No se envían invitaciones ni correos.":"Previsualizá, validá y cargá archivos CSV por etapas dentro de "+institution.display_name+"."}</p>
+   <p className="mt-3 max-w-3xl text-sm leading-6 text-indigo-100">{isSuperadmin?(slug==="01"?"Entorno de prueba controlado: cargá Alumnos, Personal y Tutores ficticios con correos .test en "+institution.display_name+". No se envían invitaciones ni correos.":"Modo de consulta Superadministrador: podés previsualizar el padrón; las escrituras están restringidas a la institución de prueba 01."):"Previsualizá, validá y cargá archivos CSV por etapas dentro de "+institution.display_name+"."}</p>
   </header>
   <InstitutionalImporter slug={slug} permissions={available} academicYears={academicYears} readOnly={isSuperadmin&&slug!=="01"} syntheticOnly={isSuperadmin&&slug==="01"}/>
  </div></main>;

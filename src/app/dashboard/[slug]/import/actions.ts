@@ -490,7 +490,6 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   let institution: { id:string; display_name:string } | null = null;
   let perms:Set<string>;
   if(superadmin){
-    if(slug!=="01") return fail("El Superadministrador solo puede previsualizar el padrón de la institución de prueba 01.");
     const {data:context,error:contextError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"resolve_import_context",slug}});
     const state=context as {ok?:boolean;institution?:{id:string;display_name?:string};permissions?:string[]}|null;
     if(contextError||state?.ok!==true||state.institution?.id!=="49a2c80a-6d53-40d9-b93e-4307fa82462b"||!Array.isArray(state.permissions)) return fail("Ingresá primero al escritorio de la institución de prueba 01 desde Superadministrador.");

@@ -130,9 +130,8 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "resolve_import_context") {
-      if (actor.app_metadata?.platform_role !== "superadmin" || slug !== "01"
-        || institution.id !== "49a2c80a-6d53-40d9-b93e-4307fa82462b") {
-        return response({ error: "La resolución de contexto de importación solo está disponible para la institución de prueba 01." }, 403, origin);
+      if (actor.app_metadata?.platform_role !== "superadmin") {
+        return response({ error: "La resolución de contexto de importación requiere identidad Superadministrador." }, 403, origin);
       }
       const permissions = await getActiveSuperadminWorkspacePermissions(token, institution.id);
       if (!permissions?.includes("memberships.manage")) {
