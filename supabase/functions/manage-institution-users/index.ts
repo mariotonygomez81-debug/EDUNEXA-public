@@ -103,6 +103,12 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const action = clean(body.action, 40);
+    if (actor.app_metadata?.platform_role === "superadmin"
+      && ["create_synthetic_user", "invite"].includes(action)) {
+      return response({
+        error: "El modo de revisión Superadministrador es de solo lectura: la creación de cuentas sintéticas y las invitaciones están deshabilitadas.",
+      }, 403, origin);
+    }
     const slug = clean(body.slug, 80);
     if (!slug) return response({ error: "Institution is required." }, 400, origin);
 
@@ -113,7 +119,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const superadminImportAction = actor.app_metadata?.platform_role === "superadmin"
-      && ["list_import_roles", "validate_import_rows", "invite", "list", "create_synthetic_user"].includes(action);
+      && ["list_import_roles", "validate_import_rows", "list"].includes(action);
     if (superadminImportAction) {
       const workspaceAuthorized = await requireActiveSuperadminWorkspace(token, slug, institution.id);
       if (!workspaceAuthorized) {
