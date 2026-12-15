@@ -200,6 +200,7 @@ export async function importInstitutionalRows(slug:string,dataset:string,rows:Ro
  const supabase=await createClient();const {data:{user}}=await supabase.auth.getUser();
  if(!user||user.is_anonymous)return result("Iniciá sesión para importar.");
  const superadmin=isPlatformSuperAdmin(user);
+ if(superadmin)return result("Modo de revisión Superadministrador: la importación y toda escritura están deshabilitadas. Usá únicamente el informe previo de solo lectura.");
  let inst:{id:string};
  let perms:Set<string>;
  if(superadmin){
