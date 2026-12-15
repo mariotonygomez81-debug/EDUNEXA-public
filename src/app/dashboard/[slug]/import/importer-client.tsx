@@ -207,6 +207,7 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
 
  async function prepareSelectedSynthetic(d:Def){
   if(readOnly||!syntheticOnly||slug!=="01"){setError("La creación sintética solo está habilitada para Superadministrador en la institución de prueba 01.");return;}
+  if(isFictionalPackage&&!fictionalAcknowledged){setError("Confirmá que la institución 01 es un entorno de pruebas aislado antes de crear cuentas ficticias.");return;}
   if(!["alumnos","personal_institucional","tutores"].includes(d.key)){setError("La creación sintética solo admite alumnos, personal y tutores.");return;}
   const entry=files[d.key];if(!entry)return;
   const duplicates=duplicateRowIssues(d,entry.rows);if(duplicates.length){setError("El archivo contiene "+duplicates.length+" filas con claves duplicadas. No se crearon cuentas; corregí el CSV y volvé a cargarlo.");return;}
