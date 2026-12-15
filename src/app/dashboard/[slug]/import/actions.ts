@@ -689,7 +689,8 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
       } else if(key==="personal_institucional"||key==="tutores"){
         const email=clean(r.email).toLowerCase(),role=key==="tutores"?"guardian":clean(r.role_key);
         if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))put("blocked",index,"Correo inválido.");
-        else if(email.endsWith(".test") && !(memberByEmail.get(email)?.status==="active" && memberByEmail.get(email)?.is_synthetic===true))put("blocked",index,"Dominio .test ficticio: solo se admite una identidad sintética preexistente, marcada para esta institución y con membresía activa; nunca se invita.");
+        else if(email.endsWith(".test") && superadmin && slug==="01" && existingEmails.has(email) && memberByEmail.get(email)?.is_synthetic!==true)put("blocked",index,"El correo .test ya pertenece a una membresía no sintética; no se modificará.");
+        else if(email.endsWith(".test") && !(superadmin && slug==="01") && !(memberByEmail.get(email)?.status==="active" && memberByEmail.get(email)?.is_synthetic===true))put("blocked",index,"Dominio .test ficticio: solo se admite una identidad sintética preexistente, marcada para esta institución y con membresía activa; nunca se invita.");
         else if(inviteEmailOwner.has(email))put("blocked",index,"El correo está repetido entre personal y tutores.");
         else {
           inviteEmailOwner.set(email,key);
