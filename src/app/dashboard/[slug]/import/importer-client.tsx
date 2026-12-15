@@ -28,7 +28,7 @@ function parseCsv(s:string):Row[]{
   for(let i=0;i<input.length;i++){
    const char=input[i];
    if(char==='"'){if(quoted&&input[i+1]==='"'){i++;}else quoted=!quoted;}
-   else if(!quoted&&(char==="\\n"||char==="\\r"))break;
+   else if(!quoted&&(char==="\n"||char==="\r"))break;
    else if(!quoted&&char===",")commas++;
    else if(!quoted&&char===";")semicolons++;
   }
@@ -45,21 +45,21 @@ function parseCsv(s:string):Row[]{
    else throw new Error("CSV inválido: comillas fuera de lugar en el carácter "+(i+1)+".");
   }else if(char===delimiter&&!quoted){
    row.push(cell);cell="";fieldStart=true;
-  }else if((char==="\\n"||char==="\\r")&&!quoted){
-   if(char==="\\r"&&s[i+1]==="\\n")i++;
+  }else if((char==="\n"||char==="\r")&&!quoted){
+   if(char==="\r"&&s[i+1]==="\n")i++;
    row.push(cell);
    if(row.some(value=>value.trim()))matrix.push(row);
    row=[];cell="";fieldStart=true;
   }else{
    cell+=char;
-   if(!/\\s/.test(char))fieldStart=false;
+   if(!/\s/.test(char))fieldStart=false;
   }
  }
  if(quoted)throw new Error("CSV inválido: hay un campo entre comillas que no se cerró.");
  row.push(cell);
  if(row.some(value=>value.trim()))matrix.push(row);
  if(!matrix.length)return[];
- const headers=matrix[0].map(value=>value.replace(/^\\uFEFF/,"").trim().toLowerCase().replace(/\\s+/g,"_"));
+ const headers=matrix[0].map(value=>value.replace(/^\uFEFF/,"").trim().toLowerCase().replace(/\s+/g,"_"));
  if(headers.some(header=>!header))throw new Error("CSV inválido: hay una columna sin nombre en el encabezado.");
  const duplicates=headers.filter((header,index)=>headers.indexOf(header)!==index);
  if(duplicates.length)throw new Error("CSV inválido: encabezado duplicado ("+[...new Set(duplicates)].join(", ")+").");
