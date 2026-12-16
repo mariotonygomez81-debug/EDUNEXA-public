@@ -10,24 +10,9 @@ import { promises as fs } from "node:fs";
 import { promisify } from "node:util";
 import { execFile as execFileCallback } from "node:child_process";
 import { assertLocalSupabaseTarget } from "./lib/assert-local-supabase-target.mjs";
+import { DATASETS, validateDatasetCsv } from "./lib/institutional-import-contract.mjs";
 
 const execFile = promisify(execFileCallback);
-const DATASETS = [
-  ["ciclos_lectivos.csv","ciclos_lectivos","academic_year"],
-  ["sedes.csv","sedes","campus_code"],
-  ["niveles.csv","niveles","level_code"],
-  ["cursos.csv","cursos","course_code"],
-  ["materias.csv","materias","subject_code"],
-  ["divisiones.csv","divisiones",null],
-  ["materias_por_curso.csv","materias_por_curso",null],
-  ["periodos_calificacion_propuesta.csv","periodos_calificacion_propuesta",null],
-  ["alumnos.csv","alumnos","external_id"],
-  ["personal_institucional.csv","personal_institucional","external_id"],
-  ["tutores.csv","tutores","external_id"],
-  ["vinculos_tutor_alumno.csv","vinculos_tutor_alumno",null],
-  ["asignaciones_personal_propuesta.csv","asignaciones_personal_propuesta",null],
-  ["personas_resumen.csv","personas_resumen","external_id"],
-];
 const fail = (message) => { throw new Error(message); };
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 function batchUuid(institutionId, packageHash) {
@@ -36,57 +21,6 @@ function batchUuid(institutionId, packageHash) {
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
   const hex = bytes.toString("hex");
   return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
-}
-function parseCsv(source) {
-  const first=source.split(/\r?\n/,1)[0]??"";
-  let quoted=false,commas=0,semicolons=0;
-  for(let i=0;i<first.length;i++){
-    if(first[i]==='"'){if(quoted&&first[i+1]==='"')i++;else quoted=!quoted;}
-    else if(!quoted&&first[i]===",")commas++;
-    else if(!quoted&&first[i]===";")semicolons++;
-  }
-  const delimiter=semicolons>commas?";":",";
-  const rows=[]; let row=[],field="",quotedField=false;
-  for(let i=0;i<source.length;i++){
-    const ch=source[i];
-    if(quotedField){
-      if(ch==='"'&&source[i+1]==='"'){field+='"';i++;}
-      else if(ch==='"') quotedField=false;
-      else field+=ch;
-    } else if(ch==='"'&&field.length===0) quotedField=true;
-    else if(ch===delimiter){row.push(field);field="";}
-    else if(ch==="\n"){row.push(field.replace(/\r$/,""));rows.push(row);row=[];field="";}
-    else field+=ch;
-  }
-  if(quotedField) fail("CSV inválido: comillas sin cerrar.");
-  if(field||row.length){row.push(field.replace(/\r$/,""));rows.push(row);}
-  return rows.filter(r=>r.some(v=>v.trim()));
-}
-function rowsFromCsv(source, filename, compositeFields, singleKey) {
-  const matrix=parseCsv(source);
-  if(!matrix.length) fail(filename+" está vacío.");
-  const headers=matrix[0].map(v=>v.trim().toLowerCase());
-  if(new Set(headers).size!==headers.length) fail(filename+": encabezados duplicados.");
-  const records=matrix.slice(1).map((values,index)=>{
-    if(values.length>headers.length) fail(filename+": columnas excedentes en fila "+(index+2)+".");
-    return Object.fromEntries(headers.map((h,i)=>[h,(values[i]??"").trim()]));
-  });
-  const keyFields=singleKey?[singleKey]:compositeFields;
-  if(keyFields.some(k=>!headers.includes(k))) fail(filename+": faltan columnas para clave estable ("+keyFields.join(", ")+").");
-  const seen=new Set();
-  return records.map((record,index)=>{
-    const keyParts=keyFields.map(k=>(record[k]??"").trim());
-    if(filename==="asignaciones_personal_propuesta.csv"){
-      if(!keyParts[0]||!keyParts[1]||!keyParts.slice(2).some(Boolean))
-        fail(filename+": fila "+(index+2)+" sin identidad de personal/tipo o destino de asignación.");
-    } else if(keyParts.some(part=>!part)) {
-      fail(filename+": fila "+(index+2)+" sin todos los campos de su clave idempotente ("+keyFields.join(", ")+").");
-    }
-    const key=keyParts.join(":");
-    if(seen.has(key)) fail(filename+": clave duplicada "+key+".");
-    seen.add(key);
-    return {key,payload:record};
-  });
 }
 async function main(){
   if(process.env.EDUNEXA_LOCAL_IMPORT_ENABLED!=="true") fail("Ejecutor deshabilitado: falta EDUNEXA_LOCAL_IMPORT_ENABLED=true.");
@@ -103,30 +37,30 @@ async function main(){
   const zip=await execFile("unzip",["-Z1",archive],{maxBuffer:2*1024*1024});
   const entries=zip.stdout.split(/\r?\n/).filter(Boolean);
   if(entries.some(n=>n.startsWith("/")||n.includes("\\")||n.split("/").includes("..")||/^[A-Za-z]:/.test(n))) fail("ZIP contiene rutas inseguras.");
-  const expected=DATASETS.map(d=>d[0]);
+  const expected=DATASETS.map(d=>d.file);
   for(const name of expected) if(entries.filter(e=>e===name).length!==1) fail("Se requiere exactamente un archivo "+name+".");
   if(entries.some(e=>!expected.includes(e))) fail("El ZIP contiene archivos no previstos; no se procesan entradas adicionales.");
   const packageHash=sha256(await fs.readFile(archive));
   const batchId=batchUuid(institutionId,packageHash);
   const client=createClient(target,serviceKey,{auth:{autoRefreshToken:false,persistSession:false}});
   const manifest=[];
-  for(const [filename,dataset,singleKey] of DATASETS){
-    const result=await execFile("unzip",["-p",archive,filename],{maxBuffer:20*1024*1024});
-    const composite=dataset==="divisiones"?["course_grade_number","course_level_code","academic_year","division_code"]:
-      dataset==="materias_por_curso"?["course_grade_number","course_level_code","subject_code"]:
-      dataset==="periodos_calificacion_propuesta"?["academic_year","name"]:
-      dataset==="vinculos_tutor_alumno"?["guardian_external_id","student_external_id"]:
-      dataset==="asignaciones_personal_propuesta"?["staff_external_id","assignment_type","course_code","division_code","subject_code"]:[];
-    const records=rowsFromCsv(result.stdout,filename,composite,singleKey);
-    for(let offset=0;offset<records.length;offset+=100){
-      const chunk=records.slice(offset,offset+100);
+  // Validar los 14 CSV completos antes de iniciar cualquier llamada de escritura al journal.
+  const validated=[];
+  for(const spec of DATASETS){
+    const result=await execFile("unzip",["-p",archive,spec.file],{maxBuffer:20*1024*1024});
+    const rows=validateDatasetCsv(result.stdout,spec);
+    validated.push({spec,rows});
+  }
+  for(const {spec,rows} of validated){
+    for(let offset=0;offset<rows.length;offset+=100){
+      const chunk=rows.slice(offset,offset+100);
       const {data,error}=await client.rpc("edunexa_local_import_stage_batch",{
         p_batch_id:batchId,p_institution_id:institutionId,p_package_sha256:packageHash,
-        p_process_version:"1.0.0",p_dataset:dataset,
-        p_rows:chunk.map(x=>x.payload),
+        p_process_version:"1.0.0",p_dataset:spec.name,
+        p_rows:chunk,
       });
-      if(error) fail("No se pudo guardar etapa "+dataset+"; se conserva lo ya registrado para reanudar: "+error.message);
-      manifest.push({dataset,received:chunk.length,result:data});
+      if(error) fail("No se pudo guardar etapa "+spec.name+"; se conserva lo ya registrado para reanudar: "+error.message);
+      manifest.push({dataset:spec.name,received:chunk.length,result:data});
     }
   }
   const {data:finalized,error:finalizeError}=await client.rpc("edunexa_local_import_finalize_staging",{p_batch_id:batchId});
