@@ -9,6 +9,7 @@ type Preview = {
   institution_id:string; academic_year_id:string;
   modules:Record<string,{count:number;available:boolean}>;
   not_exportable:Array<{key:string;reason:string}>;
+  total_records?:number; within_limit?:boolean; limit?:number;
 };
 const MODULES:Array<{key:ExportModule;title:string;description:string}> = [
   {key:"classroom_attendance_sessions",title:"Sesiones de asistencia",description:"Fechas, aulas, divisiones y estado de cada sesión."},
@@ -60,7 +61,9 @@ export default function PlatformInstitutionExportPanel({institutions}:{instituti
       if(action==="preview") {
         const data=await response.json();
         setPreview(data.preview as Preview);
-        setMessage("Vista previa calculada desde los registros actuales de la base de datos.");
+        setMessage(data.preview?.within_limit===false
+          ? "El paquete supera el límite total de 250.000 registros y no se puede descargar."
+          : "Vista previa calculada desde los registros actuales de la base de datos.");
       } else {
         const blob=await response.blob();
         const url=URL.createObjectURL(blob);
@@ -110,7 +113,7 @@ export default function PlatformInstitutionExportPanel({institutions}:{instituti
     </div>
     <div className="flex flex-wrap gap-2">
       <button type="button" disabled={!institutionId||!academicYearId||modules.length===0||!!busy} onClick={()=>void run("preview")} className="rounded-xl border border-emerald-200/25 px-4 py-2.5 text-sm font-bold text-emerald-100 disabled:opacity-40">{busy==="preview"?"Calculando…":"Vista previa"}</button>
-      <button type="button" disabled={!institutionId||!academicYearId||modules.length===0||!!busy||!preview} onClick={()=>void run("download")} className="rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-40">{busy==="download"?"Generando ZIP…":"Generar ZIP y auditar"}</button>
+      <button type="button" disabled={!institutionId||!academicYearId||modules.length===0||!!busy||!preview||preview.within_limit===false} onClick={()=>void run("download")} className="rounded-xl bg-emerald-400 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:opacity-40">{busy==="download"?"Generando ZIP…":"Generar ZIP y auditar"}</button>
     </div>
     {preview&&<div className="space-y-2 rounded-xl border border-emerald-200/20 bg-slate-950/50 p-3">
       <div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-bold text-white">Vista previa</p><p className="text-sm font-bold text-emerald-200">{total.toLocaleString("es-AR")} registros</p></div>
