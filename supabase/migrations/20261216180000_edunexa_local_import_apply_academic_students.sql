@@ -19,7 +19,8 @@ create or replace function public.edunexa_local_import_apply_dataset(
   p_dataset text,
   p_limit integer default 25,
   p_retry_failed boolean default false,
-  p_retry_deferred boolean default false
+  p_retry_deferred boolean default false,
+  p_after_row_id bigint default 0
 ) returns jsonb
 language plpgsql
 security definer
@@ -40,6 +41,7 @@ declare
   v_student uuid;
   v_existing uuid;
   v_count integer:=0;
+  v_last_id bigint:=coalesce(p_after_row_id,0);
   v_applied integer:=0;
   v_deferred integer:=0;
   v_failed integer:=0;
@@ -75,11 +77,13 @@ begin
   for v_row in
     select * from public.edunexa_local_import_stage_rows
     where batch_id=p_batch_id and dataset=p_dataset
+      and id>coalesce(p_after_row_id,0)
       and (state='pending' or (state='failed' and p_retry_failed) or (state='deferred' and p_retry_deferred))
     order by id limit p_limit
     for update
   loop
     v_count:=v_count+1;
+    v_last_id:=v_row.id;
     v_payload:=v_row.payload;
     v_state:='applied'; v_error:=null; v_target:=null;
     begin
@@ -305,15 +309,17 @@ begin
     updated_at=now()
     where b.id=p_batch_id;
   return jsonb_build_object('ok',true,'batch_id',p_batch_id,'dataset',p_dataset,
-    'processed',v_count,'applied',v_applied,'deferred',v_deferred,'failed',v_failed,
+    'processed',v_count,'last_processed_id',v_last_id,
+    'applied',v_applied,'deferred',v_deferred,'failed',v_failed,
     'pending_remaining',v_remaining);
 end;
 $function$;
 
-revoke all on function public.edunexa_local_import_apply_dataset(uuid,text,integer,boolean,boolean)
+revoke all on function public.edunexa_local_import_apply_dataset(uuid,text,integer,boolean,boolean,bigint)
   from public,anon,authenticated;
-grant execute on function public.edunexa_local_import_apply_dataset(uuid,text,integer,boolean,boolean)
+grant execute on function public.edunexa_local_import_apply_dataset(uuid,text,integer,boolean,boolean,bigint)
   to service_role;
+grant all on public.edunexa_local_import_mappings to service_role;
 
 -- All staging/apply/progress RPCs fail closed unless the database itself is explicitly
 -- marked as the local EDUNEXA import target. Hosted projects do not receive this setting.
