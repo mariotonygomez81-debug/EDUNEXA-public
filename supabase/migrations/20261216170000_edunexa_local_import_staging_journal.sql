@@ -119,7 +119,7 @@ begin
       when 'vinculos_tutor_alumno' then concat_ws(':',nullif(btrim(v_row->>'guardian_external_id'),''),nullif(btrim(v_row->>'student_external_id'),''))
       when 'asignaciones_personal_propuesta' then concat_ws(':',
         nullif(btrim(v_row->>'staff_external_id'),''),nullif(btrim(v_row->>'assignment_type'),''),
-        nullif(btrim(v_row->>'course_code'),''),coalesce(nullif(btrim(v_row->>'division_code'),''),''),
+        coalesce(nullif(btrim(v_row->>'course_code'),''),''),coalesce(nullif(btrim(v_row->>'division_code'),''),''),
         coalesce(nullif(btrim(v_row->>'subject_code'),''),''))
       else nullif(btrim(coalesce(
         v_row->>'external_id',v_row->>'academic_year',v_row->>'campus_code',
