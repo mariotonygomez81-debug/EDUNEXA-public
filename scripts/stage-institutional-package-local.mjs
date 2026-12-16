@@ -69,6 +69,10 @@ async function main() {
     const csvBytes = Buffer.isBuffer(extracted.stdout) ? extracted.stdout : Buffer.from(extracted.stdout);
     const csvText = decoder.decode(csvBytes);
     const rows = validateDatasetCsv(csvText, spec);
+    // SQL journal/applicators compare academic_year text exactly; persist one canonical form.
+    for (const row of rows) {
+      if (row.academic_year) row.academic_year = row.academic_year.normalize("NFKC").trim().toLocaleUpperCase("en");
+    }
     datasets[spec.name] = rows;
     manifestEntries.push({
       dataset: spec.name,
