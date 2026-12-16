@@ -75,8 +75,9 @@ function rowsFromCsv(source, filename, compositeFields, singleKey) {
   if(keyFields.some(k=>!headers.includes(k))) fail(filename+": faltan columnas para clave estable ("+keyFields.join(", ")+").");
   const seen=new Set();
   return records.map((record,index)=>{
-    const key=keyFields.map(k=>record[k]??"").join(":");
-    if(!key.replace(/:/g,"").trim()) fail(filename+": fila "+(index+2)+" sin clave idempotente.");
+    const keyParts=keyFields.map(k=>(record[k]??"").trim());
+    if(keyParts.some(part=>!part)) fail(filename+": fila "+(index+2)+" sin todos los campos de su clave idempotente ("+keyFields.join(", ")+").");
+    const key=keyParts.join(":");
     if(seen.has(key)) fail(filename+": clave duplicada "+key+".");
     seen.add(key);
     return {key,payload:record};
