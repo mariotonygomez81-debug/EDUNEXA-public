@@ -27,7 +27,7 @@ La creación de Auth no debe estar disponible desde el importador ni desde la Ed
 ### A. Entorno de provisionamiento
 
 - Usar una instancia Supabase local descartable y exclusiva para el dataset de prueba.
-- El provisionador debe rechazar cualquier URL cuyo host no sea loopback (`localhost`, `127.0.0.1` o `::1`).
+- El provisionador debe rechazar cualquier URL distinta de `http://127.0.0.1:54321`; no se admiten `localhost`, IPv6, puertos alternativos ni hosts remotos.
 - Exigir además una confirmación explícita de entorno de prueba, por ejemplo `EDUNEXA_SYNTHETIC_AUTH_PROVISIONING=true`.
 - No incluir una ruta de provisionamiento en la Edge Function desplegada ni en el cliente web.
 - No aceptar una URL de proyecto, clave de servicio o contraseña por parámetros de fila del CSV.
@@ -105,8 +105,8 @@ La acción actual `prepare_synthetic_membership` debe seguir siendo una operaci�
 
 Implementación: `scripts/provision-synthetic-auth-local.mjs`.
 
-- Acepta el ZIP completo de 14 CSV v1.1, pero procesa exclusivamente `personal_institucional.csv` y `tutores.csv`; los otros archivos se ignoran y nunca se usan para crear identidades.
-- Rechaza cualquier host que no sea `localhost`, `127.0.0.1` o `::1`, antes de leer el ZIP o usar la clave administrativa.
+- Exige exactamente los 14 archivos CSV v1.1 en la raíz del ZIP, pero procesa exclusivamente `personal_institucional.csv` y `tutores.csv`; los otros archivos solo se exigen como parte del paquete y nunca se usan para crear identidades.
+- Rechaza cualquier URL distinta de `http://127.0.0.1:54321`, antes de leer el ZIP o usar la clave administrativa.
 - Requiere `EDUNEXA_SYNTHETIC_AUTH_PROVISIONING=true`, clave service-role local y directorios absolutos separados, externos al repositorio.
 - Requiere una clave AES-256 individual por correo, provista en archivos externos `<sha256-email>.key`; valida estrictamente hexadecimal de 64 caracteres o Base64 canónico de 32 bytes, rechaza symlinks y exige permisos 0600 o más restrictivos en Unix.
 - Los directorios de claves y artefactos se crean/verifican como directorios reales, se rechazan symlinks en el destino final y se fuerzan permisos 0700 en Unix. Los artefactos se escriben con 0600.
