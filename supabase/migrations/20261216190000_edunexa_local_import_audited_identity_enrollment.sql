@@ -420,16 +420,16 @@ begin
             insert into public.student_guardians(institution_id,student_id,guardian_id,is_primary,
               can_view_grades,can_view_attendance,can_authorize)
             values(v_batch.institution_id,v_student_id,v_guardian_id,
-              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí'));
+              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes'));
           elsif exists(select 1 from public.student_guardians
             where institution_id=v_batch.institution_id and student_id=v_student_id and guardian_id=v_guardian_id
-              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'))
-                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'))
-                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'))
-                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí')))) then
+              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'))
+                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'))
+                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'))
+                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes')))) then
             raise exception using errcode='23505',message='existing_student_guardian_link_conflict';
           end if;
           v_target:=v_student_id;
@@ -896,16 +896,16 @@ begin
             insert into public.student_guardians(institution_id,student_id,guardian_id,is_primary,
               can_view_grades,can_view_attendance,can_authorize)
             values(v_batch.institution_id,v_student_id,v_guardian_id,
-              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí'));
+              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes'));
           elsif exists(select 1 from public.student_guardians
             where institution_id=v_batch.institution_id and student_id=v_student_id and guardian_id=v_guardian_id
-              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'))
-                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'))
-                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'))
-                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí')))) then
+              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'))
+                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'))
+                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'))
+                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes')))) then
             raise exception using errcode='23505',message='existing_student_guardian_link_conflict';
           end if;
           v_target:=v_student_id;
@@ -1132,16 +1132,16 @@ grant execute on function public.edunexa_local_import_apply_identity_dataset(uui
             insert into public.student_guardians(institution_id,student_id,guardian_id,is_primary,
               can_view_grades,can_view_attendance,can_authorize)
             values(v_batch.institution_id,v_student_id,v_guardian_id,
-              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí'));
+              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes'));
           elsif exists(select 1 from public.student_guardians
             where institution_id=v_batch.institution_id and student_id=v_student_id and guardian_id=v_guardian_id
-              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'))
-                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'))
-                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'))
-                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí')))) then
+              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'))
+                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'))
+                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'))
+                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes')))) then
             raise exception using errcode='23505',message='existing_student_guardian_link_conflict';
           end if;
           v_target:=v_student_id;
@@ -1602,16 +1602,16 @@ begin
             insert into public.student_guardians(institution_id,student_id,guardian_id,is_primary,
               can_view_grades,can_view_attendance,can_authorize)
             values(v_batch.institution_id,v_student_id,v_guardian_id,
-              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'),
-              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí'));
+              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'),
+              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes'));
           elsif exists(select 1 from public.student_guardians
             where institution_id=v_batch.institution_id and student_id=v_student_id and guardian_id=v_guardian_id
-              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'))
-                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'))
-                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'))
-                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí')))) then
+              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'))
+                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'))
+                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'))
+                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes')))) then
             raise exception using errcode='23505',message='existing_student_guardian_link_conflict';
           end if;
           v_target:=v_student_id;
