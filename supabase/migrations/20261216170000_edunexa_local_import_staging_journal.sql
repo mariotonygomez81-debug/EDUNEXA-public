@@ -113,14 +113,16 @@ begin
       raise exception using errcode='22023', message='local_import_row_must_be_object';
     end if;
     v_key := case p_dataset
-      when 'divisiones' then concat_ws(':',nullif(btrim(v_row->>'course_grade_number'),''),nullif(btrim(v_row->>'course_level_code'),''),nullif(btrim(v_row->>'academic_year'),''),nullif(btrim(v_row->>'division_code'),''))
-      when 'materias_por_curso' then concat_ws(':',nullif(btrim(v_row->>'course_grade_number'),''),nullif(btrim(v_row->>'course_level_code'),''),nullif(btrim(v_row->>'subject_code'),''))
-      when 'periodos_calificacion_propuesta' then concat_ws(':',nullif(btrim(v_row->>'academic_year'),''),nullif(btrim(v_row->>'name'),''))
-      when 'vinculos_tutor_alumno' then concat_ws(':',nullif(btrim(v_row->>'guardian_external_id'),''),nullif(btrim(v_row->>'student_external_id'),''))
-      when 'asignaciones_personal_propuesta' then concat_ws(':',
-        nullif(btrim(v_row->>'staff_external_id'),''),nullif(btrim(v_row->>'assignment_type'),''),
-        coalesce(nullif(btrim(v_row->>'course_code'),''),''),coalesce(nullif(btrim(v_row->>'division_code'),''),''),
-        coalesce(nullif(btrim(v_row->>'subject_code'),''),''))
+      when 'divisiones' then encode(extensions.digest(convert_to(
+        jsonb_build_array(nullif(btrim(v_row->>'course_code'),''),nullif(btrim(v_row->>'academic_year'),''),nullif(btrim(v_row->>'division_code'),''))::text,'UTF8'),'sha256'),'hex')
+      when 'materias_por_curso' then encode(extensions.digest(convert_to(
+        jsonb_build_array(nullif(btrim(v_row->>'course_code'),''),nullif(btrim(v_row->>'subject_code'),''))::text,'UTF8'),'sha256'),'hex')
+      when 'periodos_calificacion_propuesta' then encode(extensions.digest(convert_to(
+        jsonb_build_array(nullif(btrim(v_row->>'academic_year'),''),nullif(btrim(v_row->>'name'),''))::text,'UTF8'),'sha256'),'hex')
+      when 'vinculos_tutor_alumno' then encode(extensions.digest(convert_to(
+        jsonb_build_array(nullif(btrim(v_row->>'guardian_external_id'),''),nullif(btrim(v_row->>'student_external_id'),''))::text,'UTF8'),'sha256'),'hex')
+      when 'asignaciones_personal_propuesta' then encode(extensions.digest(convert_to(
+        jsonb_build_array(nullif(btrim(v_row->>'staff_external_id'),''),nullif(btrim(v_row->>'assignment_type'),''),nullif(btrim(v_row->>'course_code'),''),nullif(btrim(v_row->>'division_code'),''),nullif(btrim(v_row->>'subject_code'),''))::text,'UTF8'),'sha256'),'hex')
       else nullif(btrim(coalesce(
         v_row->>'external_id',v_row->>'academic_year',v_row->>'campus_code',
         v_row->>'level_code',v_row->>'course_code',v_row->>'subject_code',
@@ -131,10 +133,6 @@ begin
     end;
     if v_key is null or length(v_key)>160 then
       raise exception using errcode='22023', message='local_import_row_missing_stable_key';
-    end if;
-    if p_dataset in ('divisiones','materias_por_curso','periodos_calificacion_propuesta',
-      'vinculos_tutor_alumno','asignaciones_personal_propuesta') then
-      v_key := encode(extensions.digest(convert_to(v_key,'UTF8'),'sha256'),'hex');
     end if;
     v_hash := encode(extensions.digest(convert_to(v_row::text,'UTF8'),'sha256'),'hex');
     select s.payload_sha256 into v_existing
