@@ -62,7 +62,7 @@ begin
     or coalesce(current_setting('edunexa.local_import_guard',true),'')<>'enabled' then
     raise exception using errcode='42501',message='local_import_guard_required';
   end if;
-  if p_limit is null or p_limit<1 or p_limit>100
+  if p_batch_id is null or p_dataset is null or p_limit is null or p_limit<1 or p_limit>100
     or p_dataset not in ('ciclos_lectivos','sedes','niveles','cursos','materias','divisiones',
       'materias_por_curso','periodos_calificacion_propuesta','alumnos') then
     raise exception using errcode='22023',message='invalid_local_import_apply_request';
@@ -112,6 +112,9 @@ begin
         select id into v_target from public.campuses
           where institution_id=v_batch.institution_id and upper(code)=v_key;
         if v_target is null then
+          if lower(coalesce(v_payload->>'is_main','false')) in ('true','1','si','sí') then
+            update public.campuses set is_main=false where institution_id=v_batch.institution_id and is_main=true;
+          end if;
           insert into public.campuses(institution_id,name,code,address,phone,is_main)
           values(v_batch.institution_id,btrim(v_payload->>'name'),v_key,
             nullif(btrim(v_payload->>'address'),''),nullif(btrim(v_payload->>'phone'),''),
