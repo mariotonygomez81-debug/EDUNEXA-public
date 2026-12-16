@@ -217,6 +217,8 @@ declare
   v_course_subject_id uuid;
   v_course_id uuid;
   v_subject_id uuid;
+  v_division_key text;
+  v_course_subject_key text;
   v_role_key text;
   v_director_subprofile text;
   v_existing_subprofile text;
@@ -278,6 +280,10 @@ begin
     order by id limit p_limit for update
   loop
     v_count:=v_count+1; v_last:=v_row.id; v_state:='applied'; v_error:=null; v_target:=null;
+    v_user_id:=null; v_membership_id:=null; v_guardian_id:=null; v_student_id:=null;
+    v_division_id:=null; v_course_subject_id:=null; v_course_id:=null; v_subject_id:=null;
+    v_role_key:=null; v_director_subprofile:=null; v_existing_subprofile:=null;
+    v_assignment_type:=null; v_existing:=null; v_key:=null; v_division_key:=null; v_course_subject_key:=null;
     begin
       if p_dataset in ('personal_institucional','tutores') then
         select auth_user_id into v_user_id from public.edunexa_local_import_auth_mappings
@@ -294,20 +300,25 @@ begin
               when 'administrador' then 'institution_admin'
               when 'rector' then 'director' when 'vicerrector' then 'director'
               when 'secretary' then 'director' when 'secretaria' then 'director'
-              when 'director_proyectos' then 'director' when 'director_deportes' then 'director'
-              when 'representante_legal' then 'director' when 'pedagoga' then 'director'
+              when 'director_proyectos' then 'director' when 'director de proyectos' then 'director'
+              when 'director_deportes' then 'director' when 'director de deportes' then 'director'
+              when 'representante_legal' then 'director' when 'representante legal' then 'director' when 'pedagoga' then 'director'
               else v_role_key end;
             if v_director_subprofile is null then
               v_director_subprofile:=case lower(coalesce(v_row.payload->>'role_key',v_row.payload->>'role',v_row.payload->>'rol',''))
                 when 'rector' then 'rector' when 'vicerrector' then 'vicerrector'
                 when 'secretary' then 'secretaria' when 'secretaria' then 'secretaria'
-                when 'director_proyectos' then 'director_proyectos' when 'director_deportes' then 'director_deportes'
-                when 'representante_legal' then 'representante_legal' when 'pedagoga' then 'pedagoga'
+                when 'director_proyectos' then 'director_proyectos' when 'director de proyectos' then 'director_proyectos'
+                when 'director_deportes' then 'director_deportes' when 'director de deportes' then 'director_deportes'
+                when 'representante_legal' then 'representante_legal' when 'representante legal' then 'representante_legal'
+                when 'pedagoga' then 'pedagoga'
                 else null end;
             end if;
           end if;
-          if v_role_key is null or v_role_key not in ('teacher','prefect','director','administrative','institution_admin','guardian') then
+          if v_role_key is null or v_role_key not in ('teacher','prefect','director','administrative','institution_admin') then
             v_state:='failed'; v_error:='unsupported_or_missing_institution_role_key';
+          elsif v_role_key<>'director' and v_director_subprofile is not null then
+            v_state:='failed'; v_error:='director_subprofile_requires_director_role';
           else
             select id into v_existing from public.memberships
               where institution_id=v_batch.institution_id and user_id=v_user_id;
@@ -440,18 +451,21 @@ begin
                 and c.grade_number=nullif(v_row.payload->>'course_grade_number','')::integer;
           end if;
           if nullif(btrim(v_row.payload->>'division_code'),'') is not null and v_course_id is not null then
-            select case when count(*)=1 then (array_agg(d.id))[1] else null end into v_division_id
-              from public.divisions d
-              join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
-              where d.institution_id=v_batch.institution_id and d.course_id=v_course_id
-                and ay.name=btrim(v_row.payload->>'academic_year')
-                and lower(d.name)=lower(right(btrim(v_row.payload->>'division_code'),1));
+            v_division_key:=encode(extensions.digest(convert_to(
+              jsonb_build_array(upper(btrim(v_row.payload->>'course_code')),btrim(v_row.payload->>'academic_year'),upper(btrim(v_row.payload->>'division_code')))::text,'UTF8'),'sha256'),'hex');
+            select d.id into v_division_id from public.edunexa_local_import_mappings im
+              join public.divisions d on d.id=im.target_id and d.institution_id=v_batch.institution_id
+              where im.batch_id=p_batch_id and im.dataset='divisiones'
+                and im.source_key=v_division_key and im.target_type='divisiones' and d.course_id=v_course_id;
           end if;
           if nullif(btrim(v_row.payload->>'subject_code'),'') is not null and v_course_id is not null then
-            select cs.id into v_course_subject_id from public.course_subjects cs
-              join public.subjects s on s.id=cs.subject_id and s.institution_id=cs.institution_id
-              where cs.institution_id=v_batch.institution_id and cs.course_id=v_course_id
-                and upper(s.code)=upper(v_row.payload->>'subject_code');
+            v_course_subject_key:=encode(extensions.digest(convert_to(
+              jsonb_build_array(upper(btrim(v_row.payload->>'course_code')),upper(btrim(v_row.payload->>'subject_code')))::text,'UTF8'),'sha256'),'hex');
+            select cs.id into v_course_subject_id from public.edunexa_local_import_mappings im
+              join public.course_subjects cs on cs.id=im.target_id and cs.institution_id=v_batch.institution_id
+              where im.batch_id=p_batch_id and im.dataset='materias_por_curso'
+                and im.source_key=v_course_subject_key and im.target_type='materias_por_curso'
+                and cs.course_id=v_course_id;
           end if;
           if ((nullif(v_row.payload->>'course_code','') is not null or nullif(v_row.payload->>'course_grade_number','') is not null)
                 and v_course_id is null)
