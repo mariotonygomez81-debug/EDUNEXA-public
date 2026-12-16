@@ -81,3 +81,8 @@ La verificación no abre conexiones, no escribe en Supabase y no despliega. En e
 El ejecutor construye índices cruzados y valida referencias entre los 14 CSV antes de registrar el manifiesto o iniciar staging. Las claves de división son `course_code + academic_year + division_code`; las asignaciones usan `staff_external_id + assignment_type + course_code + division_code + subject_code`, conservando explícitamente los componentes opcionales vacíos en la identidad compuesta. El resumen de personas debe coincidir exactamente con alumnos + personal + tutores, incluidos tipo y nombres.
 
 El manifiesto del lote contiene `contract_version`, `executor_version`, SHA-256 del ZIP, SHA-256 de cada CSV, conteos por dataset y total general. `finalize_staging` coteja la presencia de los 14 datasets y los conteos con el manifiesto. Tras el cierre, las filas y el manifiesto no pueden modificarse; el reprocesamiento requiere un lote nuevo.
+
+
+### Canonización uniforme de claves (2026-12-16)
+
+Antes de las comprobaciones de duplicados y de formar el payload de staging, el contrato normaliza con NFKC + trim + mayúsculas todos los identificadores y códigos de referencia de los 14 datasets (IDs externos, ciclos, sedes, niveles, cursos, materias, divisiones, vínculos y asignaciones). Los nombres y datos descriptivos no se alteran. Esto alinea las claves que usa JavaScript con las búsquedas SQL basadas en mayúsculas y trim. Los alias de `assignment_type` se convierten después a los cuatro valores canónicos antes de calcular duplicados.
