@@ -68,8 +68,7 @@ export function validateDatasetCsv(source, spec) {
     for(const fields of spec.unique){
       const values=fields.map(field=>record[field]??"");
       // El conjunto compuesto de asignaciones admite destinos opcionales, pero no una clave ambigua.
-      if(spec.name==="asignaciones_personal_propuesta"&&!values.slice(3).some(Boolean)&&!values[2])throw new Error(spec.file+": fila "+rowNumber+" sin destino de asignación.");
-      if(values.some(value=>!value))continue;
+      if(values.some(value=>!value)&&spec.name!=="asignaciones_personal_propuesta")continue;
       const key=JSON.stringify(values.map(value=>value.normalize("NFKC").trim().toLocaleLowerCase("en")));
       const bucket=seen.get(fields.join("+"));
       if(bucket.has(key))throw new Error(spec.file+": clave duplicada ("+fields.join(", ")+") en fila "+rowNumber+".");
@@ -78,7 +77,7 @@ export function validateDatasetCsv(source, spec) {
     return record;
   });
   if(spec.name==="alumnos"){
-    const enrollmentFields=["course_code","course_level_code","course_grade_number","division_code","academic_year"];
+    const enrollmentFields=["course_level_code","course_grade_number","division_code","academic_year"];
     const supplied=enrollmentFields.filter(field=>Boolean(headers.includes(field)&&records.some(r=>r[field])));
     if(supplied.length&&supplied.length!==enrollmentFields.length)throw new Error(spec.file+": matrícula incompleta; informar todos los campos "+enrollmentFields.join(", ")+" o ninguno.");
   }
