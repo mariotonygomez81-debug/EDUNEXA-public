@@ -219,6 +219,8 @@ declare
   v_subject_id uuid;
   v_division_key text;
   v_course_subject_key text;
+  v_existing_assignment_starts date;
+  v_existing_assignment_ends date;
   v_role_key text;
   v_director_subprofile text;
   v_existing_subprofile text;
@@ -507,11 +509,12 @@ begin
             and (nullif(v_row.payload->>'ends_on','')::date < coalesce(nullif(v_row.payload->>'starts_on','')::date,current_date)) then
             v_state:='failed'; v_error:='staff_assignment_end_before_start';
           else
-            select id into v_target from public.staff_assignments
+            select id,starts_on,ends_on into v_target,v_existing_assignment_starts,v_existing_assignment_ends
+              from public.staff_assignments
               where institution_id=v_batch.institution_id and membership_id=v_membership_id
                 and assignment_type=v_assignment_type and division_id is not distinct from v_division_id
                 and course_subject_id is not distinct from v_course_subject_id
-                and ends_on is null;
+              order by created_at desc limit 1;
             if v_target is null then
               insert into public.staff_assignments(institution_id,membership_id,assignment_type,
                 division_id,course_subject_id,starts_on,ends_on)
@@ -519,6 +522,9 @@ begin
                 coalesce(nullif(v_row.payload->>'starts_on','')::date,current_date),
                 nullif(v_row.payload->>'ends_on','')::date)
               returning id into v_target;
+            elsif v_existing_assignment_starts is distinct from coalesce(nullif(v_row.payload->>'starts_on','')::date,current_date)
+              or v_existing_assignment_ends is distinct from nullif(v_row.payload->>'ends_on','')::date then
+              v_state:='failed'; v_error:='existing_staff_assignment_date_conflict';
             end if;
             insert into public.edunexa_local_import_mappings(batch_id,dataset,source_key,target_type,target_id)
             values(p_batch_id,p_dataset,v_row.source_key,'staff_assignment',v_target)
