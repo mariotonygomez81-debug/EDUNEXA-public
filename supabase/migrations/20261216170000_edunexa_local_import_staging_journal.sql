@@ -172,8 +172,9 @@ security definer
 set search_path = ''
 as $function$
 begin
-  if coalesce(auth.role(),'') <> 'service_role' then
-    raise exception using errcode='42501', message='local_import_service_role_required';
+  if coalesce(auth.role(),'') <> 'service_role'
+    or coalesce(current_setting('edunexa.local_import_guard',true),'') <> 'enabled' then
+    raise exception using errcode='42501', message='local_import_guard_required';
   end if;
   return (
     select jsonb_build_object(
@@ -223,8 +224,9 @@ set search_path = ''
 as $function$
 declare v_total integer;
 begin
-  if coalesce(auth.role(),'') <> 'service_role' then
-    raise exception using errcode='42501', message='local_import_service_role_required';
+  if coalesce(auth.role(),'') <> 'service_role'
+    or coalesce(current_setting('edunexa.local_import_guard',true),'') <> 'enabled' then
+    raise exception using errcode='42501', message='local_import_guard_required';
   end if;
   perform 1 from public.edunexa_local_import_batches b
     where b.id=p_batch_id and b.status in ('staging','staged')
