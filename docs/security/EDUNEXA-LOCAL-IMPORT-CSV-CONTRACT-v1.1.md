@@ -64,3 +64,10 @@ node scripts/check-edunexa-local-import-contract.mjs
 ```
 
 La verificación no abre conexiones, no escribe en Supabase y no despliega. En esta etapa no se ejecutó este script ni se aplicó ninguna migración.
+
+
+## Controles P0 de integridad global
+
+El ejecutor construye índices cruzados y valida referencias entre los 14 CSV antes de registrar el manifiesto o iniciar staging. Las claves de división son `course_code + academic_year + division_code`; las asignaciones usan `staff_external_id + assignment_type + course_code + division_code + subject_code`, conservando explícitamente los componentes opcionales vacíos en la identidad compuesta. El resumen de personas debe coincidir exactamente con alumnos + personal + tutores, incluidos tipo y nombres.
+
+El manifiesto del lote contiene `contract_version`, `executor_version`, SHA-256 del ZIP, SHA-256 de cada CSV, conteos por dataset y total general. `finalize_staging` coteja la presencia de los 14 datasets y los conteos con el manifiesto. Tras el cierre, las filas y el manifiesto no pueden modificarse; el reprocesamiento requiere un lote nuevo.

@@ -143,3 +143,8 @@ Este comando no crea identidades Auth. El actor debe tener los permisos enumerad
 ## Contrato CSV v1.1
 
 El contrato completo de encabezados obligatorios/opcionales, claves y dependencias está en `docs/security/EDUNEXA-LOCAL-IMPORT-CSV-CONTRACT-v1.1.md`. El ejecutor local y el provisionador Auth consumen `scripts/lib/institutional-import-contract.mjs`, que refleja los `required` de la UI y preflight existentes. Se valida el ZIP completo antes del primer RPC; Auth vuelve a comprobar que el hash del archivo coincida con el lote staged. `personas_resumen.csv` es solo referencia y no crea entidades.
+
+
+## Integridad P0 del staging
+
+Antes de la primera RPC de escritura, el ejecutor valida referencias entre los 14 datasets y calcula el manifiesto completo. El manifiesto distingue `contract_version=1.1` de `executor_version=1.0.0` e incluye SHA-256 del ZIP y de cada CSV, conteos por archivo y total. La RPC de registro del manifiesto es idempotente y solo admite lotes en estado `staging`; el cierre coteja los 14 conteos con las filas recibidas. Una vez `staged`, el contenido fuente queda inmutable. Los ejecutores posteriores pueden actualizar el estado de procesamiento de filas, pero no el payload ni su clave de origen.

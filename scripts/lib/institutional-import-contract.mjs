@@ -9,7 +9,7 @@ export const DATASETS = [
   {file:"niveles.csv",name:"niveles",required:["level_code","name","sort_order"],optional:[],key:["level_code"],unique:[["level_code"]]},
   {file:"cursos.csv",name:"cursos",required:["course_code","level_code","name","grade_number"],optional:["shift"],key:["course_code"],unique:[["course_code"]]},
   {file:"materias.csv",name:"materias",required:["subject_code","name"],optional:[],key:["subject_code"],unique:[["subject_code"]]},
-  {file:"divisiones.csv",name:"divisiones",required:["division_code","course_code","course_level_code","course_grade_number","academic_year","name"],optional:["campus_code","capacity"],key:["course_code","academic_year","division_code"],unique:[["division_code"]]},
+  {file:"divisiones.csv",name:"divisiones",required:["division_code","course_code","course_level_code","course_grade_number","academic_year","name"],optional:["campus_code","capacity"],key:["course_code","academic_year","division_code"],unique:[["course_code","academic_year","division_code"]]},
   {file:"materias_por_curso.csv",name:"materias_por_curso",required:["course_code","course_level_code","course_grade_number","subject_code","weekly_hours"],optional:[],key:["course_code","subject_code"],unique:[["course_code","subject_code"]]},
   {file:"periodos_calificacion_propuesta.csv",name:"periodos_calificacion_propuesta",required:["academic_year","name","starts_on","ends_on"],optional:["sort_order"],key:["academic_year","name"],unique:[["academic_year","name"]]},
   {file:"alumnos.csv",name:"alumnos",required:["external_id","student_number","first_name","last_name"],optional:["birth_date","email","course_code","course_level_code","course_grade_number","division_code","academic_year","enrolled_on"],key:["external_id"],unique:[["external_id"],["student_number"]]},
@@ -69,7 +69,7 @@ export function validateDatasetCsv(source, spec) {
       const values=fields.map(field=>record[field]??"");
       // El conjunto compuesto de asignaciones admite destinos opcionales, pero no una clave ambigua.
       if(values.some(value=>!value)&&spec.name!=="asignaciones_personal_propuesta")continue;
-      const key=JSON.stringify(values.map(value=>value.normalize("NFKC").trim().toLocaleLowerCase("en")));
+      const key=JSON.stringify(values.map(value=>value.normalize("NFKC").trim().toLocaleUpperCase("en")));
       const bucket=seen.get(fields.join("+"));
       if(bucket.has(key))throw new Error(spec.file+": clave duplicada ("+fields.join(", ")+") en fila "+rowNumber+".");
       bucket.add(key);

@@ -11,6 +11,7 @@ import { promisify } from "node:util";
 import { execFile as execFileCallback } from "node:child_process";
 import { assertLocalSupabaseTarget } from "./lib/assert-local-supabase-target.mjs";
 import { DATASETS, validateDatasetCsv } from "./lib/institutional-import-contract.mjs";
+import { validateInstitutionalPackage } from "./lib/institutional-import-preflight.mjs";
 
 const execFile = promisify(execFileCallback);
 const fail = (message) => { throw new Error(message); };
@@ -51,7 +52,7 @@ async function main(){
     const rows=validateDatasetCsv(result.stdout,spec);
     validated.push({spec,rows});
   }
-  for(const {spec,rows} of validated){
+  const preflight=validateInstitutionalPackage(datasetRows);\n  const packageManifest={contract_version:"1.1",executor_version:"1.0.0",package_sha256:packageHash,datasets:manifestEntries,total_rows:preflight.rows};\n  const {error:manifestError}=await client.rpc("edunexa_local_import_set_manifest",{p_batch_id:batchId,p_institution_id:institutionId,p_package_sha256:packageHash,p_process_version:"1.0.0",p_contract_version:"1.1",p_manifest:packageManifest});\n  if(manifestError) fail("No se pudo registrar el manifiesto antes del staging: "+manifestError.message);\n  for(const {spec,rows} of validated){
     for(let offset=0;offset<rows.length;offset+=100){
       const chunk=rows.slice(offset,offset+100);
       const {data,error}=await client.rpc("edunexa_local_import_stage_batch",{
@@ -69,7 +70,7 @@ async function main(){
   if(error) fail("Las filas se guardaron, pero no se pudo leer el progreso: "+error.message);
   process.stdout.write(JSON.stringify({
     mode:"local_staging_only",destination:"127.0.0.1:54321",batch_id:batchId,
-    package_sha256:packageHash,institution_id:institutionId,
+    package_sha256:packageHash,institution_id:institutionId,preflight,package_manifest:packageManifest,
     target_rows_applied:0,auth_users_created:0,memberships_created:0,
     relationships_created:0,emails_sent:0,manifest,finalized,progress,
     next_step:"La carga quedó en staging. No se aplicaron filas a tablas institucionales.",
