@@ -125,9 +125,13 @@ begin
           into v_division_id,v_year_start,v_year_end,v_year_status
           from public.edunexa_local_import_mappings im
           join public.divisions d on d.id=im.target_id and d.institution_id=v_batch.institution_id
+          join public.courses c on c.id=d.course_id and c.institution_id=d.institution_id
+          join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
           join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
           where im.batch_id=p_batch_id and im.dataset='divisiones'
-            and im.source_key=v_division_key and im.target_type='divisiones';
+            and im.source_key=v_division_key and im.target_type='divisiones'
+            and c.grade_number=nullif(v_row.payload->>'course_grade_number','')::integer
+            and upper(el.code)=upper(coalesce(v_row.payload->>'course_level_code',''));
       else
         select case when count(*)=1 then (array_agg(d.id))[1] else null end,
           min(ay.starts_on),max(ay.ends_on),min(ay.status)
@@ -465,8 +469,11 @@ begin
           if nullif(btrim(v_row.payload->>'course_code'),'') is not null then
             select c.id into v_course_id from public.edunexa_local_import_mappings im
               join public.courses c on c.id=im.target_id and c.institution_id=v_batch.institution_id
+              join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
               where im.batch_id=p_batch_id and im.dataset='cursos'
-                and im.source_key=upper(btrim(v_row.payload->>'course_code')) and im.target_type='cursos';
+                and im.source_key=upper(btrim(v_row.payload->>'course_code')) and im.target_type='cursos'
+                and (nullif(v_row.payload->>'course_level_code','') is null or upper(el.code)=upper(v_row.payload->>'course_level_code'))
+                and (nullif(v_row.payload->>'course_grade_number','') is null or c.grade_number=nullif(v_row.payload->>'course_grade_number','')::integer);
           else
             select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course_id
               from public.courses c
