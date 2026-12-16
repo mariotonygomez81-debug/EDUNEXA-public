@@ -30,6 +30,8 @@ for update to authenticated using (
  or (not private.has_active_superadmin_workspace(institution_id) and private.has_institution_permission(institution_id,'institution.manage'))
 );
 
+grant update (academic_year_id,name,starts_on,ends_on,sort_order) on public.grading_periods to authenticated;
+
 create or replace function private.audit_academic_calendar_mutation()
 returns trigger language plpgsql security definer set search_path=''
 as $function$
@@ -52,10 +54,14 @@ begin
    raise exception 'Institution calendar permission required' using errcode='42501';
  end if;
  if tg_op='INSERT' then
-   v_action := case when tg_table_name='academic_years' then 'platform.superadmin.academic_year.create' else 'platform.superadmin.grading_period.create' end;
+   v_action := case when v_is_superadmin then
+     case when tg_table_name='academic_years' then 'platform.superadmin.academic_year.create' else 'platform.superadmin.grading_period.create' end
+   else case when tg_table_name='academic_years' then 'institution.academic_year.create' else 'institution.grading_period.create' end end;
    v_payload := jsonb_build_object('after',to_jsonb(new));
  else
-   v_action := case when tg_table_name='academic_years' then 'platform.superadmin.academic_year.update' else 'platform.superadmin.grading_period.update' end;
+   v_action := case when v_is_superadmin then
+     case when tg_table_name='academic_years' then 'platform.superadmin.academic_year.update' else 'platform.superadmin.grading_period.update' end
+   else case when tg_table_name='academic_years' then 'institution.academic_year.update' else 'institution.grading_period.update' end end;
    v_payload := jsonb_build_object('before',to_jsonb(old),'after',to_jsonb(new));
  end if;
  perform private.platform_audit_append(
