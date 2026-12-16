@@ -416,9 +416,10 @@ begin
         else
           v_course_id:=null;
           if nullif(btrim(v_row.payload->>'course_code'),'') is not null then
-            select target_id into v_course_id from public.edunexa_local_import_mappings
-              where batch_id=p_batch_id and dataset='cursos'
-                and source_key=btrim(v_row.payload->>'course_code') and target_type='cursos';
+            select c.id into v_course_id from public.edunexa_local_import_mappings im
+              join public.courses c on c.id=im.target_id and c.institution_id=v_batch.institution_id
+              where im.batch_id=p_batch_id and im.dataset='cursos'
+                and im.source_key=btrim(v_row.payload->>'course_code') and im.target_type='cursos';
           else
             select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course_id
               from public.courses c
