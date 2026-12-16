@@ -42,6 +42,12 @@ export async function createAcademicYear(formData: FormData) {
   const { data: overlaps } = await supabase.from("academic_years").select("id")
     .eq("institution_id", institution.id).lte("starts_on", endsOn).gte("ends_on", startsOn);
   if (overlaps?.length) redirect(`/dashboard/${slug}/settings/academic-calendar?error=year_overlap`);
+  const { data: periodsOutsideYear } = await supabase.from("grading_periods")
+    .select("id,starts_on,ends_on").eq("institution_id", institution.id)
+    .eq("academic_year_id", id);
+  if ((periodsOutsideYear ?? []).some((period) => period.starts_on < startsOn || period.ends_on > endsOn)) {
+    redirect(`/dashboard/${slug}/settings/academic-calendar?error=period_range`);
+  }
   if (status === "active") {
     const { data: activeYears } = await supabase.from("academic_years").select("id")
       .eq("institution_id", institution.id).eq("status", "active");
