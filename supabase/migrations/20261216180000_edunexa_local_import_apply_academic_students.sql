@@ -113,7 +113,7 @@ begin
         if v_target is null then
           insert into public.academic_years(institution_id,name,starts_on,ends_on,status)
           values(v_batch.institution_id,v_key,(v_payload->>'starts_on')::date,(v_payload->>'ends_on')::date,
-            case when v_payload->>'status'='closed' then 'closed' when v_payload->>'status'='active' then 'active' else 'planned' end)
+            case when lower(btrim(coalesce(v_payload->>'status','')))='closed' then 'closed' when lower(btrim(coalesce(v_payload->>'status','')))='active' then 'active' else 'planned' end)
           returning id into v_target;
         elsif not exists(select 1 from public.academic_years where id=v_target
           and starts_on=(v_payload->>'starts_on')::date and ends_on=(v_payload->>'ends_on')::date) then
@@ -127,7 +127,7 @@ begin
         select id into v_target from public.campuses
           where institution_id=v_batch.institution_id and upper(code)=v_key;
         if v_target is null then
-          if lower(coalesce(v_payload->>'is_main','false')) in ('true','1','si','sí') then
+          if lower(coalesce(v_payload->>'is_main','false')) in ('true','1','si','sí','yes') then
             update public.campuses set is_main=false where institution_id=v_batch.institution_id and is_main=true;
           end if;
           insert into public.campuses(institution_id,name,code,address,phone,is_main)
