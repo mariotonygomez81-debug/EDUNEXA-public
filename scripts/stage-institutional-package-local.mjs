@@ -18,7 +18,7 @@ const DATASETS = [
   ["niveles.csv","niveles","level_code"],
   ["cursos.csv","cursos","course_code"],
   ["materias.csv","materias","subject_code"],
-  ["divisiones.csv","divisiones","division_code"],
+  ["divisiones.csv","divisiones",null],
   ["materias_por_curso.csv","materias_por_curso",null],
   ["periodos_calificacion_propuesta.csv","periodos_calificacion_propuesta",null],
   ["alumnos.csv","alumnos","external_id"],
@@ -106,7 +106,8 @@ async function main(){
   const manifest=[];
   for(const [filename,dataset,singleKey] of DATASETS){
     const result=await execFile("unzip",["-p",archive,filename],{maxBuffer:20*1024*1024});
-    const composite=dataset==="materias_por_curso"?["course_code","subject_code"]:
+    const composite=dataset==="divisiones"?["course_grade_number","course_level_code","academic_year","division_code"]:
+      dataset==="materias_por_curso"?["course_grade_number","course_level_code","subject_code"]:
       dataset==="periodos_calificacion_propuesta"?["academic_year","name"]:
       dataset==="vinculos_tutor_alumno"?["guardian_external_id","student_external_id"]:
       dataset==="asignaciones_personal_propuesta"?["staff_external_id","assignment_type","course_code","division_code","subject_code"]:[];
