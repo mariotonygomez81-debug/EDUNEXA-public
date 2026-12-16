@@ -186,7 +186,7 @@ begin
   end if;
   return (
     select jsonb_build_object(
-      'batch_id',b.id,'institution_id',b.institution_id,'status',b.status,
+      'batch_id',b.id,'institution_id',b.institution_id,'package_sha256',b.package_sha256,'process_version',b.process_version,'status',b.status,
       'total_rows',b.total_rows,'staged_rows',b.staged_rows,'applied_rows',b.applied_rows,
       'last_error',b.last_error,'updated_at',b.updated_at,
       'datasets',coalesce((
