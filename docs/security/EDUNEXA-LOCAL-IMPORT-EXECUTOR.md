@@ -57,3 +57,84 @@ node scripts/apply-staged-academic-local.mjs <batch-uuid> --retry-failed
 ```
 
 Los lotes usan un cursor por ID para reanudar sin repetir filas ya aplicadas. Las filas diferidas se reintentan una vez al final del proceso. No ejecutar con credenciales o URL de Supabase alojado.
+
+
+## Etapa institucional auditada: matrículas, identidades y relaciones
+
+Se agregó la migración local \`20261216190000_edunexa_local_import_audited_identity_enrollment.sql\`. No está aplicada.
+
+### Actor institucional legítimo
+
+Las etapas que producen historial o habilitan acceso no aceptan un UUID arbitrario como actor. El ejecutor exige \`EDUNEXA_LOCAL_IMPORT_ACTOR_MEMBERSHIP_ID\` y PostgreSQL vuelve a comprobar, dentro de la misma institución y en cada RPC:
+
+- membresía existente y \`status='active'\`;
+- rol asignado a esa membresía;
+- permiso efectivo correspondiente en \`role_permissions\` / \`permissions\`;
+- alcance de una sola institución, el \`institution_id\` del lote.
+
+Permisos exigidos:
+- Matrículas: \`students.manage\`.
+- Personal y tutores: \`memberships.manage\`.
+- Vínculos tutor-alumno: \`students.manage\`.
+- Asignaciones: \`institution.manage\` y \`memberships.manage\`.
+
+No se fabrica \`auth.uid()\`, no se suplanta una sesión y no se crea un actor sintético. La membresía de operador debe existir previamente y ser legítima en la base local.
+
+### Orden de ejecución
+
+1. Staging completo de los 14 CSV.
+2. Aplicación académica y legajos: \`apply-staged-academic-local.mjs\`.
+3. Provisionamiento Auth local aislado. Al ejecutar \`--execute\`, ahora requiere lote e institución local y registra cada UUID Auth en \`edunexa_local_import_auth_mappings\`, comprobando que el usuario tenga \`app_metadata.edunexa_synthetic=true\`, correo \`.test\`, slug institucional coincidente y ninguna membresía en otra institución. Si falla el registro de mapeos, se ejecuta el rollback de identidades creadas en esa ejecución.
+4. Matrículas auditadas y conjuntos dependientes: \`apply-staged-identity-local.mjs <batch-uuid>\`.
+
+El provisionador Auth sigue separado: no crea membresías, roles ni relaciones. La aprobación institucional ocurre en el ejecutor siguiente y requiere un actor real con \`memberships.manage\`.
+
+### Matrículas
+
+La RPC \`edunexa_local_import_apply_enrollments\`:
+- resuelve alumno y división en la institución del lote;
+- verifica permiso \`students.manage\` del actor activo;
+- respeta ciclo lectivo, fecha de alta, capacidad y las reglas de matrícula ya existentes;
+- crea \`enrollments\` y \`enrollment_events\` en la misma transacción;
+- no reemplaza ni transfiere una matrícula activa;
+- considera idempotente la matrícula que ya existe en la división correcta;
+- deja diferidos los ciclos cerrados, fechas futuras, divisiones ambiguas y matrículas activas en otra división.
+
+Una fecha futura (por ejemplo, comienzo de un ciclo lectivo todavía no iniciado) no se fuerza: queda diferida hasta que la regla de dominio permita matricular.
+
+### Membresías, tutores, vínculos y asignaciones
+
+La RPC \`edunexa_local_import_apply_identity_dataset\` procesa cada conjunto de manera separada:
+- \`personal_institucional\`: resuelve el UUID Auth previamente registrado, crea/recupera la membresía activa y asigna únicamente roles permitidos (\`teacher\`, \`prefect\`, \`director\`, \`administrative\`).
+- \`tutores\`: resuelve Auth, crea/recupera membresía \`guardian\` y el registro \`guardians\` con notificaciones desactivadas.
+- \`vinculos_tutor_alumno\`: exige mappings previos de alumno y tutor; crea \`student_guardians\` y no altera un vínculo existente con permisos distintos.
+- \`asignaciones_personal_propuesta\`: exige membership activo, rol coincidente y destinos académicos resueltos; no asigna a una persona a una estructura de otra institución.
+
+Las filas sin Auth, actor, rol, alumno, tutor, división o materia resueltos quedan diferidas o fallidas con códigos de error. No se crean invitaciones ni se envían correos.
+
+### Variables y comandos
+
+Variables comunes:
+- \`EDUNEXA_LOCAL_IMPORT_ENABLED=true\`
+- \`EDUNEXA_LOCAL_SUPABASE_URL=http://127.0.0.1:54321\`
+- \`EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY=<clave local>\`
+- \`EDUNEXA_LOCAL_IMPORT_INSTITUTION_ID=<UUID local>\`
+- \`EDUNEXA_LOCAL_IMPORT_BATCH_ID=<UUID del lote>\`
+- \`EDUNEXA_LOCAL_IMPORT_ACTOR_MEMBERSHIP_ID=<UUID de membresía real y activa>\`
+
+Provisionamiento Auth (requiere aprobación separada para ejecutar \`--execute\`):
+\`node scripts/provision-synthetic-auth-local.mjs paquete.zip --execute\`
+
+Aplicación de matrículas, membresías y relaciones:
+\`node scripts/apply-staged-identity-local.mjs <batch-uuid>\`
+
+Este comando no crea identidades Auth. El actor debe tener los permisos enumerados arriba. El proceso reintenta una vez las filas diferidas después de procesar todos los conjuntos. No reintenta automáticamente filas fallidas.
+
+### Límites de seguridad
+
+- Las RPC exigen \`service_role\` y \`edunexa.local_import_guard=enabled\`.
+- El script exige URL loopback exacta antes de construir el cliente.
+- Auth, membresías, matrículas y relaciones permanecen en fases separadas y recuperables.
+- Ningún componente del panel Superadministrador cambia su estado \`readOnly\`.
+- No se habilita el importador del Administrador ni se cambia su panel.
+- Las migraciones permanecen sin aplicar y no se ejecutó ninguna escritura local o remota.
