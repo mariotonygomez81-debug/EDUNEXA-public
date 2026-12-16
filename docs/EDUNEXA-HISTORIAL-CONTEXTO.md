@@ -225,6 +225,7 @@ Corregir los hallazgos P0 de integración detectados en HEAD `d841fd7c2629b528a9
   - `cd8f4c0fee76e9d42c23c78531766abfa1e82cf5` — corrección del algoritmo SHA-256 en la clave SQL de asignaciones.
   - `3323deb02e6995d02f825e9702b9b7e88a1c5e70` — documentación del contrato.
   - `a771d13b3c337d4fedf5910891ed055334b70d3b` — documentación del ejecutor.
+  - `b0c7e224df8a27f6ac30176e1389ce08cd9d7dbf` — rechazo explícito de dataset/filename nulos en el manifiesto.
 - Verificación: lectura estática de los archivos actualizados y comparación de commits en GitHub. **No** se ejecutaron scripts, tests, builds ni validadores; no se aplicó ninguna migración; no hubo escrituras en Supabase; no se ejecutó Auth; no se desplegó Render.
 - Límites respetados: no se tocaron archivos UI ni el panel Importaciones Masivas del Administrador; el panel Superadministrador sigue `readOnly`.
 - Pendiente: cotejo estático final de los aplicadores SQL académico/identidad contra las claves canónicas; revisar exhaustivamente cursor y recuperación `deferred/failed`; validar la sintaxis de la migración por revisión de fuente. Nada de esto debe confundirse con pruebas ejecutadas.
