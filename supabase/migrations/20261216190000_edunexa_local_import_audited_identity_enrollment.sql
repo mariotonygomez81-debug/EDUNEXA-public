@@ -31,9 +31,10 @@ begin
   select * into v_batch from public.edunexa_local_import_batches
     where id=p_batch_id and status in ('staged','applying') for update;
   if not found then raise exception using errcode='P0002',message='local_import_batch_not_staged'; end if;
-  v_key:=btrim(p_external_id);
+  v_key:=upper(btrim(p_external_id));
   if not exists(select 1 from public.edunexa_local_import_stage_rows s
-    where s.batch_id=p_batch_id and s.dataset=p_dataset and s.source_key=v_key) then
+    where s.batch_id=p_batch_id and s.dataset=p_dataset and s.source_key=v_key
+    and lower(s.payload->>'email')=v_email) then
     raise exception using errcode='23503',message='auth_identity_source_row_not_staged';
   end if;
   select i.slug into v_slug from public.institutions i where i.id=v_batch.institution_id;
@@ -368,10 +369,10 @@ begin
         end if;
       elsif p_dataset='vinculos_tutor_alumno' then
         select target_id into v_student_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='alumnos' and source_key=btrim(v_row.payload->>'student_external_id')
+          where batch_id=p_batch_id and dataset='alumnos' and source_key=upper(btrim(v_row.payload->>'student_external_id'))
             and target_type in ('alumnos','student');
         select target_id into v_guardian_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='tutores' and source_key=btrim(v_row.payload->>'guardian_external_id')
+          where batch_id=p_batch_id and dataset='tutores' and source_key=upper(btrim(v_row.payload->>'guardian_external_id'))
             and target_type='guardian';
         if v_student_id is null or v_guardian_id is null then
           v_state:='deferred'; v_error:='student_or_guardian_mapping_missing';
@@ -406,7 +407,7 @@ begin
       elsif p_dataset='asignaciones_personal_propuesta' then
         v_course_id:=null; v_division_id:=null; v_course_subject_id:=null;
         select target_id into v_membership_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='personal_institucional' and source_key=btrim(v_row.payload->>'staff_external_id')
+          where batch_id=p_batch_id and dataset='personal_institucional' and source_key=upper(btrim(v_row.payload->>'staff_external_id'))
             and target_type='membership';
         v_assignment_type:=lower(nullif(btrim(v_row.payload->>'assignment_type'),''));
         v_assignment_type:=case v_assignment_type
@@ -422,7 +423,7 @@ begin
             select c.id into v_course_id from public.edunexa_local_import_mappings im
               join public.courses c on c.id=im.target_id and c.institution_id=v_batch.institution_id
               where im.batch_id=p_batch_id and im.dataset='cursos'
-                and im.source_key=btrim(v_row.payload->>'course_code') and im.target_type='cursos';
+                and im.source_key=upper(btrim(v_row.payload->>'course_code')) and im.target_type='cursos';
           else
             select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course_id
               from public.courses c
