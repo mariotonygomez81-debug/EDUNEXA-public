@@ -78,9 +78,13 @@ export function validateDatasetCsv(source, spec) {
   });
   if(spec.name==="alumnos"){
     const enrollmentFields=["course_level_code","course_grade_number","division_code","academic_year"];
-    const supplied=enrollmentFields.filter(field=>Boolean(headers.includes(field)&&records.some(r=>r[field])));
-    if(supplied.length&&supplied.length!==enrollmentFields.length)throw new Error(spec.file+": matrícula incompleta; informar todos los campos "+enrollmentFields.join(", ")+" o ninguno.");
-    if(headers.includes("course_code")&&records.some(r=>r.course_code)&&!supplied.length)throw new Error(spec.file+": course_code solo se admite cuando se informan también los campos completos de matrícula.");
+    for(let i=0;i<records.length;i++){
+      const row=records[i], supplied=enrollmentFields.filter(field=>Boolean(row[field]));
+      if(supplied.length!==0&&supplied.length!==enrollmentFields.length)
+        throw new Error(spec.file+": matrícula incompleta en fila "+(i+2)+"; informar todos los campos "+enrollmentFields.join(", ")+" o ninguno.");
+      if(row.course_code&&supplied.length!==enrollmentFields.length)
+        throw new Error(spec.file+": course_code requiere matrícula completa en fila "+(i+2)+".");
+    }
   }
   const validDate=(value)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
   const validBoolean=(value)=>new Set(["true","false","1","0","si","sí","no","yes",""]).has(value.toLocaleLowerCase("es"));
@@ -125,6 +129,7 @@ export function validateDatasetCsv(source, spec) {
     for(let i=0;i<rows.length;i++){
       const row=rows[i],type=aliases[row.assignment_type.toLocaleLowerCase("es")]??row.assignment_type.toLocaleLowerCase("en");
       if(!allowedTypes.has(type))throw new Error(spec.file+": assignment_type no admitido en fila "+(i+2)+".");
+      row.assignment_type=type;
       if(row.division_code&&!row.academic_year)throw new Error(spec.file+": division_code requiere academic_year en fila "+(i+2)+".");
       if(Boolean(row.course_level_code)!==Boolean(row.course_grade_number))throw new Error(spec.file+": course_level_code y course_grade_number deben informarse juntos en fila "+(i+2)+".");
       if(row.starts_on&&!validDate(row.starts_on)||row.ends_on&&!validDate(row.ends_on))throw new Error(spec.file+": fecha de asignación inválida en fila "+(i+2)+".");
