@@ -79,6 +79,37 @@ revoke all on function public.edunexa_local_import_set_manifest(uuid,uuid,text,t
 grant execute on function public.edunexa_local_import_set_manifest(uuid,uuid,text,text,text,jsonb)
   to service_role;
 
+-- Batch identity and manifest cannot be rewritten after the batch is sealed.
+create or replace function public.edunexa_local_import_guard_batch_manifest()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+begin
+  if old.status <> 'staging' and (
+    new.id is distinct from old.id
+    or new.institution_id is distinct from old.institution_id
+    or new.package_sha256 is distinct from old.package_sha256
+    or new.process_version is distinct from old.process_version
+    or new.contract_version is distinct from old.contract_version
+    or new.package_manifest is distinct from old.package_manifest
+  ) then
+    raise exception using errcode='55000', message='local_import_batch_manifest_immutable';
+  end if;
+  if old.status <> 'staging' and new.status='staging' then
+    raise exception using errcode='55000', message='local_import_batch_cannot_reopen';
+  end if;
+  return new;
+end;
+$function$;
+
+drop trigger if exists edunexa_local_import_batches_manifest_guard
+  on public.edunexa_local_import_batches;
+create trigger edunexa_local_import_batches_manifest_guard
+  before update on public.edunexa_local_import_batches
+  for each row execute function public.edunexa_local_import_guard_batch_manifest();
+
 -- Payload/source identity is immutable after staging. State transitions used by
 -- the academic/identity executors remain allowed because they update only state fields.
 create or replace function public.edunexa_local_import_guard_stage_row_mutation()
