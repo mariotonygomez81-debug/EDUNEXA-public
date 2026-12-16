@@ -91,8 +91,12 @@ export function validateDatasetCsv(source, spec) {
     const aliases={docente:"teacher",preceptor:"prefect",directivo:"director",administrativo:"administrative"};
     const allowedTypes=new Set(["teacher","prefect","director","administrative"]);
     for(let i=0;i<rows.length;i++){
-      const type=aliases[rows[i].assignment_type.toLocaleLowerCase("es")]??rows[i].assignment_type.toLocaleLowerCase("en");
+      const row=rows[i],type=aliases[row.assignment_type.toLocaleLowerCase("es")]??row.assignment_type.toLocaleLowerCase("en");
       if(!allowedTypes.has(type))throw new Error(spec.file+": assignment_type no admitido en fila "+(i+2)+".");
+      if(row.division_code&&!row.academic_year)throw new Error(spec.file+": division_code requiere academic_year en fila "+(i+2)+".");
+      if(type==="teacher"&&!row.division_code&&!row.subject_code)throw new Error(spec.file+": una asignación docente requiere división o materia en fila "+(i+2)+".");
+      if(type==="prefect"&&(!row.division_code||row.subject_code))throw new Error(spec.file+": una asignación de preceptor requiere solo división en fila "+(i+2)+".");
+      if(["director","administrative"].includes(type)&&row.subject_code)throw new Error(spec.file+": la asignación de Directivos/Administrativos no admite materia en fila "+(i+2)+".");
     }
   }
   return rows;
