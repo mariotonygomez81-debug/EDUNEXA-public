@@ -294,6 +294,7 @@ async function main() {
   }
   console.log(JSON.stringify({
     mode: "created_local_auth_only", identities_created: created.length,
+    auth_identity_mappings_registered: created.length,
     credential_artifacts: created.length, memberships_created: 0, roles_assigned: 0,
     invitations_sent: 0, emails_sent: 0,
   }, null, 2));
