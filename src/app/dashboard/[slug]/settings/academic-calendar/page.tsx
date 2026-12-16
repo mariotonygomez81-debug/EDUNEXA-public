@@ -28,7 +28,7 @@ export default async function AcademicCalendarPage({
     }
   }
   const canReturnToAdminCenter = permissions.has("institution.manage");
-  const canEditCalendar = !isSuperadminWorkspace;
+  const canEditCalendar = !isSuperadminWorkspace || permissions.has("academic_calendar.manage");
 
   const [{ data: yearsRaw }, { data: periodsRaw }] = await Promise.all([
     supabase.from("academic_years").select("id,name,starts_on,ends_on,status")
@@ -53,7 +53,7 @@ export default async function AcademicCalendarPage({
         {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {error === "year_overlap" ? "Las fechas del ciclo se superponen con otro ciclo." : error === "active_year_exists" ? "Ya existe un ciclo lectivo activo." : error === "period_overlap" ? "Las fechas se superponen con otro período del mismo ciclo." : error === "period_range" ? "El período debe quedar dentro de las fechas del ciclo lectivo." : "No se pudo guardar. Revisá los datos y los permisos."}
         </div>}
-        {isSuperadminWorkspace && <p className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-medium text-violet-800">Escritorio remoto Superadministrador · Consulta de solo lectura. La creación y modificación del calendario siguen reservadas al administrador institucional.</p>}
+        {isSuperadminWorkspace && <p className="rounded-xl border border-violet-200 bg-violet-50 px-4 py-3 text-sm font-medium text-violet-800">Escritorio remoto Superadministrador · Permiso institucional de calendario activo. Las acciones se ejecutan sobre esta institución sin cambiar tu identidad global.</p>}
         {canEditCalendar ? (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
