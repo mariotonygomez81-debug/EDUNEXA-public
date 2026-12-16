@@ -76,7 +76,12 @@ function rowsFromCsv(source, filename, compositeFields, singleKey) {
   const seen=new Set();
   return records.map((record,index)=>{
     const keyParts=keyFields.map(k=>(record[k]??"").trim());
-    if(keyParts.some(part=>!part)) fail(filename+": fila "+(index+2)+" sin todos los campos de su clave idempotente ("+keyFields.join(", ")+").");
+    if(filename==="asignaciones_personal_propuesta.csv"){
+      if(!keyParts[0]||!keyParts[1]||!keyParts.slice(2).some(Boolean))
+        fail(filename+": fila "+(index+2)+" sin identidad de personal/tipo o destino de asignación.");
+    } else if(keyParts.some(part=>!part)) {
+      fail(filename+": fila "+(index+2)+" sin todos los campos de su clave idempotente ("+keyFields.join(", ")+").");
+    }
     const key=keyParts.join(":");
     if(seen.has(key)) fail(filename+": clave duplicada "+key+".");
     seen.add(key);
