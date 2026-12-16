@@ -76,6 +76,16 @@ async function main(){
 
   const {data:progress,error}=await client.rpc("edunexa_local_import_batch_progress",{p_batch_id:batchId});
   if(error)fail("No se pudo consultar el progreso final: "+error.message);
+  const unresolved=(progress?.datasets??[]).filter(item=>
+    item.dataset!=="personas_resumen" &&
+    (Number(item.pending)+Number(item.deferred)+Number(item.failed)>0)
+  );
+  let completion={completed:false,reason:"Hay filas aplicables pendientes, diferidas o fallidas.",unresolved};
+  if(unresolved.length===0){
+    const {data:finalized,error:finalizeError}=await client.rpc("edunexa_local_import_finalize_apply",{p_batch_id:batchId});
+    if(finalizeError)fail("No se pudo cerrar el lote aplicado: "+finalizeError.message);
+    completion=finalized;
+  }
   process.stdout.write(JSON.stringify({
     mode:"local_audited_identity_apply",batch_id:batchId,
     actor_membership_id:actorId,
@@ -85,8 +95,8 @@ async function main(){
     enrollments:"solo con actor activo y permiso students.manage; se registran enrollment_events",
     tutor_student_links:"solo con mappings de alumno y tutor existentes",
     staff_assignments:"solo con membership/rol y estructura académica coincidentes",
-    reports,progress,
-    note:"No se crean identidades Auth; se requiere ejecutar antes el provisionador Auth local con mapeos del mismo lote. Los casos ambiguos quedan diferidos o fallidos.",
+    reports,progress,completion,
+    note:"No se crean identidades Auth; se requiere ejecutar antes el provisionador Auth local con mapeos del mismo lote. Los casos ambiguos quedan diferidos o fallidos; el lote solo se marca completed cuando todas las filas operativas están aplicadas.",
   },null,2)+"\n");
 }
 main().catch(e=>{process.stderr.write((e instanceof Error?e.message:"Aplicación local detenida.")+"\n");process.exitCode=1;});
