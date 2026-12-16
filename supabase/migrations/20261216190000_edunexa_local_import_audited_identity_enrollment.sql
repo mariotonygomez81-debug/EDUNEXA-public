@@ -444,7 +444,7 @@ begin
               lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes'));
           elsif exists(select 1 from public.student_guardians
             where institution_id=v_batch.institution_id and student_id=v_student_id and guardian_id=v_guardian_id
-              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'))
+              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'))
                 or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'))
                 or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'))
                 or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes')))) then
