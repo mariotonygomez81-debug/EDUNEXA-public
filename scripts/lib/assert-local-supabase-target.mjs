@@ -1,8 +1,8 @@
 /**
  * Barrera de destino para procesos locales de importación/provisionamiento.
- * No resuelve DNS ni acepta nombres de host: solo loopback IPv4/IPv6 literal.
+ * No resuelve DNS ni acepta nombres de host: solo loopback IPv4 literal.
  */
-export function assertLocalSupabaseTarget(urlText, { expectedPort = "54321" } = {}) {
+export function assertLocalSupabaseTarget(urlText) {
   if (process.env.NODE_ENV === "production") {
     throw new Error("DESTINO RECHAZADO: los procesos locales están deshabilitados en producción.");
   }
@@ -14,7 +14,7 @@ export function assertLocalSupabaseTarget(urlText, { expectedPort = "54321" } = 
   catch { throw new Error("DESTINO RECHAZADO: URL local inválida."); }
   const host = url.hostname.toLowerCase();
   const loopbackLiteral = host === "127.0.0.1" || host === "::1";
-  if (!loopbackLiteral || url.protocol !== "http:" || url.port !== expectedPort
+  if (!loopbackLiteral || url.protocol !== "http:" || url.port !== "54321"
       || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
     throw new Error("DESTINO RECHAZADO: solo se admite http://127.0.0.1:54321; ningún host, puerto o proyecto remoto está permitido.");
   }
