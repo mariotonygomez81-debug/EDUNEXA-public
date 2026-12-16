@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Applies only academic structure, grading periods, student records and initial enrollments.
+ * Applies only academic structure, grading periods and student identity records.
  * Local Supabase only. Auth, memberships, guardians, links and staff assignments are excluded.
  */
 import { createClient } from "@supabase/supabase-js";
