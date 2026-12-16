@@ -134,6 +134,13 @@ begin
         jsonb_build_array(upper(nullif(btrim(v_row->>'staff_external_id'),'')),lower(nullif(btrim(v_row->>'assignment_type'),'')),upper(nullif(btrim(v_row->>'course_code'),'')),upper(nullif(btrim(v_row->>'division_code'),'')),upper(nullif(btrim(v_row->>'subject_code'),'')))::text,'UTF8'),'sha256'),'hex')
       else null
     end;
+    if (p_dataset='divisiones' and (nullif(btrim(v_row->>'course_code'),'') is null or nullif(btrim(v_row->>'academic_year'),'') is null or nullif(btrim(v_row->>'division_code'),'') is null))
+      or (p_dataset='materias_por_curso' and (nullif(btrim(v_row->>'course_code'),'') is null or nullif(btrim(v_row->>'subject_code'),'') is null))
+      or (p_dataset='periodos_calificacion_propuesta' and (nullif(btrim(v_row->>'academic_year'),'') is null or nullif(btrim(v_row->>'name'),'') is null))
+      or (p_dataset='vinculos_tutor_alumno' and (nullif(btrim(v_row->>'guardian_external_id'),'') is null or nullif(btrim(v_row->>'student_external_id'),'') is null))
+      or (p_dataset='asignaciones_personal_propuesta' and (nullif(btrim(v_row->>'staff_external_id'),'') is null or nullif(btrim(v_row->>'assignment_type'),'') is null or nullif(btrim(v_row->>'course_code'),'') is null)) then
+      raise exception using errcode='22023',message='local_import_row_missing_composite_key_component';
+    end if;
     if v_key is null or length(v_key)>160 then
       raise exception using errcode='22023', message='local_import_row_missing_stable_key';
     end if;
