@@ -9,6 +9,8 @@
  * EDUNEXA_CREDENTIAL_KEYS_DIR=<directorio absoluto externo al repo>
  * EDUNEXA_CREDENTIAL_OUTPUT_DIR=<directorio absoluto externo al repo>
  * EDUNEXA_LOCAL_SUPABASE_URL=http://127.0.0.1:54321 (obligatoria)
+ * EDUNEXA_LOCAL_IMPORT_BATCH_ID=<batch UUID del staging>
+ * EDUNEXA_LOCAL_IMPORT_INSTITUTION_ID=<UUID institucional local>
  *
  * Cada archivo <sha256-email>.key debe contener una clave individual de 32 bytes
  * (hexadecimal o base64), entregada por separado a su destinatario.
@@ -136,6 +138,8 @@ async function main() {
   await assertNoSymlinkAncestors(outputPath, "Directorio de artefactos");
   const zipPath = process.argv[2];
   const execute = process.argv.includes("--execute");
+  const batchId = process.env.EDUNEXA_LOCAL_IMPORT_BATCH_ID;
+  const institutionId = process.env.EDUNEXA_LOCAL_IMPORT_INSTITUTION_ID;
   if (!zipPath || process.argv.slice(3).some((arg) => arg !== "--execute")) {
     stop("Uso: node scripts/provision-synthetic-auth-local.mjs paquete.zip [--execute]. No se aceptan destinos por argumentos.");
   }
@@ -172,7 +176,8 @@ async function main() {
       if (!/^[^\s@]+@[^\s@]+\.test$/.test(email) || row.first_name.length < 2 || row.last_name.length < 2 || !row.external_id) {
         stop(name + ": fila con email .test, nombre, apellido o external_id inválido.");
       }
-      records.push({ email, firstName: row.first_name, lastName: row.last_name, externalId: row.external_id });
+      records.push({ email, firstName: row.first_name, lastName: row.last_name, externalId: row.external_id,
+        dataset: name === "tutores.csv" ? "tutores" : "personal_institucional" });
       if (records.length > MAX_ROWS) stop("El paquete supera el límite de " + MAX_ROWS + " identidades.");
     }
   }
@@ -183,7 +188,18 @@ async function main() {
   }
   if (!records.length) stop("El ZIP no contiene identidades .test.");
 
+  if (execute && (!batchId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(batchId)
+      || !institutionId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(institutionId))) {
+    stop("Para --execute se requieren EDUNEXA_LOCAL_IMPORT_BATCH_ID y EDUNEXA_LOCAL_IMPORT_INSTITUTION_ID válidos.");
+  }
   const client = createClient(urlText, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  if (execute) {
+    const { data: batch, error: batchError } = await client.from("edunexa_local_import_batches")
+      .select("id,institution_id,status").eq("id", batchId).eq("institution_id", institutionId).maybeSingle();
+    if (batchError || !batch || !["staged", "applying"].includes(batch.status)) {
+      stop("El lote no existe, no corresponde a la institución o no está listo para provisionamiento local.");
+    }
+  }
   const existing = new Set(); let complete = false;
   for (let page = 1; page <= 10; page++) {
     const { data, error } = await client.auth.admin.listUsers({ page, perPage: 1000 });
@@ -239,6 +255,15 @@ async function main() {
       });
       if (error || !data.user) stop("No se pudo crear identidad Auth local para " + item.email + ".");
       created.push({ item, user: data.user });
+    }
+    for (const entry of created) {
+      const { error: mappingError } = await client.rpc("edunexa_local_import_register_auth_identity", {
+        p_batch_id: batchId,
+        p_dataset: entry.item.dataset,
+        p_external_id: entry.item.externalId,
+        p_auth_user_id: entry.user.id,
+      });
+      if (mappingError) stop("No se pudo registrar el mapeo Auth local de una identidad; se ejecutará rollback: " + mappingError.message);
     }
     for (const entry of created) {
       const artifact = encryptedArtifact(entry.item.email, entry.user.id, entry.item.password, entry.item.key);
