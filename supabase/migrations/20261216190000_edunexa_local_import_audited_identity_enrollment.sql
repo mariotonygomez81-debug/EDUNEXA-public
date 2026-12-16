@@ -526,14 +526,16 @@ begin
               or v_existing_assignment_ends is distinct from nullif(v_row.payload->>'ends_on','')::date then
               v_state:='failed'; v_error:='existing_staff_assignment_date_conflict';
             end if;
-            insert into public.edunexa_local_import_mappings(batch_id,dataset,source_key,target_type,target_id)
-            values(p_batch_id,p_dataset,v_row.source_key,'staff_assignment',v_target)
-            on conflict(batch_id,dataset,source_key) do update set target_id=excluded.target_id,target_type=excluded.target_type;
-            insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
-            values(v_batch.institution_id,v_actor_user_id,'institution.local_import.staff_assignment_approved',
-              'staff_assignment',v_target::text,
-              jsonb_build_object('batch_id',p_batch_id,'dataset',p_dataset,'source_key',v_row.source_key,
-                'assignment_type',v_assignment_type,'approval_reason',btrim(p_approval_reason)));
+            if v_state='applied' then
+              insert into public.edunexa_local_import_mappings(batch_id,dataset,source_key,target_type,target_id)
+              values(p_batch_id,p_dataset,v_row.source_key,'staff_assignment',v_target)
+              on conflict(batch_id,dataset,source_key) do update set target_id=excluded.target_id,target_type=excluded.target_type;
+              insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
+              values(v_batch.institution_id,v_actor_user_id,'institution.local_import.staff_assignment_approved',
+                'staff_assignment',v_target::text,
+                jsonb_build_object('batch_id',p_batch_id,'dataset',p_dataset,'source_key',v_row.source_key,
+                  'assignment_type',v_assignment_type,'approval_reason',btrim(p_approval_reason)));
+            end if;
           end if;
         end if;
       end if;
