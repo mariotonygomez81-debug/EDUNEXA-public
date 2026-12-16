@@ -128,7 +128,7 @@ Provisionamiento Auth (requiere aprobación separada para ejecutar \`--execute\`
 Aplicación de matrículas, membresías y relaciones:
 \`node scripts/apply-staged-identity-local.mjs <batch-uuid>\`
 
-Este comando no crea identidades Auth. El actor debe tener los permisos enumerados arriba. El proceso reintenta una vez las filas diferidas después de procesar todos los conjuntos. No reintenta automáticamente filas fallidas.
+Este comando no crea identidades Auth. El actor debe tener los permisos enumerados arriba. El proceso reintenta una vez las filas diferidas después de procesar todos los conjuntos. No reintenta automáticamente filas fallidas. El flag `--retry-failed` habilita un pase separado y auditable por el actor institucional ya validado.
 
 ### Límites de seguridad
 
