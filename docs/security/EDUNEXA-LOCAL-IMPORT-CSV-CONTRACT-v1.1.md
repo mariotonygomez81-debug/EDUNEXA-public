@@ -1,6 +1,6 @@
 # EDUNEXA — Contrato del paquete institucional de 14 CSV v1.1
 
-Estado: contrato estático alineado con los campos `required` de `importer-client.tsx` y `actions.ts`. No implica que exista un paquete ZIP de ejemplo adjunto ni que la importación haya sido ejecutada.
+Estado: contrato estático alineado con los campos `required` de `importer-client.tsx` y `actions.ts`. El ZIP corregido v1.1 figura en la Biblioteca del proyecto, pero en esta sesión el proveedor de archivos no autorizó leer ni materializar sus bytes; por eso los encabezados obligatorios sí están cotejados con la UI, mientras que las columnas opcionales y los valores reales de filas aún requieren cotejo directo del ZIP. No se ejecutó ninguna importación.
 
 El ejecutor local comparte este contrato desde `scripts/lib/institutional-import-contract.mjs`. Antes de contactar al journal valida los 14 archivos, todos los encabezados y todas las filas. No modifica el importador institucional existente.
 
