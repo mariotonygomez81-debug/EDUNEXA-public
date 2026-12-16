@@ -205,6 +205,31 @@ Corregir los hallazgos P0 de integración detectados en HEAD `d841fd7c2629b528a9
 
 ---
 
+
+
+### 2026-12-16 — Corrección de bloqueantes P0 de staging
+- HEAD inicial de esta etapa: `e34a2f40b2c07750950fed29c075d4437b76f6b1` (incluía el historial recién creado).
+- HEAD al cerrar los cambios y antes de actualizar este registro: `a771d13b3c337d4fedf5910891ed055334b70d3b`.
+- Se reparó `scripts/stage-institutional-package-local.mjs`: se construyen los 14 datasets, se valida todo antes de cualquier RPC de escritura, se calcula SHA-256 del ZIP y de los bytes originales de cada CSV, se registra el manifiesto completo y se evita reinsertar sobre lotes ya sellados.
+- Se corrigió `scripts/lib/institutional-import-contract.mjs`: matrícula validada por fila y alias de `assignment_type` canonizados antes de detectar claves duplicadas.
+- Se corrigió `scripts/lib/institutional-import-preflight.mjs`: compatibilidad entre `role_key` y `assignment_type`, y existencia del ciclo lectivo informado aun cuando no haya división.
+- Se agregó `supabase/migrations/20261216210000_edunexa_local_import_p0_integration_fixes.sql`: mapeo exacto dataset↔filename, validación del manifiesto y staging permitido solo mientras el lote está en `staging`; también alinea las claves SQL de ciclos/divisiones y los alias de asignaciones.
+- Se actualizaron `docs/security/EDUNEXA-LOCAL-IMPORT-CSV-CONTRACT-v1.1.md` y `docs/security/EDUNEXA-LOCAL-IMPORT-EXECUTOR.md`.
+- Commits de esta etapa:
+  - `30e5e402ad580df7ad9bfb588d058c0029391b7c` — reparación del ejecutor y manifiesto.
+  - `819365871286e61139298f132186fd8a0a08395a` — matrícula por fila y alias.
+  - `1c0940e44e4c14fd857d3b62806f9c5aa24dddb2` — alias canonizados antes de detectar duplicados.
+  - `701558599e0679a40827d1882db5680105b7a999` — compatibilidad rol/asignación y ciclo lectivo.
+  - `8bdebd969708614d8e97c547a87ac026176431a4` — normalización de ciclo lectivo antes del preflight/staging.
+  - `ebcb5f49c05a921cf2c4d7cc6a9fbd0d182f4754` — nueva migración P0 de integración.
+  - `cd8f4c0fee76e9d42c23c78531766abfa1e82cf5` — corrección del algoritmo SHA-256 en la clave SQL de asignaciones.
+  - `3323deb02e6995d02f825e9702b9b7e88a1c5e70` — documentación del contrato.
+  - `a771d13b3c337d4fedf5910891ed055334b70d3b` — documentación del ejecutor.
+- Verificación: lectura estática de los archivos actualizados y comparación de commits en GitHub. **No** se ejecutaron scripts, tests, builds ni validadores; no se aplicó ninguna migración; no hubo escrituras en Supabase; no se ejecutó Auth; no se desplegó Render.
+- Límites respetados: no se tocaron archivos UI ni el panel Importaciones Masivas del Administrador; el panel Superadministrador sigue `readOnly`.
+- Pendiente: cotejo estático final de los aplicadores SQL académico/identidad contra las claves canónicas; revisar exhaustivamente cursor y recuperación `deferred/failed`; validar la sintaxis de la migración por revisión de fuente. Nada de esto debe confundirse con pruebas ejecutadas.
+- Próxima acción concreta: completar ese cotejo estático final y corregir cualquier desajuste restante sin ejecutar scripts/pruebas ni aplicar migraciones.
+
 ## 9. Protocolo obligatorio para continuar en futuras sesiones
 
 Al comenzar una nueva sesión de EDUNEXA:
