@@ -20,7 +20,7 @@ async function runDataset(client,batchId,actorId,dataset,retryDeferred,retryFail
     if(error)fail("Etapa "+dataset+" detenida: "+error.message);
     processed=Number(data?.processed)||0;
     cursor=Number(data?.last_processed_id)||cursor;
-    if(processed)reports.push({...data,retry_pass:retryDeferred?"deferred":"initial"});
+    if(processed)reports.push({...data,retry_pass:retryDeferred?"deferred":retryFailed?"failed":"initial"});
     if(++guard>1000)fail("Se superó el límite de lotes de "+dataset+".");
   }
 }
