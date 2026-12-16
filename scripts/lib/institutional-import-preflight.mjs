@@ -83,6 +83,18 @@ export function validateInstitutionalPackage(datasets) {
     if(!has(staff,r.staff_external_id))fail("asignaciones_personal_propuesta.csv",rowNo(i),"staff_external_id inexistente en personal_institucional.csv");
     const course=courses.get(norm(r.course_code));
     if(!course)fail("asignaciones_personal_propuesta.csv",rowNo(i),"course_code inexistente en cursos.csv");
+    const staffRow=staff.get(norm(r.staff_external_id));
+    const roleAliases={
+      teacher:new Set(["TEACHER","DOCENTE"]),
+      prefect:new Set(["PREFECT","PRECEPTOR"]),
+      director:new Set(["DIRECTOR","DIRECTIVO","RECTOR","VICERRECTOR","SECRETARIA","SECRETARY","DIRECTOR_PROYECTOS","DIRECTOR_DEPORTES","REPRESENTANTE_LEGAL","PEDAGOGA","DIRECTOR DE PROYECTOS","DIRECTOR DE DEPORTES","REPRESENTANTE LEGAL"]),
+      administrative:new Set(["ADMINISTRATIVE","ADMINISTRATIVO"]),
+    };
+    const compatibleRole=roleAliases[r.assignment_type];
+    if(!compatibleRole||!compatibleRole.has(norm(staffRow.role_key)))
+      fail("asignaciones_personal_propuesta.csv",rowNo(i),"assignment_type no es compatible con role_key del personal");
+    if(r.academic_year&&!has(cycles,r.academic_year))
+      fail("asignaciones_personal_propuesta.csv",rowNo(i),"academic_year inexistente en ciclos_lectivos.csv");
     if(r.course_level_code&&norm(r.course_level_code)!==norm(course.level_code))fail("asignaciones_personal_propuesta.csv",rowNo(i),"course_level_code no coincide con el curso");
     if(r.course_grade_number&&norm(r.course_grade_number)!==norm(course.grade_number))fail("asignaciones_personal_propuesta.csv",rowNo(i),"course_grade_number no coincide con el curso");
     if(r.division_code){
