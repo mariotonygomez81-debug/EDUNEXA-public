@@ -9,7 +9,8 @@ const identitySql = readFileSync("supabase/migrations/20261216190000_edunexa_loc
 const globalImport = readFileSync("src/components/admin/platform-global-roster-import.tsx", "utf8");
 
 function requiredFields(source, key) {
-  const match = source.match(new RegExp('key:"' + key + '"[^\\n]*?required:\\[([^\\]]+)\\]'));
+  const line = source.split(/\\r?\\n/).find((item) => item.includes('key:"' + key + '"'));
+  const match = line?.match(/required:\\[([^\\]]+)\\]/);
   if (!match) throw new Error("No se encontró required para " + key);
   return [...match[1].matchAll(/"([a-z0-9_]+)"/g)].map(item => item[1]);
 }
