@@ -74,6 +74,7 @@ declare
   v_year_status text;
   v_effective date;
   v_enrollment_id uuid;
+  v_division_key text;
   v_count integer:=0; v_applied integer:=0; v_deferred integer:=0; v_failed integer:=0;
   v_last bigint:=coalesce(p_after_row_id,0); v_state text; v_error text;
 begin
@@ -116,18 +117,31 @@ begin
           and target_type in ('alumnos','student');
       if v_student_id is null then raise exception using errcode='P0002',message='student_identity_mapping_missing'; end if;
 
-      select case when count(*)=1 then (array_agg(d.id))[1] else null end,
-        min(ay.starts_on),max(ay.ends_on),min(ay.status)
-      into v_division_id,v_year_start,v_year_end,v_year_status
-      from public.divisions d
-      join public.courses c on c.id=d.course_id and c.institution_id=d.institution_id
-      join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
-      join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
-      where d.institution_id=v_batch.institution_id
-        and c.grade_number=nullif(v_row.payload->>'course_grade_number','')::integer
-        and upper(el.code)=upper(coalesce(v_row.payload->>'course_level_code',''))
-        and lower(d.name)=lower(right(btrim(v_row.payload->>'division_code'),1))
-        and ay.name=btrim(v_row.payload->>'academic_year');
+      v_division_id:=null; v_year_start:=null; v_year_end:=null; v_year_status:=null;
+      if nullif(btrim(v_row.payload->>'course_code'),'') is not null then
+        v_division_key:=encode(extensions.digest(convert_to(
+          jsonb_build_array(upper(btrim(v_row.payload->>'course_code')),btrim(v_row.payload->>'academic_year'),upper(btrim(v_row.payload->>'division_code')))::text,'UTF8'),'sha256'),'hex');
+        select d.id,ay.starts_on,ay.ends_on,ay.status
+          into v_division_id,v_year_start,v_year_end,v_year_status
+          from public.edunexa_local_import_mappings im
+          join public.divisions d on d.id=im.target_id and d.institution_id=v_batch.institution_id
+          join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
+          where im.batch_id=p_batch_id and im.dataset='divisiones'
+            and im.source_key=v_division_key and im.target_type='divisiones';
+      else
+        select case when count(*)=1 then (array_agg(d.id))[1] else null end,
+          min(ay.starts_on),max(ay.ends_on),min(ay.status)
+        into v_division_id,v_year_start,v_year_end,v_year_status
+        from public.divisions d
+        join public.courses c on c.id=d.course_id and c.institution_id=d.institution_id
+        join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
+        join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
+        where d.institution_id=v_batch.institution_id
+          and c.grade_number=nullif(v_row.payload->>'course_grade_number','')::integer
+          and upper(el.code)=upper(coalesce(v_row.payload->>'course_level_code',''))
+          and lower(right(btrim(d.name),1))=lower(right(btrim(v_row.payload->>'division_code'),1))
+          and ay.name=btrim(v_row.payload->>'academic_year');
+      end if;
       if v_division_id is null then
         v_state:='deferred'; v_error:='student_division_dependency_missing';
       else
