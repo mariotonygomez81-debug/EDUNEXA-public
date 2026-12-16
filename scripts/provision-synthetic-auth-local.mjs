@@ -21,6 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { execFile as execFileCallback } from "node:child_process";
+import { assertLocalSupabaseTarget } from "./lib/assert-local-supabase-target.mjs";
 
 const execFile = promisify(execFileCallback);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -120,15 +121,7 @@ async function main() {
   if (process.env.EDUNEXA_SYNTHETIC_AUTH_PROVISIONING !== "true") {
     stop("Provisionamiento deshabilitado: falta EDUNEXA_SYNTHETIC_AUTH_PROVISIONING=true.");
   }
-  const urlText = process.env.EDUNEXA_LOCAL_SUPABASE_URL || "http://127.0.0.1:54321";
-  let url;
-  try { url = new URL(urlText); } catch { stop("URL local de Supabase inválida."); }
-  const host = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (!["localhost", "127.0.0.1", "::1"].includes(host)
-      || url.protocol !== "http:"
-      || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    stop("DESTINO RECHAZADO: solo se admite un host loopback; ningún proyecto remoto es permitido.");
-  }
+  const { url: urlText, host } = assertLocalSupabaseTarget(process.env.EDUNEXA_LOCAL_SUPABASE_URL);
   const serviceKey = process.env.EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY;
   const keysDir = process.env.EDUNEXA_CREDENTIAL_KEYS_DIR;
   const outputDir = process.env.EDUNEXA_CREDENTIAL_OUTPUT_DIR;
