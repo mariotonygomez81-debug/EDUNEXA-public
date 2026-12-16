@@ -83,7 +83,7 @@ async function main(){
     emails_sent:0,
     reports,
     progress,
-    note:"Solo se aplicaron conjuntos académicos, legajos y matrículas iniciales sin transferencia automática. Los pendientes requieren cotejo.",
+    note:"Se aplican conjuntos académicos y legajos. No se crean matrículas nuevas en esta fase porque el historial exige un actor membership institucional real; quedan diferidas para la fase auditada. No se realizan transferencias.",
   },null,2)+"\n");
 }
 main().catch(error=>{process.stderr.write((error instanceof Error?error.message:"Aplicación local detenida.")+"\n");process.exitCode=1;});
