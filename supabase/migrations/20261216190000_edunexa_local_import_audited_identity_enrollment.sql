@@ -65,7 +65,7 @@ grant execute on function public.edunexa_local_import_register_auth_identity(uui
 
 create or replace function public.edunexa_local_import_apply_enrollments(
   p_batch_id uuid,p_actor_membership_id uuid,p_limit integer default 100,
-  p_after_row_id bigint default 0,p_retry_deferred boolean default false
+  p_after_row_id bigint default 0,p_retry_deferred boolean default false,p_retry_failed boolean default false
 ) returns jsonb
 language plpgsql security definer set search_path=''
 as $function$
@@ -111,7 +111,7 @@ begin
   for v_row in
     select * from public.edunexa_local_import_stage_rows
     where batch_id=p_batch_id and dataset='alumnos' and id>coalesce(p_after_row_id,0)
-      and (state='deferred' and p_retry_deferred)
+      and (state='deferred' and p_retry_deferred or state='failed' and p_retry_failed)
     order by id limit p_limit for update
   loop
     v_count:=v_count+1; v_last:=v_row.id; v_state:='applied'; v_error:=null;
@@ -187,12 +187,12 @@ begin
     'last_processed_id',v_last,'applied',v_applied,'deferred',v_deferred,'failed',v_failed);
 end;
 $function$;
-revoke all on function public.edunexa_local_import_apply_enrollments(uuid,uuid,integer,bigint,boolean) from public,anon,authenticated;
-grant execute on function public.edunexa_local_import_apply_enrollments(uuid,uuid,integer,bigint,boolean) to service_role;
+revoke all on function public.edunexa_local_import_apply_enrollments(uuid,uuid,integer,bigint,boolean,boolean) from public,anon,authenticated;
+grant execute on function public.edunexa_local_import_apply_enrollments(uuid,uuid,integer,bigint,boolean,boolean) to service_role;
 
 create or replace function public.edunexa_local_import_apply_identity_dataset(
   p_batch_id uuid,p_dataset text,p_actor_membership_id uuid,p_limit integer default 100,
-  p_after_row_id bigint default 0,p_retry_deferred boolean default false
+  p_after_row_id bigint default 0,p_retry_deferred boolean default false,p_retry_failed boolean default false
 ) returns jsonb
 language plpgsql security definer set search_path=''
 as $function$
@@ -264,7 +264,7 @@ begin
   for v_row in
     select * from public.edunexa_local_import_stage_rows
     where batch_id=p_batch_id and dataset=p_dataset and id>coalesce(p_after_row_id,0)
-      and (state='pending' or (state='deferred' and p_retry_deferred))
+      and (state='pending' or (state='deferred' and p_retry_deferred) or (state='failed' and p_retry_failed))
     order by id limit p_limit for update
   loop
     v_count:=v_count+1; v_last:=v_row.id; v_state:='applied'; v_error:=null; v_target:=null;
@@ -488,6 +488,6 @@ begin
     'processed',v_count,'last_processed_id',v_last,'applied',v_applied,'deferred',v_deferred,'failed',v_failed);
 end;
 $function$;
-revoke all on function public.edunexa_local_import_apply_identity_dataset(uuid,text,uuid,integer,bigint,boolean) from public,anon,authenticated;
-grant execute on function public.edunexa_local_import_apply_identity_dataset(uuid,text,uuid,integer,bigint,boolean) to service_role;
+revoke all on function public.edunexa_local_import_apply_identity_dataset(uuid,text,uuid,integer,bigint,boolean,boolean) from public,anon,authenticated;
+grant execute on function public.edunexa_local_import_apply_identity_dataset(uuid,text,uuid,integer,bigint,boolean,boolean) to service_role;
 
