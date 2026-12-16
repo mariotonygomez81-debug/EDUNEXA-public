@@ -231,6 +231,21 @@ Corregir los hallazgos P0 de integración detectados en HEAD `d841fd7c2629b528a9
 - Pendiente: cotejo estático final de los aplicadores SQL académico/identidad contra las claves canónicas; revisar exhaustivamente cursor y recuperación `deferred/failed`; validar la sintaxis de la migración por revisión de fuente. Nada de esto debe confundirse con pruebas ejecutadas.
 - Próxima acción concreta: completar ese cotejo estático final y corregir cualquier desajuste restante sin ejecutar scripts/pruebas ni aplicar migraciones.
 
+
+
+### 2026-12-16 — Aplicadores SQL, claves canónicas y cierre del lote
+- HEAD inicial: `2578047099a190d27c1415a8803b481b44d01863`.
+- Se revisaron estáticamente los aplicadores SQL académico, matrícula, identidad, vínculos y asignaciones; se cotejaron sus claves compuestas con el staging y el contrato CSV.
+- Se corrigió `scripts/lib/institutional-import-contract.mjs`: los identificadores externos y códigos de referencia de los 14 datasets se normalizan NFKC + trim + mayúsculas antes de validar duplicados y antes de generar los payloads. Los campos descriptivos se conservan. Commit `eb186dd384fec05a477757aaeeffe120d91228c9`.
+- Se corrigió `supabase/migrations/20261216190000_edunexa_local_import_audited_identity_enrollment.sql`: el cotejo idempotente de `is_primary` en vínculos tutor-alumno ahora acepta `yes` de la misma manera que la inserción inicial, evitando falso conflicto al reintentar. Commit `0f651bb87c995cbf4c7b97a17b77c84e4337e4e2`.
+- Se agregó `supabase/migrations/20261216220000_edunexa_local_import_apply_finalization.sql`: RPC `edunexa_local_import_finalize_apply`, que solo marca el lote `completed` si los 13 datasets operativos están totalmente aplicados, los conteos coinciden con el manifiesto y `personas_resumen` permanece como referencia-only. La finalización es idempotente. Commit `e35b0a5afc5bb608923c12d90cb38b02c12c559b`.
+- Se actualizó `scripts/apply-staged-identity-local.mjs` para consultar el progreso, identificar filas operativas no resueltas y llamar al finalizador únicamente cuando no quedan filas pendientes, diferidas o fallidas. Commit `80f334a188b55a3c42875ab0de69b0fbf8c488fe`.
+- Documentación actualizada: `docs/security/EDUNEXA-LOCAL-IMPORT-CSV-CONTRACT-v1.1.md` (commit `7e3210efc1b30182cf1aa5cff5019ea460d91662`) y `docs/security/EDUNEXA-LOCAL-IMPORT-EXECUTOR.md` (commit `800c861aac3ab10a2c670fb5bf0032b63ad72799`).
+- Estado de verificación: lectura estática de código y comparación de archivos en GitHub. No se ejecutaron scripts, tests, builds ni validadores. Las dos migraciones nuevas/corregidas siguen sin aplicar. No se escribió en Supabase local/remoto, no se ejecutó Auth ni se desplegó Render.
+- Límites respetados: no se modificó UI ni el panel Importaciones Masivas del Administrador; Superadministrador sigue `readOnly`; rama única `feature/EDUNEXA-MODELES`.
+- Pendiente: revisión final de las transiciones de estado y paginación de los scripts completos contra todas las RPC; validar estáticamente el paquete ZIP corregido cuando sus bytes estén disponibles; después, y solo con autorización específica, planificar pruebas locales.
+- Próxima acción concreta: cotejar los scripts de aplicación y provisionamiento con el nuevo finalizador, y cerrar el contrato de ejecución/reanudación de los 14 datasets.
+
 ## 9. Protocolo obligatorio para continuar en futuras sesiones
 
 Al comenzar una nueva sesión de EDUNEXA:
@@ -264,10 +279,10 @@ Al comenzar una nueva sesión de EDUNEXA:
 
 | Área | Estado conocido | Próximo paso |
 |---|---|---|
-| Importación Superadministrador | `readOnly`; backend P0 con bloqueantes pendientes | Corregir ejecutor, claves, manifiesto y estados |
+| Importación Superadministrador | `readOnly`; staging P0 y finalizador versionados, no probados ni aplicados | Cotejar scripts de aplicación/provisionamiento y recuperación |
 | Panel Importaciones Administrador | Debe permanecer intacto | No modificar |
-| Contrato 14 CSV | Existe contrato v1.1 y preflight nuevo | Cotejar con los aplicadores SQL y paquete corregido |
-| Journal/manifiesto | Migración versionada, no aplicada | Corregir y revisar integridad/idempotencia |
+| Contrato 14 CSV | Contrato v1.1, claves canónicas y preflight en código; ZIP aún no cotejado físicamente en esta etapa | Revisar paquete corregido cuando estén disponibles sus bytes |
+| Journal/manifiesto | Migraciones de staging, integridad y finalización versionadas; ninguna aplicada | Revisión estática final y pruebas locales solo con autorización |
 | Provisionamiento Auth sintético | Solo local; no ejecutado | No ejecutar sin autorización específica |
 | Backup/restauración | Requisitos funcionales definidos | Implementar después de asegurar importación y exportación |
 | Render | AutoDeploy OFF; P0 no desplegado | No desplegar sin autorización |
