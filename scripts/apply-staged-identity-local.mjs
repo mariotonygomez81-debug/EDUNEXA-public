@@ -10,12 +10,12 @@ const DATASETS=["personal_institucional","tutores","vinculos_tutor_alumno","asig
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const fail=(m)=>{throw new Error(m);};
 
-async function runDataset(client,batchId,actorId,dataset,retryDeferred,reports){
+async function runDataset(client,batchId,actorId,dataset,retryDeferred,retryFailed,reports){
   let cursor=0,processed=100,guard=0;
   while(processed>0){
     const {data,error}=await client.rpc("edunexa_local_import_apply_identity_dataset",{
       p_batch_id:batchId,p_dataset:dataset,p_actor_membership_id:actorId,
-      p_limit:100,p_after_row_id:cursor,p_retry_deferred:retryDeferred,
+      p_limit:100,p_after_row_id:cursor,p_retry_deferred:retryDeferred,p_retry_failed:retryFailed,
     });
     if(error)fail("Etapa "+dataset+" detenida: "+error.message);
     processed=Number(data?.processed)||0;
@@ -30,9 +30,10 @@ async function main(){
   const {url}=assertLocalSupabaseTarget(process.env.EDUNEXA_LOCAL_SUPABASE_URL);
   const key=process.env.EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY;
   const batchId=process.argv[2];
+  const retryFailed=process.argv.includes("--retry-failed");
   const actorId=process.env.EDUNEXA_LOCAL_IMPORT_ACTOR_MEMBERSHIP_ID;
-  if(!key||!UUID.test(batchId||"")||!UUID.test(actorId||"")||process.argv.length!==3)
-    fail("Uso: node scripts/apply-staged-identity-local.mjs <batch-uuid>; requiere actor membership UUID real en EDUNEXA_LOCAL_IMPORT_ACTOR_MEMBERSHIP_ID.");
+  if(!key||!UUID.test(batchId||"")||!UUID.test(actorId||"")||process.argv.slice(3).some(arg=>arg!=="--retry-failed"))
+    fail("Uso: node scripts/apply-staged-identity-local.mjs <batch-uuid> [--retry-failed]; requiere actor membership UUID real en EDUNEXA_LOCAL_IMPORT_ACTOR_MEMBERSHIP_ID.");
 
   const client=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
   const {data:batch,error:batchError}=await client.from("edunexa_local_import_batches")
@@ -45,7 +46,7 @@ async function main(){
   while(processed>0){
     const {data,error}=await client.rpc("edunexa_local_import_apply_enrollments",{
       p_batch_id:batchId,p_actor_membership_id:actorId,p_limit:100,
-      p_after_row_id:cursor,p_retry_deferred:true,
+      p_after_row_id:cursor,p_retry_deferred:true,p_retry_failed:false,
     });
     if(error)fail("Etapa de matrículas detenida: "+error.message);
     processed=Number(data?.processed)||0;
@@ -54,9 +55,24 @@ async function main(){
     if(++guard>1000)fail("Se superó el límite de lotes de matrículas.");
   }
 
-  for(const dataset of DATASETS)await runDataset(client,batchId,actorId,dataset,false,reports);
+  for(const dataset of DATASETS)await runDataset(client,batchId,actorId,dataset,false,false,reports);
   // Retry only deferred dependencies after every upstream identity/relationship stage had a pass.
-  for(const dataset of DATASETS)await runDataset(client,batchId,actorId,dataset,true,reports);
+  for(const dataset of DATASETS)await runDataset(client,batchId,actorId,dataset,true,false,reports);
+  if(retryFailed){
+    let enrollmentCursor=0,enrollmentProcessed=100,enrollmentGuard=0;
+    while(enrollmentProcessed>0){
+      const {data,error}=await client.rpc("edunexa_local_import_apply_enrollments",{
+        p_batch_id:batchId,p_actor_membership_id:actorId,p_limit:100,
+        p_after_row_id:enrollmentCursor,p_retry_deferred:false,p_retry_failed:true,
+      });
+      if(error)fail("Reintento de matrículas fallidas detenido: "+error.message);
+      enrollmentProcessed=Number(data?.processed)||0;
+      enrollmentCursor=Number(data?.last_processed_id)||enrollmentCursor;
+      if(enrollmentProcessed)reports.push({...data,retry_pass:"failed"});
+      if(++enrollmentGuard>1000)fail("Se superó el límite de reintentos fallidos de matrículas.");
+    }
+    for(const dataset of DATASETS)await runDataset(client,batchId,actorId,dataset,false,true,reports);
+  }
 
   const {data:progress,error}=await client.rpc("edunexa_local_import_batch_progress",{p_batch_id:batchId});
   if(error)fail("No se pudo consultar el progreso final: "+error.message);
