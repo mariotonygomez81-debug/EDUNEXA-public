@@ -44,4 +44,16 @@ Ejecutar desde el repositorio local:
 node scripts/stage-institutional-package-local.mjs EDUNEXA_paquete_prueba_14_CSV_v1_1.zip
 ```
 
-Este comando solo prepara staging. No debe interpretarse como importación aplicada. No ejecutar con credenciales o URL de Supabase alojado.
+Este comando solo prepara staging. Para aplicar los conjuntos académicos y las identidades de alumnos (sin crear matrículas ni cuentas Auth), usar el UUID `batch_id` devuelto por el comando anterior:
+
+```sh
+node scripts/apply-staged-academic-local.mjs <batch-uuid>
+```
+
+Después de corregir una causa de error, las filas fallidas requieren una orden explícita:
+
+```sh
+node scripts/apply-staged-academic-local.mjs <batch-uuid> --retry-failed
+```
+
+Los lotes usan un cursor por ID para reanudar sin repetir filas ya aplicadas. Las filas diferidas se reintentan una vez al final del proceso. No ejecutar con credenciales o URL de Supabase alojado.
