@@ -68,6 +68,16 @@ La verificación no abre conexiones, no escribe en Supabase y no despliega. En e
 
 ## Controles P0 de integridad global
 
+### Correcciones de integración en código (2026-12-16)
+
+- La validación de matrícula ahora se aplica fila por fila: cada alumno informa los cuatro campos de matrícula juntos o ninguno; `course_code` requiere matrícula completa.
+- `assignment_type` se canoniza a `teacher`, `prefect`, `director` o `administrative` antes de detectar claves duplicadas, de modo que los alias no creen identidades compuestas distintas.
+- El preflight verifica que el rol de `personal_institucional.role_key` sea compatible con el tipo de asignación y que todo `academic_year` informado exista en `ciclos_lectivos.csv`, incluso cuando la asignación no especifica división.
+- El ejecutor normaliza `academic_year` a NFKC + trim + mayúsculas antes de staging para alinear las claves de división/ciclo entre JavaScript y SQL. El SHA-256 por CSV se calcula sobre los bytes extraídos originales, antes de esa normalización.
+- La migración versionada `20261216210000_edunexa_local_import_p0_integration_fixes.sql` exige el mapeo exacto dataset↔filename y limita `stage_batch` a lotes `staging`. Esta migración no está aplicada.
+
+
+
 El ejecutor construye índices cruzados y valida referencias entre los 14 CSV antes de registrar el manifiesto o iniciar staging. Las claves de división son `course_code + academic_year + division_code`; las asignaciones usan `staff_external_id + assignment_type + course_code + division_code + subject_code`, conservando explícitamente los componentes opcionales vacíos en la identidad compuesta. El resumen de personas debe coincidir exactamente con alumnos + personal + tutores, incluidos tipo y nombres.
 
 El manifiesto del lote contiene `contract_version`, `executor_version`, SHA-256 del ZIP, SHA-256 de cada CSV, conteos por dataset y total general. `finalize_staging` coteja la presencia de los 14 datasets y los conteos con el manifiesto. Tras el cierre, las filas y el manifiesto no pueden modificarse; el reprocesamiento requiere un lote nuevo.
