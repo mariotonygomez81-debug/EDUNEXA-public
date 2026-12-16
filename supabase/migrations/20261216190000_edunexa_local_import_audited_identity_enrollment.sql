@@ -40,7 +40,8 @@ begin
   select lower(u.email::text) into v_email from auth.users u
     where u.id=p_auth_user_id
       and coalesce(u.raw_app_meta_data->>'edunexa_synthetic','')='true'
-      and u.raw_app_meta_data->>'synthetic_institution_slug'=v_slug;
+      and u.raw_app_meta_data->>'synthetic_institution_slug'=v_slug
+      and coalesce(u.raw_app_meta_data->>'platform_role','')<>'superadmin';
   if v_email is null or v_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.]test$' then
     raise exception using errcode='42501',message='auth_identity_not_verified_synthetic_test_user';
   end if;
@@ -94,6 +95,8 @@ begin
   if not found then raise exception using errcode='P0002',message='local_import_batch_not_staged'; end if;
   select m.user_id into v_actor_user_id
     from public.memberships m
+    join public.institutions i on i.id=m.institution_id and i.status='active'
+    join auth.users au on au.id=m.user_id and coalesce(au.raw_app_meta_data->>'platform_role','')<>'superadmin'
     join public.membership_roles mr on mr.membership_id=m.id and mr.institution_id=m.institution_id
     join public.role_permissions rp on rp.role_id=mr.role_id
     join public.permissions p on p.id=rp.permission_id
@@ -232,6 +235,8 @@ begin
     else 'memberships.manage' end;
   select m.user_id into v_actor_user_id
     from public.memberships m
+    join public.institutions i on i.id=m.institution_id and i.status='active'
+    join auth.users au on au.id=m.user_id and coalesce(au.raw_app_meta_data->>'platform_role','')<>'superadmin'
     join public.membership_roles mr on mr.membership_id=m.id and mr.institution_id=m.institution_id
     join public.role_permissions rp on rp.role_id=mr.role_id
     join public.permissions p on p.id=rp.permission_id
