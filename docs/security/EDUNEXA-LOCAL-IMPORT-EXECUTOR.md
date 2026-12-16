@@ -23,7 +23,7 @@ La migración `20261216170000_edunexa_local_import_staging_journal.sql` crea tab
 ## Separación deliberada
 
 - **Staging**: implementado; guarda las 14 fuentes localmente y permite consultar progreso/reanudar.
-- **Aplicación académica y legajos de alumnos**: se agregó una RPC transaccional por lote y dataset, con mapeos persistentes, validación de dependencias y recuperación de filas diferidas/fallidas. Procesa ciclos, sedes, niveles, cursos, materias, divisiones, materias por curso, períodos y alumnos. Para matrícula inicial crea solo si no existe una matrícula activa; no realiza transferencias automáticas. Los casos ambiguos o con matrícula activa distinta quedan diferidos para cotejo.
+- **Aplicación académica y legajos de alumnos**: se agregó una RPC transaccional por lote y dataset, con mapeos persistentes, validación de dependencias y recuperación de filas diferidas/fallidas. Procesa ciclos, sedes, niveles, cursos, materias, divisiones, materias por curso, períodos y alumnos. La identidad del alumno se crea/actualiza por identificador externo y número de legajo. No crea matrículas en esta fase: el historial de matrículas exige un `actor_membership_id` real y las membresías están separadas. Los registros sin división resuelta, con matrícula activa diferente o que requieren una nueva matrícula quedan diferidos para la fase institucional auditada.
 - **Auth, membresías, roles, tutores, vínculos y asignaciones**: fuera de este ejecutor de staging; deben permanecer en etapas separadas y con aprobaciones explícitas.
 - **UI**: el importador Superadministrador debe continuar en `readOnly` hasta que existan y se verifiquen las RPCs de aplicación, autorización local, progreso y recuperación de las etapas finales.
 
