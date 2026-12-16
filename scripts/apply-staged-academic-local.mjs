@@ -16,8 +16,9 @@ async function main(){
   const {url}=assertLocalSupabaseTarget(process.env.EDUNEXA_LOCAL_SUPABASE_URL);
   const key=process.env.EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY;
   const batchId=process.argv[2];
-  if(!key||!batchId||process.argv.length!==3||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(batchId)){
-    fail("Uso: node scripts/apply-staged-academic-local.mjs <batch-uuid> (con clave service-role LOCAL).");
+  const retryFailed=process.argv.includes("--retry-failed");
+  if(!key||!batchId||process.argv.slice(3).some(arg=>arg!=="--retry-failed")||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(batchId)){
+    fail("Uso: node scripts/apply-staged-academic-local.mjs <batch-uuid> [--retry-failed] (con clave service-role LOCAL).");
   }
   const client=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
   const reports=[];
@@ -50,6 +51,22 @@ async function main(){
       cursor=Number(data?.last_processed_id)||cursor;
       if(processed>0)reports.push({...data,retry_pass:"deferred"});
       if(++guard>1000)fail("Se superó el límite de reintentos para "+dataset+".");
+    }
+  }
+  if(retryFailed){
+    for(const dataset of DATASETS){
+      let cursor=0,processed=100,guard=0;
+      while(processed===100){
+        const {data,error}=await client.rpc("edunexa_local_import_apply_dataset",{
+          p_batch_id:batchId,p_dataset:dataset,p_limit:100,
+          p_retry_failed:true,p_retry_deferred:false,p_after_row_id:cursor,
+        });
+        if(error)fail("Reintento de errores detenido en "+dataset+": "+error.message);
+        processed=Number(data?.processed)||0;
+        cursor=Number(data?.last_processed_id)||cursor;
+        if(processed>0)reports.push({...data,retry_pass:"failed"});
+        if(++guard>1000)fail("Se superó el límite de reintentos fallidos para "+dataset+".");
+      }
     }
   }
   const {data:progress,error}=await client.rpc("edunexa_local_import_batch_progress",{p_batch_id:batchId});
