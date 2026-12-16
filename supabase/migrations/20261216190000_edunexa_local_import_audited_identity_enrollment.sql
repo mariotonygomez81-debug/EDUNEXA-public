@@ -408,6 +408,12 @@ begin
             and target_type='guardian';
         if v_student_id is null or v_guardian_id is null then
           v_state:='deferred'; v_error:='student_or_guardian_mapping_missing';
+        elsif not exists(select 1 from public.students st
+          where st.id=v_student_id and st.institution_id=v_batch.institution_id and st.status='active')
+          or not exists(select 1 from public.guardians g
+            join public.memberships m on m.id=g.membership_id and m.institution_id=g.institution_id
+            where g.id=v_guardian_id and g.institution_id=v_batch.institution_id and m.status='active') then
+          v_state:='deferred'; v_error:='student_or_guardian_not_active_in_institution';
         else
           if not exists(select 1 from public.student_guardians
             where institution_id=v_batch.institution_id and student_id=v_student_id and guardian_id=v_guardian_id) then
@@ -447,6 +453,9 @@ begin
           when 'directivo' then 'director' when 'administrativo' then 'administrative'
           else v_assignment_type end;
         if v_membership_id is null then v_state:='deferred'; v_error:='staff_membership_mapping_missing';
+        elsif not exists(select 1 from public.memberships m
+          where m.id=v_membership_id and m.institution_id=v_batch.institution_id and m.status='active') then
+          v_state:='deferred'; v_error:='staff_membership_not_active';
         elsif v_assignment_type is null or v_assignment_type not in ('teacher','prefect','director','administrative') then
           v_state:='failed'; v_error:='unsupported_staff_assignment_type';
         else
