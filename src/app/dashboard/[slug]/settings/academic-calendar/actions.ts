@@ -97,8 +97,8 @@ export async function updateAcademicYear(formData: FormData) {
   const endsOn = field(formData, "ends_on");
   const status = field(formData, "status");
   if (!slug || !id || name.length < 2 || name.length > 80 ||
-      !/^\\d{4}-\\d{2}-\\d{2}$/.test(startsOn) ||
-      !/^\\d{4}-\\d{2}-\\d{2}$/.test(endsOn) ||
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(startsOn) ||
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(endsOn) ||
       endsOn <= startsOn || !["planned", "active", "closed"].includes(status)) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/settings/academic-calendar?error=year_invalid`);
   }
@@ -129,8 +129,8 @@ export async function updateGradingPeriod(formData: FormData) {
   const endsOn = field(formData, "ends_on");
   const sortOrder = Number(field(formData, "sort_order") || "0");
   if (!slug || !id || !academicYearId || name.length < 2 || name.length > 80 ||
-      !/^\\d{4}-\\d{2}-\\d{2}$/.test(startsOn) ||
-      !/^\\d{4}-\\d{2}-\\d{2}$/.test(endsOn) ||
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(startsOn) ||
+      !/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(endsOn) ||
       endsOn < startsOn || !Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 100) {
     redirect(`/dashboard/${encodeURIComponent(slug)}/settings/academic-calendar?error=period_invalid`);
   }
