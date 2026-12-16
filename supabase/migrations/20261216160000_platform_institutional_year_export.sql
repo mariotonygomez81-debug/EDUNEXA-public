@@ -9,11 +9,10 @@ security definer
 set search_path = ''
 as $function$
 declare
-  v_actor uuid := auth.uid();
+  v_actor uuid := private.require_platform_superadmin();
   v_rows jsonb;
 begin
   if v_actor is null
-    or coalesce(auth.jwt()->'app_metadata'->>'platform_role','') <> 'superadmin'
     or p_institution_id is null
     or not exists (select 1 from public.institutions i where i.id=p_institution_id) then
     raise exception using errcode='42501', message='platform_institution_export_denied';
@@ -41,17 +40,17 @@ security definer
 set search_path = ''
 as $function$
 declare
-  v_actor uuid := auth.uid();
+  v_actor uuid := private.require_platform_superadmin();
   v_counts jsonb := '{}'::jsonb;
   v_module text;
   v_allowed constant text[] := array['classroom_attendance_sessions','classroom_attendance_records'];
 begin
   if v_actor is null
-    or coalesce(auth.jwt()->'app_metadata'->>'platform_role','') <> 'superadmin'
     or p_institution_id is null or p_academic_year_id is null
     or p_modules is null or cardinality(p_modules)=0
     or cardinality(p_modules)>2
-    or exists(select 1 from unnest(p_modules) x where not (x=any(v_allowed)))
+    or cardinality(p_modules) <> (select count(distinct x) from unnest(p_modules) x)
+    or exists(select 1 from unnest(p_modules) x where x is null or not (x=any(v_allowed)))
     or not exists(select 1 from public.academic_years ay
       where ay.id=p_academic_year_id and ay.institution_id=p_institution_id) then
     raise exception using errcode='42501', message='platform_institution_export_scope_invalid';
@@ -99,17 +98,16 @@ security definer
 set search_path = ''
 as $function$
 declare
-  v_actor uuid := auth.uid();
+  v_actor uuid := private.require_platform_superadmin();
   v_rows jsonb := '[]'::jsonb;
   v_total bigint := 0;
   v_next uuid;
   v_more boolean := false;
 begin
   if v_actor is null
-    or coalesce(auth.jwt()->'app_metadata'->>'platform_role','') <> 'superadmin'
     or p_institution_id is null or p_academic_year_id is null
     or p_limit is null or p_limit<1 or p_limit>500
-    or p_module not in ('classroom_attendance_sessions','classroom_attendance_records')
+    or p_module is null or p_module not in ('classroom_attendance_sessions','classroom_attendance_records')
     or not exists(select 1 from public.academic_years ay
       where ay.id=p_academic_year_id and ay.institution_id=p_institution_id) then
     raise exception using errcode='42501', message='platform_institution_export_denied';
@@ -186,7 +184,9 @@ begin
   if p_institution_id is null or p_academic_year_id is null
     or not exists(select 1 from public.academic_years ay where ay.id=p_academic_year_id and ay.institution_id=p_institution_id)
     or p_modules is null or cardinality(p_modules)=0
-    or exists(select 1 from unnest(p_modules) x where x not in ('classroom_attendance_sessions','classroom_attendance_records'))
+    or cardinality(p_modules)>2
+    or cardinality(p_modules) <> (select count(distinct x) from unnest(p_modules) x)
+    or exists(select 1 from unnest(p_modules) x where x is null or x not in ('classroom_attendance_sessions','classroom_attendance_records'))
     or jsonb_typeof(p_counts) is distinct from 'object'
     or p_checksum_sha256 !~ '^[a-f0-9]{64}$'
     or p_archive_bytes is null or p_archive_bytes<1 or p_archive_bytes>52428800
