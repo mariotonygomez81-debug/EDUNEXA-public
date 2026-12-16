@@ -13,7 +13,7 @@ export function assertLocalSupabaseTarget(urlText) {
   try { url = new URL(urlText); }
   catch { throw new Error("DESTINO RECHAZADO: URL local inválida."); }
   const host = url.hostname.toLowerCase();
-  const loopbackLiteral = host === "127.0.0.1" || host === "::1";
+  const loopbackLiteral = host === "127.0.0.1";
   if (!loopbackLiteral || url.protocol !== "http:" || url.port !== "54321"
       || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
     throw new Error("DESTINO RECHAZADO: solo se admite http://127.0.0.1:54321; ningún host, puerto o proyecto remoto está permitido.");
