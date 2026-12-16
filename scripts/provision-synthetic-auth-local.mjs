@@ -8,7 +8,7 @@
  * EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY=<clave local>
  * EDUNEXA_CREDENTIAL_KEYS_DIR=<directorio absoluto externo al repo>
  * EDUNEXA_CREDENTIAL_OUTPUT_DIR=<directorio absoluto externo al repo>
- * EDUNEXA_LOCAL_SUPABASE_URL=http://127.0.0.1:54321 (opcional)
+ * EDUNEXA_LOCAL_SUPABASE_URL=http://127.0.0.1:54321 (obligatoria)
  *
  * Cada archivo <sha256-email>.key debe contener una clave individual de 32 bytes
  * (hexadecimal o base64), entregada por separado a su destinatario.
