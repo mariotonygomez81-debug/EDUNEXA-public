@@ -21,7 +21,7 @@ export const DATASETS = [
 ];
 
 export function parseCsv(source, filename="CSV") {
-  const first=source.split(/\\r?\\n/,1)[0]??"";
+  const first=source.split(/\r?\n/,1)[0]??"";
   let quoted=false,commas=0,semicolons=0;
   for(let i=0;i<first.length;i++){
     if(first[i]==='"'){if(quoted&&first[i+1]==='"')i++;else quoted=!quoted;}
@@ -38,14 +38,14 @@ export function parseCsv(source, filename="CSV") {
       else field+=ch;
     }else if(ch==='"'&&field.length===0)quotedField=true;
     else if(ch===delimiter){row.push(field);field="";}
-    else if(ch==="\\n"){row.push(field.replace(/\\r$/,""));rows.push(row);row=[];field="";}
+    else if(ch==="\n"){row.push(field.replace(/\r$/,""));rows.push(row);row=[];field="";}
     else field+=ch;
   }
   if(quotedField)throw new Error(filename+": CSV inválido: comillas sin cerrar.");
-  if(field||row.length){row.push(field.replace(/\\r$/,""));rows.push(row);}
+  if(field||row.length){row.push(field.replace(/\r$/,""));rows.push(row);}
   const nonEmpty=rows.filter(r=>r.some(v=>v.trim()));
   if(!nonEmpty.length)throw new Error(filename+" está vacío.");
-  const headers=nonEmpty[0].map((v,i)=>(i===0?v.replace(/^\\uFEFF/,""):v).trim().toLowerCase());
+  const headers=nonEmpty[0].map((v,i)=>(i===0?v.replace(/^\uFEFF/,""):v).trim().toLowerCase());
   if(headers.some(h=>!h))throw new Error(filename+": hay encabezados vacíos.");
   if(new Set(headers).size!==headers.length)throw new Error(filename+": encabezados duplicados.");
   return {headers,records:nonEmpty.slice(1).map((values,index)=>{
@@ -82,7 +82,7 @@ export function validateDatasetCsv(source, spec) {
     if(supplied.length&&supplied.length!==enrollmentFields.length)throw new Error(spec.file+": matrícula incompleta; informar todos los campos "+enrollmentFields.join(", ")+" o ninguno.");
     if(headers.includes("course_code")&&records.some(r=>r.course_code)&&!supplied.length)throw new Error(spec.file+": course_code solo se admite cuando se informan también los campos completos de matrícula.");
   }
-  const validDate=(value)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
+  const validDate=(value)=>/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
   const validBoolean=(value)=>new Set(["true","false","1","0","si","sí","no","yes",""]).has(value.toLocaleLowerCase("es"));
   const dateRange=(row,file,index)=>{if(!validDate(row.starts_on)||!validDate(row.ends_on)||row.ends_on<=row.starts_on)throw new Error(file+": rango de fechas inválido en fila "+(index+2)+".");};
   if(spec.name==="ciclos_lectivos"){
@@ -92,8 +92,8 @@ export function validateDatasetCsv(source, spec) {
     }
   }
   if(spec.name==="periodos_calificacion_propuesta")for(let i=0;i<rows.length;i++)dateRange(rows[i],spec.file,i);
-  if(spec.name==="niveles")for(let i=0;i<rows.length;i++)if(!/^\\d+$/.test(rows[i].sort_order))throw new Error(spec.file+": sort_order debe ser entero no negativo en fila "+(i+2)+".");
-  if(spec.name==="cursos")for(let i=0;i<rows.length;i++)if(!/^\\d+$/.test(rows[i].grade_number))throw new Error(spec.file+": grade_number debe ser entero no negativo en fila "+(i+2)+".");
+  if(spec.name==="niveles")for(let i=0;i<rows.length;i++)if(!/^\d+$/.test(rows[i].sort_order))throw new Error(spec.file+": sort_order debe ser entero no negativo en fila "+(i+2)+".");
+  if(spec.name==="cursos")for(let i=0;i<rows.length;i++)if(!/^\d+$/.test(rows[i].grade_number))throw new Error(spec.file+": grade_number debe ser entero no negativo en fila "+(i+2)+".");
   if(spec.name==="sedes")for(let i=0;i<rows.length;i++)if(rows[i].is_main&&!validBoolean(rows[i].is_main))throw new Error(spec.file+": is_main no es booleano válido en fila "+(i+2)+".");
   if(spec.name==="vinculos_tutor_alumno")for(let i=0;i<rows.length;i++)for(const field of ["is_primary","can_view_grades","can_view_attendance","can_authorize"])if(rows[i][field]&&!validBoolean(rows[i][field]))throw new Error(spec.file+": "+field+" no es booleano válido en fila "+(i+2)+".");
   if(spec.name==="alumnos")for(let i=0;i<rows.length;i++){
@@ -105,13 +105,13 @@ export function validateDatasetCsv(source, spec) {
     for(let i=0;i<rows.length;i++)if(rows[i].shift&&!shifts.has(rows[i].shift.toLocaleLowerCase("es")))throw new Error(spec.file+": shift no admitido en fila "+(i+2)+".");
   }
   if(spec.name==="divisiones"){
-    for(let i=0;i<rows.length;i++)if(rows[i].capacity&&(!/^\\d+$/.test(rows[i].capacity)||Number(rows[i].capacity)<1))throw new Error(spec.file+": capacity debe ser entero positivo en fila "+(i+2)+".");
+    for(let i=0;i<rows.length;i++)if(rows[i].capacity&&(!/^\d+$/.test(rows[i].capacity)||Number(rows[i].capacity)<1))throw new Error(spec.file+": capacity debe ser entero positivo en fila "+(i+2)+".");
   }
   if(spec.name==="materias_por_curso"){
     for(let i=0;i<rows.length;i++)if(!/^(?:[0-9]+)(?:[.,][0-9]+)?$/.test(rows[i].weekly_hours)||Number(rows[i].weekly_hours.replace(",","."))<=0||Number(rows[i].weekly_hours.replace(",","."))>60)throw new Error(spec.file+": weekly_hours debe estar entre 0 y 60 en fila "+(i+2)+".");
   }
   if(spec.name==="personal_institucional"||spec.name==="tutores"){
-    for(let i=0;i<rows.length;i++)if(!/^[^\\s@]+@[^\\s@]+\\.test$/i.test(rows[i].email))throw new Error(spec.file+": email debe pertenecer al dominio sintético .test en fila "+(i+2)+".");
+    for(let i=0;i<rows.length;i++)if(!/^[^\s@]+@[^\s@]+\.test$/i.test(rows[i].email))throw new Error(spec.file+": email debe pertenecer al dominio sintético .test en fila "+(i+2)+".");
   }
   if(spec.name==="personal_institucional"){
     const roleAliases=new Set(["teacher","prefect","director","administrative","institution_admin","docente","preceptor","directivo","administrativo","administrador","administrador_institucional","administrador institucional","rector","vicerrector","secretaria","secretary","director_proyectos","director_deportes","representante_legal","pedagoga","director de proyectos","director de deportes","representante legal"]);
