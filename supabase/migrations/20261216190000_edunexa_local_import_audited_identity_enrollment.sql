@@ -248,6 +248,8 @@ begin
   end if;
   if p_dataset='asignaciones_personal_propuesta' and not exists(
     select 1 from public.memberships m
+    join public.institutions i on i.id=m.institution_id and i.status='active'
+    join auth.users au on au.id=m.user_id and coalesce(au.raw_app_meta_data->>'platform_role','')<>'superadmin'
     join public.membership_roles mr on mr.membership_id=m.id and mr.institution_id=m.institution_id
     join public.role_permissions rp on rp.role_id=mr.role_id
     join public.permissions p on p.id=rp.permission_id
