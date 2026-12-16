@@ -61,6 +61,13 @@ export function validateDatasetCsv(source, spec) {
   if(unknown.length)throw new Error(spec.file+": encabezados no reconocidos: "+unknown.join(", ")+".");
   const missing=spec.required.filter(h=>!headers.includes(h));
   if(missing.length)throw new Error(spec.file+": faltan encabezados obligatorios: "+missing.join(", ")+".");
+  if(spec.name==="asignaciones_personal_propuesta"){
+    const aliases={docente:"teacher",preceptor:"prefect",directivo:"director",administrativo:"administrative"};
+    for(const record of records){
+      const raw=record.assignment_type.toLocaleLowerCase("es");
+      record.assignment_type=aliases[raw]??raw;
+    }
+  }
   const seen=new Map(spec.unique.map((fields)=>[fields.join("+"),new Set()]));
   const rows=records.map((record,index)=>{
     const rowNumber=index+2;
