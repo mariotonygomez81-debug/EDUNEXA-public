@@ -389,7 +389,11 @@ begin
                     nullif(btrim(v_row.payload->>'relationship_label'),''),false)
                   on conflict(institution_id,membership_id) do nothing;
                   select id into v_guardian_id from public.guardians
-                    where institution_id=v_batch.institution_id and membership_id=v_membership_id;
+                    where institution_id=v_batch.institution_id and membership_id=v_membership_id
+                      and receives_notifications=false;
+                  if v_guardian_id is null then
+                    raise exception using errcode='23514',message='existing_guardian_notifications_require_review';
+                  end if;
                   v_target:=v_guardian_id;
                 else v_target:=v_membership_id; end if;
                 insert into public.edunexa_local_import_mappings(batch_id,dataset,source_key,target_type,target_id)
@@ -432,7 +436,7 @@ begin
               lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes'));
           elsif exists(select 1 from public.student_guardians
             where institution_id=v_batch.institution_id and student_id=v_student_id and guardian_id=v_guardian_id
-              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'))
+              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'))
                 or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'))
                 or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'))
                 or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes')))) then
@@ -512,36 +516,38 @@ begin
             where mr.membership_id=v_membership_id and mr.institution_id=v_batch.institution_id
               and r.key=v_assignment_type) then
             v_state:='failed'; v_error:='staff_membership_role_mismatch';
-          elsif nullif(v_row.payload->>'ends_on','') is not null
-            and (nullif(v_row.payload->>'ends_on','')::date < coalesce(nullif(v_row.payload->>'starts_on','')::date,current_date)) then
-            v_state:='failed'; v_error:='staff_assignment_end_before_start';
           else
-            select id,starts_on,ends_on into v_target,v_existing_assignment_starts,v_existing_assignment_ends
-              from public.staff_assignments
-              where institution_id=v_batch.institution_id and membership_id=v_membership_id
-                and assignment_type=v_assignment_type and division_id is not distinct from v_division_id
-                and course_subject_id is not distinct from v_course_subject_id
-              order by created_at desc limit 1;
-            if v_target is null then
-              insert into public.staff_assignments(institution_id,membership_id,assignment_type,
-                division_id,course_subject_id,starts_on,ends_on)
-              values(v_batch.institution_id,v_membership_id,v_assignment_type,v_division_id,v_course_subject_id,
-                coalesce(nullif(v_row.payload->>'starts_on','')::date,current_date),
-                nullif(v_row.payload->>'ends_on','')::date)
-              returning id into v_target;
-            elsif v_existing_assignment_starts is distinct from coalesce(nullif(v_row.payload->>'starts_on','')::date,current_date)
-              or v_existing_assignment_ends is distinct from nullif(v_row.payload->>'ends_on','')::date then
-              v_state:='failed'; v_error:='existing_staff_assignment_date_conflict';
-            end if;
-            if v_state='applied' then
-              insert into public.edunexa_local_import_mappings(batch_id,dataset,source_key,target_type,target_id)
-              values(p_batch_id,p_dataset,v_row.source_key,'staff_assignment',v_target)
-              on conflict(batch_id,dataset,source_key) do update set target_id=excluded.target_id,target_type=excluded.target_type;
-              insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
-              values(v_batch.institution_id,v_actor_user_id,'institution.local_import.staff_assignment_approved',
-                'staff_assignment',v_target::text,
-                jsonb_build_object('batch_id',p_batch_id,'dataset',p_dataset,'source_key',v_row.source_key,
-                  'assignment_type',v_assignment_type,'approval_reason',btrim(p_approval_reason)));
+            if nullif(v_row.payload->>'ends_on','') is not null
+              and nullif(v_row.payload->>'ends_on','')::date < coalesce(nullif(v_row.payload->>'starts_on','')::date,current_date) then
+              v_state:='failed'; v_error:='staff_assignment_end_before_start';
+            else
+              select id,starts_on,ends_on into v_target,v_existing_assignment_starts,v_existing_assignment_ends
+                from public.staff_assignments
+                where institution_id=v_batch.institution_id and membership_id=v_membership_id
+                  and assignment_type=v_assignment_type and division_id is not distinct from v_division_id
+                  and course_subject_id is not distinct from v_course_subject_id
+                order by created_at desc limit 1;
+              if v_target is null then
+                insert into public.staff_assignments(institution_id,membership_id,assignment_type,
+                  division_id,course_subject_id,starts_on,ends_on)
+                values(v_batch.institution_id,v_membership_id,v_assignment_type,v_division_id,v_course_subject_id,
+                  coalesce(nullif(v_row.payload->>'starts_on','')::date,current_date),
+                  nullif(v_row.payload->>'ends_on','')::date)
+                returning id into v_target;
+              elsif v_existing_assignment_starts is distinct from coalesce(nullif(v_row.payload->>'starts_on','')::date,current_date)
+                or v_existing_assignment_ends is distinct from nullif(v_row.payload->>'ends_on','')::date then
+                v_state:='failed'; v_error:='existing_staff_assignment_date_conflict';
+              end if;
+              if v_state='applied' then
+                insert into public.edunexa_local_import_mappings(batch_id,dataset,source_key,target_type,target_id)
+                values(p_batch_id,p_dataset,v_row.source_key,'staff_assignment',v_target)
+                on conflict(batch_id,dataset,source_key) do update set target_id=excluded.target_id,target_type=excluded.target_type;
+                insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
+                values(v_batch.institution_id,v_actor_user_id,'institution.local_import.staff_assignment_approved',
+                  'staff_assignment',v_target::text,
+                  jsonb_build_object('batch_id',p_batch_id,'dataset',p_dataset,'source_key',v_row.source_key,
+                    'assignment_type',v_assignment_type,'approval_reason',btrim(p_approval_reason)));
+              end if;
             end if;
           end if;
         end if;
@@ -898,10 +904,10 @@ begin
         end if;
       elsif p_dataset='vinculos_tutor_alumno' then
         select target_id into v_student_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='alumnos' and source_key=upper(btrim(v_row.payload->>'student_external_id'))
+          where batch_id=p_batch_id and dataset='alumnos' and source_key=btrim(v_row.payload->>'student_external_id')
             and target_type in ('alumnos','student');
         select target_id into v_guardian_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='tutores' and source_key=upper(btrim(v_row.payload->>'guardian_external_id'))
+          where batch_id=p_batch_id and dataset='tutores' and source_key=btrim(v_row.payload->>'guardian_external_id')
             and target_type='guardian';
         if v_student_id is null or v_guardian_id is null then
           v_state:='deferred'; v_error:='student_or_guardian_mapping_missing';
@@ -911,16 +917,16 @@ begin
             insert into public.student_guardians(institution_id,student_id,guardian_id,is_primary,
               can_view_grades,can_view_attendance,can_authorize)
             values(v_batch.institution_id,v_student_id,v_guardian_id,
-              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'),
-              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'),
-              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'),
-              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes'));
+              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'),
+              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'),
+              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'),
+              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí'));
           elsif exists(select 1 from public.student_guardians
             where institution_id=v_batch.institution_id and student_id=v_student_id and guardian_id=v_guardian_id
-              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'))
-                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'))
-                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'))
-                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes')))) then
+              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'))
+                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'))
+                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'))
+                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí')))) then
             raise exception using errcode='23505',message='existing_student_guardian_link_conflict';
           end if;
           v_target:=v_student_id;
@@ -936,7 +942,7 @@ begin
       elsif p_dataset='asignaciones_personal_propuesta' then
         v_course_id:=null; v_division_id:=null; v_course_subject_id:=null;
         select target_id into v_membership_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='personal_institucional' and source_key=upper(btrim(v_row.payload->>'staff_external_id'))
+          where batch_id=p_batch_id and dataset='personal_institucional' and source_key=btrim(v_row.payload->>'staff_external_id')
             and target_type='membership';
         v_assignment_type:=lower(nullif(btrim(v_row.payload->>'assignment_type'),''));
         v_assignment_type:=case v_assignment_type
@@ -952,7 +958,7 @@ begin
             select c.id into v_course_id from public.edunexa_local_import_mappings im
               join public.courses c on c.id=im.target_id and c.institution_id=v_batch.institution_id
               where im.batch_id=p_batch_id and im.dataset='cursos'
-                and im.source_key=upper(btrim(v_row.payload->>'course_code')) and im.target_type='cursos';
+                and im.source_key=btrim(v_row.payload->>'course_code') and im.target_type='cursos';
           else
             select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course_id
               from public.courses c
@@ -1047,25 +1053,20 @@ grant execute on function public.edunexa_local_import_apply_identity_dataset(uui
               when 'administrador' then 'institution_admin'
               when 'rector' then 'director' when 'vicerrector' then 'director'
               when 'secretary' then 'director' when 'secretaria' then 'director'
-              when 'director_proyectos' then 'director' when 'director de proyectos' then 'director'
-              when 'director_deportes' then 'director' when 'director de deportes' then 'director'
-              when 'representante_legal' then 'director' when 'representante legal' then 'director' when 'pedagoga' then 'director'
+              when 'director_proyectos' then 'director' when 'director_deportes' then 'director'
+              when 'representante_legal' then 'director' when 'pedagoga' then 'director'
               else v_role_key end;
             if v_director_subprofile is null then
               v_director_subprofile:=case lower(coalesce(v_row.payload->>'role_key',v_row.payload->>'role',v_row.payload->>'rol',''))
                 when 'rector' then 'rector' when 'vicerrector' then 'vicerrector'
                 when 'secretary' then 'secretaria' when 'secretaria' then 'secretaria'
-                when 'director_proyectos' then 'director_proyectos' when 'director de proyectos' then 'director_proyectos'
-                when 'director_deportes' then 'director_deportes' when 'director de deportes' then 'director_deportes'
-                when 'representante_legal' then 'representante_legal' when 'representante legal' then 'representante_legal'
-                when 'pedagoga' then 'pedagoga'
+                when 'director_proyectos' then 'director_proyectos' when 'director_deportes' then 'director_deportes'
+                when 'representante_legal' then 'representante_legal' when 'pedagoga' then 'pedagoga'
                 else null end;
             end if;
           end if;
-          if v_role_key is null or v_role_key not in ('teacher','prefect','director','administrative','institution_admin') then
+          if v_role_key is null or v_role_key not in ('teacher','prefect','director','administrative','institution_admin','guardian') then
             v_state:='failed'; v_error:='unsupported_or_missing_institution_role_key';
-          elsif v_role_key<>'director' and v_director_subprofile is not null then
-            v_state:='failed'; v_error:='director_subprofile_requires_director_role';
           else
             select id into v_existing from public.memberships
               where institution_id=v_batch.institution_id and user_id=v_user_id;
@@ -1134,10 +1135,10 @@ grant execute on function public.edunexa_local_import_apply_identity_dataset(uui
         end if;
       elsif p_dataset='vinculos_tutor_alumno' then
         select target_id into v_student_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='alumnos' and source_key=upper(btrim(v_row.payload->>'student_external_id'))
+          where batch_id=p_batch_id and dataset='alumnos' and source_key=btrim(v_row.payload->>'student_external_id')
             and target_type in ('alumnos','student');
         select target_id into v_guardian_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='tutores' and source_key=upper(btrim(v_row.payload->>'guardian_external_id'))
+          where batch_id=p_batch_id and dataset='tutores' and source_key=btrim(v_row.payload->>'guardian_external_id')
             and target_type='guardian';
         if v_student_id is null or v_guardian_id is null then
           v_state:='deferred'; v_error:='student_or_guardian_mapping_missing';
@@ -1147,16 +1148,16 @@ grant execute on function public.edunexa_local_import_apply_identity_dataset(uui
             insert into public.student_guardians(institution_id,student_id,guardian_id,is_primary,
               can_view_grades,can_view_attendance,can_authorize)
             values(v_batch.institution_id,v_student_id,v_guardian_id,
-              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'),
-              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'),
-              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'),
-              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes'));
+              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'),
+              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'),
+              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'),
+              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí'));
           elsif exists(select 1 from public.student_guardians
             where institution_id=v_batch.institution_id and student_id=v_student_id and guardian_id=v_guardian_id
-              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'))
-                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'))
-                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'))
-                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes')))) then
+              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'))
+                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'))
+                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'))
+                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí')))) then
             raise exception using errcode='23505',message='existing_student_guardian_link_conflict';
           end if;
           v_target:=v_student_id;
@@ -1172,7 +1173,7 @@ grant execute on function public.edunexa_local_import_apply_identity_dataset(uui
       elsif p_dataset='asignaciones_personal_propuesta' then
         v_course_id:=null; v_division_id:=null; v_course_subject_id:=null;
         select target_id into v_membership_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='personal_institucional' and source_key=upper(btrim(v_row.payload->>'staff_external_id'))
+          where batch_id=p_batch_id and dataset='personal_institucional' and source_key=btrim(v_row.payload->>'staff_external_id')
             and target_type='membership';
         v_assignment_type:=lower(nullif(btrim(v_row.payload->>'assignment_type'),''));
         v_assignment_type:=case v_assignment_type
@@ -1188,7 +1189,7 @@ grant execute on function public.edunexa_local_import_apply_identity_dataset(uui
             select c.id into v_course_id from public.edunexa_local_import_mappings im
               join public.courses c on c.id=im.target_id and c.institution_id=v_batch.institution_id
               where im.batch_id=p_batch_id and im.dataset='cursos'
-                and im.source_key=upper(btrim(v_row.payload->>'course_code')) and im.target_type='cursos';
+                and im.source_key=btrim(v_row.payload->>'course_code') and im.target_type='cursos';
           else
             select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course_id
               from public.courses c
@@ -1198,21 +1199,18 @@ grant execute on function public.edunexa_local_import_apply_identity_dataset(uui
                 and c.grade_number=nullif(v_row.payload->>'course_grade_number','')::integer;
           end if;
           if nullif(btrim(v_row.payload->>'division_code'),'') is not null and v_course_id is not null then
-            v_division_key:=encode(extensions.digest(convert_to(
-              jsonb_build_array(upper(btrim(v_row.payload->>'course_code')),btrim(v_row.payload->>'academic_year'),upper(btrim(v_row.payload->>'division_code')))::text,'UTF8'),'sha256'),'hex');
-            select d.id into v_division_id from public.edunexa_local_import_mappings im
-              join public.divisions d on d.id=im.target_id and d.institution_id=v_batch.institution_id
-              where im.batch_id=p_batch_id and im.dataset='divisiones'
-                and im.source_key=v_division_key and im.target_type='divisiones' and d.course_id=v_course_id;
+            select case when count(*)=1 then (array_agg(d.id))[1] else null end into v_division_id
+              from public.divisions d
+              join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
+              where d.institution_id=v_batch.institution_id and d.course_id=v_course_id
+                and ay.name=btrim(v_row.payload->>'academic_year')
+                and lower(d.name)=lower(right(btrim(v_row.payload->>'division_code'),1));
           end if;
           if nullif(btrim(v_row.payload->>'subject_code'),'') is not null and v_course_id is not null then
-            v_course_subject_key:=encode(extensions.digest(convert_to(
-              jsonb_build_array(upper(btrim(v_row.payload->>'course_code')),upper(btrim(v_row.payload->>'subject_code')))::text,'UTF8'),'sha256'),'hex');
-            select cs.id into v_course_subject_id from public.edunexa_local_import_mappings im
-              join public.course_subjects cs on cs.id=im.target_id and cs.institution_id=v_batch.institution_id
-              where im.batch_id=p_batch_id and im.dataset='materias_por_curso'
-                and im.source_key=v_course_subject_key and im.target_type='materias_por_curso'
-                and cs.course_id=v_course_id;
+            select cs.id into v_course_subject_id from public.course_subjects cs
+              join public.subjects s on s.id=cs.subject_id and s.institution_id=cs.institution_id
+              where cs.institution_id=v_batch.institution_id and cs.course_id=v_course_id
+                and upper(s.code)=upper(v_row.payload->>'subject_code');
           end if;
           if ((nullif(v_row.payload->>'course_code','') is not null or nullif(v_row.payload->>'course_grade_number','') is not null)
                 and v_course_id is null)
@@ -1604,10 +1602,10 @@ begin
         end if;
       elsif p_dataset='vinculos_tutor_alumno' then
         select target_id into v_student_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='alumnos' and source_key=upper(btrim(v_row.payload->>'student_external_id'))
+          where batch_id=p_batch_id and dataset='alumnos' and source_key=btrim(v_row.payload->>'student_external_id')
             and target_type in ('alumnos','student');
         select target_id into v_guardian_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='tutores' and source_key=upper(btrim(v_row.payload->>'guardian_external_id'))
+          where batch_id=p_batch_id and dataset='tutores' and source_key=btrim(v_row.payload->>'guardian_external_id')
             and target_type='guardian';
         if v_student_id is null or v_guardian_id is null then
           v_state:='deferred'; v_error:='student_or_guardian_mapping_missing';
@@ -1617,16 +1615,16 @@ begin
             insert into public.student_guardians(institution_id,student_id,guardian_id,is_primary,
               can_view_grades,can_view_attendance,can_authorize)
             values(v_batch.institution_id,v_student_id,v_guardian_id,
-              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'),
-              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'),
-              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'),
-              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes'));
+              lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'),
+              lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'),
+              lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'),
+              lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí'));
           elsif exists(select 1 from public.student_guardians
             where institution_id=v_batch.institution_id and student_id=v_student_id and guardian_id=v_guardian_id
-              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí','yes'))
-                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí','yes'))
-                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí','yes'))
-                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí','yes')))) then
+              and (is_primary is distinct from (lower(coalesce(v_row.payload->>'is_primary','false')) in ('true','1','si','sí'))
+                or can_view_grades is distinct from (lower(coalesce(v_row.payload->>'can_view_grades','true')) in ('true','1','si','sí'))
+                or can_view_attendance is distinct from (lower(coalesce(v_row.payload->>'can_view_attendance','true')) in ('true','1','si','sí'))
+                or can_authorize is distinct from (lower(coalesce(v_row.payload->>'can_authorize','false')) in ('true','1','si','sí')))) then
             raise exception using errcode='23505',message='existing_student_guardian_link_conflict';
           end if;
           v_target:=v_student_id;
@@ -1642,7 +1640,7 @@ begin
       elsif p_dataset='asignaciones_personal_propuesta' then
         v_course_id:=null; v_division_id:=null; v_course_subject_id:=null;
         select target_id into v_membership_id from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='personal_institucional' and source_key=upper(btrim(v_row.payload->>'staff_external_id'))
+          where batch_id=p_batch_id and dataset='personal_institucional' and source_key=btrim(v_row.payload->>'staff_external_id')
             and target_type='membership';
         v_assignment_type:=lower(nullif(btrim(v_row.payload->>'assignment_type'),''));
         v_assignment_type:=case v_assignment_type
@@ -1658,7 +1656,7 @@ begin
             select c.id into v_course_id from public.edunexa_local_import_mappings im
               join public.courses c on c.id=im.target_id and c.institution_id=v_batch.institution_id
               where im.batch_id=p_batch_id and im.dataset='cursos'
-                and im.source_key=upper(btrim(v_row.payload->>'course_code')) and im.target_type='cursos';
+                and im.source_key=btrim(v_row.payload->>'course_code') and im.target_type='cursos';
           else
             select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course_id
               from public.courses c
