@@ -209,6 +209,8 @@ declare
   v_course_id uuid;
   v_subject_id uuid;
   v_role_key text;
+  v_director_subprofile text;
+  v_existing_subprofile text;
   v_assignment_type text;
   v_key text;
   v_existing uuid;
@@ -275,12 +277,26 @@ begin
           if p_dataset='tutores' then v_role_key:='guardian';
           else
             v_role_key:=lower(nullif(btrim(coalesce(v_row.payload->>'role_key',v_row.payload->>'role',v_row.payload->>'rol')),''));
+            v_director_subprofile:=lower(nullif(btrim(v_row.payload->>'director_subprofile'),''));
             v_role_key:=case v_role_key
               when 'docente' then 'teacher' when 'preceptor' then 'prefect'
               when 'directivo' then 'director' when 'administrativo' then 'administrative'
+              when 'administrador' then 'institution_admin'
+              when 'rector' then 'director' when 'vicerrector' then 'director'
+              when 'secretary' then 'director' when 'secretaria' then 'director'
+              when 'director_proyectos' then 'director' when 'director_deportes' then 'director'
+              when 'representante_legal' then 'director' when 'pedagoga' then 'director'
               else v_role_key end;
+            if v_director_subprofile is null then
+              v_director_subprofile:=case lower(coalesce(v_row.payload->>'role_key',v_row.payload->>'role',v_row.payload->>'rol',''))
+                when 'rector' then 'rector' when 'vicerrector' then 'vicerrector'
+                when 'secretary' then 'secretaria' when 'secretaria' then 'secretaria'
+                when 'director_proyectos' then 'director_proyectos' when 'director_deportes' then 'director_deportes'
+                when 'representante_legal' then 'representante_legal' when 'pedagoga' then 'pedagoga'
+                else null end;
+            end if;
           end if;
-          if v_role_key is null or v_role_key not in ('teacher','prefect','director','administrative','guardian') then
+          if v_role_key is null or v_role_key not in ('teacher','prefect','director','administrative','institution_admin','guardian') then
             v_state:='failed'; v_error:='unsupported_or_missing_institution_role_key';
           else
             select id into v_existing from public.memberships
@@ -289,12 +305,32 @@ begin
               v_state:='failed'; v_error:='auth_user_has_membership_in_another_institution';
             else
               if v_existing is null then
-                insert into public.memberships(institution_id,user_id,status)
-                values(v_batch.institution_id,v_user_id,'active') returning id into v_membership_id;
+                if v_role_key='director' and v_director_subprofile is not null
+                  and v_director_subprofile not in ('rector','vicerrector','secretaria','director_proyectos','director_deportes','representante_legal','pedagoga') then
+                  raise exception using errcode='22023',message='invalid_director_subprofile';
+                end if;
+                insert into public.memberships(institution_id,user_id,status,director_subprofile)
+                values(v_batch.institution_id,v_user_id,'active',
+                  case when v_role_key='director' then v_director_subprofile else null end)
+                returning id into v_membership_id;
               else
                 v_membership_id:=v_existing;
                 if not exists(select 1 from public.memberships where id=v_existing and status='active') then
                   v_state:='deferred'; v_error:='existing_membership_not_active_requires_review';
+                end if;
+              end if;
+              if v_state='applied' and v_role_key='director' and v_director_subprofile is not null then
+                if v_director_subprofile not in ('rector','vicerrector','secretaria','director_proyectos','director_deportes','representante_legal','pedagoga') then
+                  v_state:='failed'; v_error:='invalid_director_subprofile';
+                else
+                  select director_subprofile into v_existing_subprofile from public.memberships
+                    where id=v_membership_id and institution_id=v_batch.institution_id;
+                  if v_existing_subprofile is not null and v_existing_subprofile<>v_director_subprofile then
+                    v_state:='failed'; v_error:='director_subprofile_conflict';
+                  else
+                    update public.memberships set director_subprofile=coalesce(director_subprofile,v_director_subprofile)
+                      where id=v_membership_id and institution_id=v_batch.institution_id;
+                  end if;
                 end if;
               end if;
               if v_state='applied' then
