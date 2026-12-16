@@ -69,7 +69,7 @@ export function validateDatasetCsv(source, spec) {
       const values=fields.map(field=>record[field]??"");
       // El conjunto compuesto de asignaciones admite destinos opcionales, pero no una clave ambigua.
       if(values.some(value=>!value)&&spec.name!=="asignaciones_personal_propuesta")continue;
-      const key=JSON.stringify(values.map(value=>value.normalize("NFKC").trim().toLocaleUpperCase("en")));
+      const key=JSON.stringify(values.map(value=>value ? value.normalize("NFKC").trim().toLocaleUpperCase("en") : null));
       const bucket=seen.get(fields.join("+"));
       if(bucket.has(key))throw new Error(spec.file+": clave duplicada ("+fields.join(", ")+") en fila "+rowNumber+".");
       bucket.add(key);

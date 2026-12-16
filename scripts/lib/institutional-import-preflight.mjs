@@ -100,12 +100,17 @@ export function validateInstitutionalPackage(datasets) {
   const expectedPeople=new Map();
   for(const [type,rows] of [
     ["alumno",datasets.alumnos],["personal",datasets.personal_institucional],["tutor",datasets.tutores],
-  ]) for(const row of rows) expectedPeople.set(norm(row.external_id),{type,row});
+  ]) for(const row of rows) {
+    const id=norm(row.external_id);
+    if(expectedPeople.has(id)) throw new Error("external_id duplicado entre datasets de personas: "+id+".");
+    expectedPeople.set(id,{type,row});
+  }
   const summary=new Map(datasets.personas_resumen.map(row=>[norm(row.external_id),row]));
   for(let i=0;i<datasets.personas_resumen.length;i++){
     const r=datasets.personas_resumen[i], expected=expectedPeople.get(norm(r.external_id));
     if(!expected)fail("personas_resumen.csv",rowNo(i),"external_id no pertenece a alumnos, personal ni tutores");
-    if(norm(r.tipo)!==norm(expected.type))fail("personas_resumen.csv",rowNo(i),"tipo no coincide; esperado "+expected.type);
+    const typeAliases={alumno:new Set(["ALUMNO","ALUMNOS","STUDENT"]),personal:new Set(["PERSONAL","STAFF","EMPLEADO","EMPLEADOS"]),tutor:new Set(["TUTOR","TUTORES","GUARDIAN"])};
+    if(!typeAliases[expected.type].has(norm(r.tipo)))fail("personas_resumen.csv",rowNo(i),"tipo no coincide; esperado "+expected.type);
     if(norm(r.first_name)!==norm(expected.row.first_name)||norm(r.last_name)!==norm(expected.row.last_name))
       fail("personas_resumen.csv",rowNo(i),"nombre no coincide con el dataset de origen");
   }

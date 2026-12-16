@@ -51,6 +51,10 @@ begin
        <> (p_manifest->>'total_rows')::integer then
     raise exception using errcode='22023', message='incomplete_local_import_manifest';
   end if;
+  insert into public.edunexa_local_import_batches(
+    id,institution_id,package_sha256,process_version
+  ) values (p_batch_id,p_institution_id,p_package_sha256,p_process_version)
+  on conflict (id) do nothing;
   select b.package_manifest into v_existing
     from public.edunexa_local_import_batches b
     where b.id=p_batch_id and b.institution_id=p_institution_id
@@ -96,11 +100,20 @@ begin
   ) then
     raise exception using errcode='55000', message='local_import_stage_payload_immutable';
   end if;
-  if exists (
-    select 1 from public.edunexa_local_import_batches b
-    where b.id=v_batch_id and b.status <> 'staging'
-  ) then
-    raise exception using errcode='55000', message='local_import_batch_is_immutable';
+  if tg_op in ('INSERT','DELETE') or (tg_op='UPDATE' and (
+    new.batch_id is distinct from old.batch_id
+    or new.institution_id is distinct from old.institution_id
+    or new.dataset is distinct from old.dataset
+    or new.source_key is distinct from old.source_key
+    or new.payload_sha256 is distinct from old.payload_sha256
+    or new.payload is distinct from old.payload
+  )) then
+    if exists (
+      select 1 from public.edunexa_local_import_batches b
+      where b.id=v_batch_id and b.status <> 'staging'
+    ) then
+      raise exception using errcode='55000', message='local_import_batch_is_immutable';
+    end if;
   end if;
   if tg_op='DELETE' then return old; end if;
   return new;
