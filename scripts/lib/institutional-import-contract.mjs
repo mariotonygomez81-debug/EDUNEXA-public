@@ -61,6 +61,27 @@ export function validateDatasetCsv(source, spec) {
   if(unknown.length)throw new Error(spec.file+": encabezados no reconocidos: "+unknown.join(", ")+".");
   const missing=spec.required.filter(h=>!headers.includes(h));
   if(missing.length)throw new Error(spec.file+": faltan encabezados obligatorios: "+missing.join(", ")+".");
+  const canonicalKeyFields={
+    ciclos_lectivos:["academic_year"],
+    sedes:["campus_code"],
+    niveles:["level_code"],
+    cursos:["course_code","level_code"],
+    materias:["subject_code"],
+    divisiones:["division_code","course_code","course_level_code","academic_year","campus_code"],
+    materias_por_curso:["course_code","course_level_code","subject_code"],
+    periodos_calificacion_propuesta:["academic_year"],
+    alumnos:["external_id","student_number","course_code","course_level_code","division_code","academic_year"],
+    personal_institucional:["external_id"],
+    tutores:["external_id"],
+    vinculos_tutor_alumno:["guardian_external_id","student_external_id"],
+    asignaciones_personal_propuesta:["staff_external_id","course_code","division_code","subject_code","course_level_code","academic_year"],
+    personas_resumen:["external_id"],
+  };
+  for(const record of records){
+    for(const field of canonicalKeyFields[spec.name]??[]){
+      if(record[field])record[field]=record[field].normalize("NFKC").trim().toLocaleUpperCase("en");
+    }
+  }
   if(spec.name==="asignaciones_personal_propuesta"){
     const aliases={docente:"teacher",preceptor:"prefect",directivo:"director",administrativo:"administrative"};
     for(const record of records){
