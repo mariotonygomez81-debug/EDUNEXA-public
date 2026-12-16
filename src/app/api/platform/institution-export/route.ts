@@ -125,7 +125,8 @@ export async function POST(request: Request) {
   const modules=Array.isArray(body.modules)?body.modules:[];
   const action=body.action;
   if(!validUuid(institutionId)||!validUuid(academicYearId)||modules.length<1||modules.length>2
-    ||modules.some(module=>!isModule(module))||(action!=="preview"&&action!=="download")) {
+    ||modules.some(module=>!isModule(module))||new Set(modules).size!==modules.length
+    ||(action!=="preview"&&action!=="download")) {
     return json({error:"Institución, ciclo lectivo, módulos y operación son obligatorios."},400);
   }
   const selected=modules as ExportModule[];
@@ -133,14 +134,35 @@ export async function POST(request: Request) {
     p_institution_id:institutionId,p_academic_year_id:academicYearId,p_modules:selected,
   });
   if(preview.error) return rpcErrorResponse(preview.error);
-  if(action==="preview") return json({preview:preview.data});
+  if(!isObject(preview.data)||!isObject(preview.data.modules)) {
+    return json({error:"La vista previa devolvió un formato inesperado."},503);
+  }
+  const previewCounts: Record<string,number>={};
+  for(const module of selected) {
+    const item=preview.data.modules[module];
+    if(!isObject(item)||!Number.isSafeInteger(item.count)||Number(item.count)<0||item.available!==true) {
+      return json({error:"No se pudo validar el recuento de los conjuntos seleccionados."},503);
+    }
+    previewCounts[module]=Number(item.count);
+  }
+  const previewTotal=Object.values(previewCounts).reduce((sum,count)=>sum+count,0);
+  const withinLimit=previewTotal<=MAX_TOTAL_ROWS;
+  if(action==="preview") return json({
+    preview:{...preview.data,total_records:previewTotal,within_limit:withinLimit,
+      limit:MAX_TOTAL_ROWS},
+  });
+  if(!withinLimit) return json({error:"La exportación supera el límite total de 250.000 registros del paquete."},413);
 
   try {
-    const exported: Record<string,Row[]>={}; const counts: Record<string,number>={};
+    const counts: Record<string,number>={};
     const files: Array<{name:string;data:Buffer}>=[];
+    let totalRows=0;
     for(const module of selected) {
       const rows=await loadModule(auth.supabase,institutionId,academicYearId,module);
-      exported[module]=rows; counts[module]=rows.length;
+      counts[module]=rows.length;
+      totalRows+=rows.length;
+      if(totalRows>MAX_TOTAL_ROWS) throw new Error("export_limit_exceeded");
+      if(rows.length!==previewCounts[module]) throw new Error("export_count_mismatch");
       const csvText=csv(rows,MODULE_COLUMNS[module]);
       const csvBuffer=Buffer.from(csvText,"utf8");
       files.push({name:`${module}.csv`,data:csvBuffer});
