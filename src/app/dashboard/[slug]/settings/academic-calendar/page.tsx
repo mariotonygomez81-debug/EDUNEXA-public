@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, CalendarDays, Plus } from "lucide-react";
 import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
-import { createAcademicYear, createGradingPeriod } from "./actions";
+import { createAcademicYear, createGradingPeriod, updateAcademicYear, updateGradingPeriod } from "./actions";
 
 type Year = { id: string; name: string; starts_on: string; ends_on: string; status: string };
 type Period = { id: string; academic_year_id: string; name: string; starts_on: string; ends_on: string; sort_order: number; status: "open" | "closed" };
@@ -13,10 +13,10 @@ export default async function AcademicCalendarPage({
   params, searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ error?: string; created?: string }>;
+  searchParams: Promise<{ error?: string; created?: string; updated?: string }>;
 }) {
   const { slug } = await params;
-  const { error, created } = await searchParams;
+  const { error, created, updated } = await searchParams;
   const { supabase, institution, membership, permissions, isSuperadminWorkspace } =
     await requireInstitutionActionContext(slug, "institution.manage");
   if (!isSuperadminWorkspace) {
@@ -49,7 +49,7 @@ export default async function AcademicCalendarPage({
             <p className="mt-1 text-sm text-slate-500">{institution.display_name} · Ciclos lectivos y períodos de calificación</p>
           </div></div>
         </header>
-        {created && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{created === "year" ? "El ciclo lectivo se creó." : "El período de calificación se creó."}</div>}
+        {(created || updated) && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{updated ? (updated === "year" ? "El ciclo lectivo se actualizó." : "El período de calificación se actualizó.") : (created === "year" ? "El ciclo lectivo se creó." : "El período de calificación se creó.")}</div>}
         {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
           {error === "year_overlap" ? "Las fechas del ciclo se superponen con otro ciclo." : error === "active_year_exists" ? "Ya existe un ciclo lectivo activo." : error === "period_overlap" ? "Las fechas se superponen con otro período del mismo ciclo." : error === "period_range" ? "El período debe quedar dentro de las fechas del ciclo lectivo." : "No se pudo guardar. Revisá los datos y los permisos."}
         </div>}
@@ -95,7 +95,8 @@ export default async function AcademicCalendarPage({
           <div className="divide-y divide-slate-100">
             {years.map((year) => <div key={year.id} className="p-5">
               <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">{year.name}</h3><p className="mt-1 text-sm text-slate-500">{year.starts_on} – {year.ends_on}</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium">{yearStatus[year.status] ?? year.status}</span></div>
-              <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{periods.filter((period) => period.academic_year_id === year.id).map((period) => <div key={period.id} className="rounded-lg border border-slate-200 p-3"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{period.name}</p><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${period.status === "closed" ? "bg-slate-100 text-slate-600" : "bg-emerald-50 text-emerald-700"}`}>{period.status === "closed" ? "Cerrado" : "Abierto"}</span></div><p className="mt-1 text-xs text-slate-500">{period.starts_on} – {period.ends_on}</p></div>)}</div>
+              {canEditCalendar && <details className="mt-3 rounded-lg border border-slate-200 p-3"><summary className="cursor-pointer text-sm font-semibold text-violet-800">Editar ciclo lectivo</summary><form action={updateAcademicYear} className="mt-3 grid gap-3 sm:grid-cols-2"><input type="hidden" name="slug" value={slug}/><input type="hidden" name="id" value={year.id}/><label className="text-sm">Nombre<input name="name" required minLength={2} maxLength={80} defaultValue={year.name} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"/></label><label className="text-sm">Estado<select name="status" defaultValue={year.status} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"><option value="planned">Planificado</option><option value="active">En curso</option><option value="closed">Cerrado</option></select></label><label className="text-sm">Inicio<input name="starts_on" type="date" required defaultValue={year.starts_on} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"/></label><label className="text-sm">Finalización<input name="ends_on" type="date" required defaultValue={year.ends_on} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"/></label><button className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white sm:col-span-2">Guardar cambios del ciclo</button></form></details>}
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{periods.filter((period) => period.academic_year_id === year.id).map((period) => <div key={period.id} className="rounded-lg border border-slate-200 p-3"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{period.name}</p><span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${period.status === "closed" ? "bg-slate-100 text-slate-600" : "bg-emerald-50 text-emerald-700"}`}>{period.status === "closed" ? "Cerrado" : "Abierto"}</span></div><p className="mt-1 text-xs text-slate-500">{period.starts_on} – {period.ends_on}</p>{canEditCalendar && period.status === "open" && <details className="mt-3 border-t border-slate-100 pt-2"><summary className="cursor-pointer text-xs font-semibold text-violet-800">Editar período</summary><form action={updateGradingPeriod} className="mt-2 space-y-2"><input type="hidden" name="slug" value={slug}/><input type="hidden" name="id" value={period.id}/><label className="block text-xs">Ciclo<select name="academic_year_id" defaultValue={year.id} className="mt-1 w-full rounded border border-slate-300 px-2 py-1">{years.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="block text-xs">Nombre<input name="name" required minLength={2} maxLength={80} defaultValue={period.name} className="mt-1 w-full rounded border border-slate-300 px-2 py-1"/></label><div className="grid grid-cols-2 gap-2"><label className="text-xs">Inicio<input name="starts_on" type="date" required defaultValue={period.starts_on} className="mt-1 w-full rounded border border-slate-300 px-2 py-1"/></label><label className="text-xs">Fin<input name="ends_on" type="date" required defaultValue={period.ends_on} className="mt-1 w-full rounded border border-slate-300 px-2 py-1"/></label></div><label className="block text-xs">Orden<input name="sort_order" type="number" min="0" max="100" defaultValue={period.sort_order} className="mt-1 w-full rounded border border-slate-300 px-2 py-1"/></label><button className="w-full rounded bg-violet-700 px-3 py-2 text-xs font-semibold text-white">Guardar período</button></form></details>}</div>)}</div>
             </div>)}
             {!years.length && <p className="p-8 text-center text-sm text-slate-500">Todavía no hay ciclos lectivos configurados.</p>}
           </div>
