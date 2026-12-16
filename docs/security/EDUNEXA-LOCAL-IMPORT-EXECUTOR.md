@@ -147,4 +147,12 @@ El contrato completo de encabezados obligatorios/opcionales, claves y dependenci
 
 ## Integridad P0 del staging
 
+### Corrección del ejecutor y recuperación (2026-12-16)
+
+El ejecutor ahora construye explícitamente los 14 arrays de filas validadas, ejecuta el preflight antes de cualquier RPC de escritura y calcula SHA-256 del ZIP y de cada CSV a partir de sus bytes originales. El manifiesto incluye dataset, filename exacto, hash y conteo por CSV. Si el lote determinista ya está `staged`, el ejecutor solo consulta progreso/confirma el cierre idempotente y no intenta insertar filas; si el lote está en otro estado no reabre ni altera el lote. Los lotes `staging` pueden reanudarse por las claves idempotentes.
+
+La migración `20261216210000_edunexa_local_import_p0_integration_fixes.sql` refuerza la correspondencia exacta de nombres y restringe inserciones a estado `staging`. Sigue siendo una migración versionada, **no aplicada**. No se ejecutó el ejecutor ni se hicieron pruebas.
+
+
+
 Antes de la primera RPC de escritura, el ejecutor valida referencias entre los 14 datasets y calcula el manifiesto completo. El manifiesto distingue `contract_version=1.1` de `executor_version=1.0.0` e incluye SHA-256 del ZIP y de cada CSV, conteos por archivo y total. La RPC de registro del manifiesto es idempotente y solo admite lotes en estado `staging`; el cierre coteja los 14 conteos con las filas recibidas. Una vez `staged`, el contenido fuente queda inmutable. Los ejecutores posteriores pueden actualizar el estado de procesamiento de filas, pero no el payload ni su clave de origen.
