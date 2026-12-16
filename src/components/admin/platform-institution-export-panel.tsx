@@ -80,6 +80,7 @@ export default function PlatformInstitutionExportPanel({institutions}:{instituti
       <p className="text-[11px] font-bold tracking-[0.16em] text-emerald-200">EXPORTACIÓN INSTITUCIONAL · SUPERADMINISTRADOR</p>
       <h3 className="mt-1 text-lg font-bold text-white">Exportación masiva por ciclo lectivo</h3>
       <p className="mt-1 text-sm leading-6 text-slate-400">Seleccioná una sola institución y un solo ciclo lectivo. La exportación no requiere abrir un Escritorio Remoto.</p>
+      <p className="mt-2 rounded-lg border border-amber-200/15 bg-amber-200/[0.04] px-3 py-2 text-xs leading-5 text-amber-100/80">Alcance habilitado en esta versión: asistencia de aulas virtuales (sesiones y registros). Los demás módulos no se incluyen hasta certificar su relación con el ciclo lectivo y sus campos exportables.</p>
     </div>
     <div className="grid gap-3 md:grid-cols-2">
       <label className="space-y-1.5 text-xs font-semibold text-slate-300">Institución
