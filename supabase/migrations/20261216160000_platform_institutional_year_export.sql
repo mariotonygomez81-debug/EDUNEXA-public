@@ -59,32 +59,19 @@ begin
 
   foreach v_module in array p_modules loop
     if v_module='classroom_attendance_sessions' then
-      select jsonb_build_object('count',count(*),'available',true)
+      select v_counts || jsonb_build_object(v_module,jsonb_build_object('count',count(*),'available',true))
       into v_counts
       from public.classroom_attendance_sessions s
       join public.divisions d on d.id=s.division_id and d.institution_id=s.institution_id
       where s.institution_id=p_institution_id and d.academic_year_id=p_academic_year_id;
-    elsif v_module='classroom_attendance_records' then
-      select jsonb_build_object('count',count(*),'available',true)
+    else
+      select v_counts || jsonb_build_object(v_module,jsonb_build_object('count',count(*),'available',true))
       into v_counts
       from public.classroom_attendance_records r
       join public.classroom_attendance_sessions s on s.id=r.session_id and s.institution_id=r.institution_id
       join public.divisions d on d.id=s.division_id and d.institution_id=s.institution_id
       where r.institution_id=p_institution_id and d.academic_year_id=p_academic_year_id;
     end if;
-    v_counts := v_counts || jsonb_build_object(v_module,
-      case when v_module='classroom_attendance_sessions' then
-        (select jsonb_build_object('count',count(*),'available',true)
-         from public.classroom_attendance_sessions s
-         join public.divisions d on d.id=s.division_id and d.institution_id=s.institution_id
-         where s.institution_id=p_institution_id and d.academic_year_id=p_academic_year_id)
-      else
-        (select jsonb_build_object('count',count(*),'available',true)
-         from public.classroom_attendance_records r
-         join public.classroom_attendance_sessions s on s.id=r.session_id and s.institution_id=r.institution_id
-         join public.divisions d on d.id=s.division_id and d.institution_id=s.institution_id
-         where r.institution_id=p_institution_id and d.academic_year_id=p_academic_year_id)
-      end);
   end loop;
 
   return jsonb_build_object(
