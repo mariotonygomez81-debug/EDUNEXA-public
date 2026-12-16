@@ -56,7 +56,7 @@ Después de corregir una causa de error, las filas fallidas requieren una orden 
 node scripts/apply-staged-academic-local.mjs <batch-uuid> --retry-failed
 ```
 
-Los lotes usan un cursor por ID para reanudar sin repetir filas ya aplicadas. Las filas diferidas se reintentan una vez al final del proceso. No ejecutar con credenciales o URL de Supabase alojado.
+Los lotes usan un cursor por ID para reanudar sin repetir filas ya aplicadas. Los códigos académicos externos se registran también en `edunexa_local_import_entity_registry` por institución para impedir que un lote posterior reasigne el mismo código a otra entidad o cambie su payload sin revisión. Las filas diferidas se reintentan una vez al final del proceso. No ejecutar con credenciales o URL de Supabase alojado.
 
 
 ## Etapa institucional auditada: matrículas, identidades y relaciones
@@ -110,7 +110,7 @@ La RPC \`edunexa_local_import_apply_identity_dataset\` procesa cada conjunto de 
 - \`vinculos_tutor_alumno\`: exige mappings previos de alumno y tutor; crea \`student_guardians\` y no altera un vínculo existente con permisos distintos.
 - \`asignaciones_personal_propuesta\`: exige membership activo, rol coincidente y destinos académicos resueltos; no asigna a una persona a una estructura de otra institución.
 
-Las filas sin Auth, actor, rol, alumno, tutor, división o materia resueltos quedan diferidas o fallidas con códigos de error. No se crean invitaciones ni se envían correos.
+Las filas sin Auth, actor, rol, alumno, tutor, división o materia resueltos quedan diferidas o fallidas con códigos de error. Las asignaciones resuelven `course_code`, división por su clave externa compuesta y materia-curso por `course_code + subject_code`; no buscan destinos por sufijos ambiguos del nombre. No se crean invitaciones ni se envían correos.
 
 ### Variables y comandos
 
@@ -138,3 +138,8 @@ Este comando no crea identidades Auth. El actor debe tener los permisos enumerad
 - Ningún componente del panel Superadministrador cambia su estado \`readOnly\`.
 - No se habilita el importador del Administrador ni se cambia su panel.
 - Las migraciones permanecen sin aplicar y no se ejecutó ninguna escritura local o remota.
+
+
+## Contrato CSV v1.1
+
+El contrato completo de encabezados obligatorios/opcionales, claves y dependencias está en `docs/security/EDUNEXA-LOCAL-IMPORT-CSV-CONTRACT-v1.1.md`. El ejecutor local y el provisionador Auth consumen `scripts/lib/institutional-import-contract.mjs`, que refleja los `required` de la UI y preflight existentes. Se valida el ZIP completo antes del primer RPC; Auth vuelve a comprobar que el hash del archivo coincida con el lote staged. `personas_resumen.csv` es solo referencia y no crea entidades.
