@@ -83,6 +83,7 @@ export function validateDatasetCsv(source, spec) {
     if(headers.includes("course_code")&&records.some(r=>r.course_code)&&!supplied.length)throw new Error(spec.file+": course_code solo se admite cuando se informan también los campos completos de matrícula.");
   }
   const validDate=(value)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
+  const validBoolean=(value)=>new Set(["true","false","1","0","si","sí","no","yes",""]).has(value.toLocaleLowerCase("es"));
   const dateRange=(row,file,index)=>{if(!validDate(row.starts_on)||!validDate(row.ends_on)||row.ends_on<=row.starts_on)throw new Error(file+": rango de fechas inválido en fila "+(index+2)+".");};
   if(spec.name==="ciclos_lectivos"){
     for(let i=0;i<rows.length;i++){
@@ -91,6 +92,14 @@ export function validateDatasetCsv(source, spec) {
     }
   }
   if(spec.name==="periodos_calificacion_propuesta")for(let i=0;i<rows.length;i++)dateRange(rows[i],spec.file,i);
+  if(spec.name==="niveles")for(let i=0;i<rows.length;i++)if(!/^\\d+$/.test(rows[i].sort_order))throw new Error(spec.file+": sort_order debe ser entero no negativo en fila "+(i+2)+".");
+  if(spec.name==="cursos")for(let i=0;i<rows.length;i++)if(!/^\\d+$/.test(rows[i].grade_number))throw new Error(spec.file+": grade_number debe ser entero no negativo en fila "+(i+2)+".");
+  if(spec.name==="sedes")for(let i=0;i<rows.length;i++)if(rows[i].is_main&&!validBoolean(rows[i].is_main))throw new Error(spec.file+": is_main no es booleano válido en fila "+(i+2)+".");
+  if(spec.name==="vinculos_tutor_alumno")for(let i=0;i<rows.length;i++)for(const field of ["is_primary","can_view_grades","can_view_attendance","can_authorize"])if(rows[i][field]&&!validBoolean(rows[i][field]))throw new Error(spec.file+": "+field+" no es booleano válido en fila "+(i+2)+".");
+  if(spec.name==="alumnos")for(let i=0;i<rows.length;i++){
+    if(rows[i].birth_date&&!validDate(rows[i].birth_date))throw new Error(spec.file+": birth_date inválida en fila "+(i+2)+".");
+    if(rows[i].enrolled_on&&!validDate(rows[i].enrolled_on))throw new Error(spec.file+": enrolled_on inválida en fila "+(i+2)+".");
+  }
   if(spec.name==="cursos"){
     const shifts=new Set(["morning","afternoon","evening","full_day","other","mañana","manana","tarde","noche","jornada completa","completa","otro"]);
     for(let i=0;i<rows.length;i++)if(rows[i].shift&&!shifts.has(rows[i].shift.toLocaleLowerCase("es")))throw new Error(spec.file+": shift no admitido en fila "+(i+2)+".");
@@ -117,6 +126,9 @@ export function validateDatasetCsv(source, spec) {
       const row=rows[i],type=aliases[row.assignment_type.toLocaleLowerCase("es")]??row.assignment_type.toLocaleLowerCase("en");
       if(!allowedTypes.has(type))throw new Error(spec.file+": assignment_type no admitido en fila "+(i+2)+".");
       if(row.division_code&&!row.academic_year)throw new Error(spec.file+": division_code requiere academic_year en fila "+(i+2)+".");
+      if(Boolean(row.course_level_code)!==Boolean(row.course_grade_number))throw new Error(spec.file+": course_level_code y course_grade_number deben informarse juntos en fila "+(i+2)+".");
+      if(row.starts_on&&!validDate(row.starts_on)||row.ends_on&&!validDate(row.ends_on))throw new Error(spec.file+": fecha de asignación inválida en fila "+(i+2)+".");
+      if(row.starts_on&&row.ends_on&&row.ends_on<row.starts_on)throw new Error(spec.file+": ends_on no puede preceder starts_on en fila "+(i+2)+".");
       if(type==="teacher"&&!row.division_code&&!row.subject_code)throw new Error(spec.file+": una asignación docente requiere división o materia en fila "+(i+2)+".");
       if(type==="prefect"&&(!row.division_code||row.subject_code))throw new Error(spec.file+": una asignación de preceptor requiere solo división en fila "+(i+2)+".");
       if(["director","administrative"].includes(type)&&row.subject_code)throw new Error(spec.file+": la asignación de Directivos/Administrativos no admite materia en fila "+(i+2)+".");
