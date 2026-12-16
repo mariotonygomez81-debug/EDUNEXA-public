@@ -10,6 +10,7 @@ import PlatformBackupsPanel from "@/components/admin/platform-backups-panel";
 import PlatformGlobalSettingsPanel from "@/components/admin/platform-global-settings-panel";
 import PlatformGlobalIdentitiesPanel from "@/components/admin/platform-global-identities-panel";
 import PlatformUserImportHistoryPanel from "@/components/admin/platform-user-import-history-panel";
+import PlatformInstitutionExportPanel from "@/components/admin/platform-institution-export-panel";
 import {
   Activity, AlertTriangle, ArrowUpRight, Bot, Building2, CheckCircle2, CircleHelp,
   ClipboardCheck, Cloud, Copy, Database, FileSpreadsheet, GitBranch, Globe2, KeyRound, Layers3,
@@ -614,6 +615,7 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
             <ToolCard title="ABM de plataformas" description="Crear, editar, activar y suspender instituciones, con historial de cambios." icon={Building2} tone="cyan" href="/dashboard/platform/institutions"/>
             <ToolCard title="Administradores de colegios" description="Asignar administradores existentes, revocar accesos y revisar responsables por institución." icon={Users} tone="violet" href="/dashboard/platform/administrators"/>
             <ToolCard title="Importación masiva de usuarios" description="Cargar CSV por institución y perfil, validar filas y enviar invitaciones con auditoría." icon={FileSpreadsheet} tone="cyan" href="#platform-user-import"/>
+            <ToolCard title="Exportación masiva por ciclo lectivo" description="Generar un ZIP de una institución y un ciclo, con vista previa, CSV y manifiesto auditado." icon={Database} tone="cyan" href="#platform-institution-export"/>
             <ToolCard title="Superadministradores" description="Solicitar y aprobar altas o revocaciones con dos responsables, ejecución controlada y registro de resultado." icon={KeyRound} tone="amber" href="/dashboard/platform/security"/>
           </div>
         </section>
@@ -656,6 +658,8 @@ export default function PlatformSuperadminConsole({ institutions, loadError }: P
         </section>
       </div>
     </section>
+
+    <PlatformInstitutionExportPanel institutions={institutions} />
 
     <div id="platform-workspace" className="scroll-mt-6"><SuperadminWorkspaceSelector institutions={institutions} /></div>
 
