@@ -396,6 +396,7 @@ begin
           on conflict(batch_id,dataset,source_key) do update set target_id=excluded.target_id,target_type=excluded.target_type;
         end if;
       elsif p_dataset='asignaciones_personal_propuesta' then
+        v_course_id:=null; v_division_id:=null; v_course_subject_id:=null;
         select target_id into v_membership_id from public.edunexa_local_import_mappings
           where batch_id=p_batch_id and dataset='personal_institucional' and source_key=btrim(v_row.payload->>'staff_external_id')
             and target_type='membership';
