@@ -64,14 +64,16 @@ begin
    else case when tg_table_name='academic_years' then 'institution.academic_year.update' else 'institution.grading_period.update' end end;
    v_payload := jsonb_build_object('before',to_jsonb(old),'after',to_jsonb(new));
  end if;
- perform private.platform_audit_append(
-   v_action,tg_table_name,new.id::text,v_institution_id,
-   case when v_is_superadmin then 'Cambio de calendario desde contexto remoto Superadministrador' else 'Cambio de calendario por administrador institucional' end,
-   'academic-calendar-'||gen_random_uuid()::text,'success',
-   jsonb_build_object('actor_user_id',(select auth.uid()),
-     'identity_mode',case when v_is_superadmin then 'global_superadmin' else 'institution_member' end,
-     'operation',lower(tg_op),'record',v_payload)
- );
+ if v_is_superadmin then
+   perform private.platform_audit_append(
+     v_action,tg_table_name,new.id::text,v_institution_id,
+     'Cambio de calendario desde contexto remoto Superadministrador',
+     'academic-calendar-'||gen_random_uuid()::text,'success',
+     jsonb_build_object('actor_user_id',(select auth.uid()),
+       'identity_mode','global_superadmin',
+       'operation',lower(tg_op),'record',v_payload)
+   );
+ end if;
  return new;
 end;
 $function$;
