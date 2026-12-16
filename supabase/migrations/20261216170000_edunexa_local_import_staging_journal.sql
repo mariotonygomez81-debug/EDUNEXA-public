@@ -144,7 +144,9 @@ begin
     if v_key is null or length(v_key)>160 then
       raise exception using errcode='22023', message='local_import_row_missing_stable_key';
     end if;
-    v_hash := encode(extensions.digest(convert_to(v_row::text,'UTF8'),'sha256'),'hex');
+    v_hash := encode(extensions.digest(convert_to(
+      coalesce((select jsonb_object_agg(e.key,e.value) from jsonb_each(v_row) e where e.value <> '""'::jsonb),'{}'::jsonb)::text,
+      'UTF8'),'sha256'),'hex');
     select s.payload_sha256 into v_existing
     from public.edunexa_local_import_stage_rows s
     where s.batch_id=p_batch_id and s.dataset=p_dataset and s.source_key=v_key;
