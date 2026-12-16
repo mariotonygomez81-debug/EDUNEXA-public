@@ -36,8 +36,7 @@ async function main(){
     fail("Uso: node scripts/apply-staged-identity-local.mjs <batch-uuid> [--retry-failed]; requiere actor membership UUID real en EDUNEXA_LOCAL_IMPORT_ACTOR_MEMBERSHIP_ID.");
 
   const client=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
-  const {data:batch,error:batchError}=await client.from("edunexa_local_import_batches")
-    .select("id,status").eq("id",batchId).maybeSingle();
+  const {data:batch,error:batchError}=await client.rpc("edunexa_local_import_batch_progress",{p_batch_id:batchId});
   if(batchError||!batch||!["staged","applying"].includes(batch.status))
     fail("El lote no existe o no está preparado en la base local.");
 
