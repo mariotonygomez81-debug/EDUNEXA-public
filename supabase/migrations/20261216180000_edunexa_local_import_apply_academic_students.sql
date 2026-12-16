@@ -188,7 +188,7 @@ begin
           join public.courses c on c.id=im.target_id and c.institution_id=v_batch.institution_id
           join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
           where im.batch_id=p_batch_id and im.dataset='cursos'
-            and im.source_key=btrim(v_payload->>'course_code') and im.target_type='cursos'
+            and im.source_key=upper(btrim(v_payload->>'course_code')) and im.target_type='cursos'
             and c.grade_number=nullif(v_payload->>'course_grade_number','')::integer
             and upper(el.code)=upper(coalesce(v_payload->>'course_level_code',''));
         if v_course is null then v_state:='deferred'; raise exception using errcode='P0001',message='division_course_code_or_reference_mismatch'; end if;
@@ -291,7 +291,7 @@ begin
           v_division:=null;
           if nullif(btrim(v_payload->>'course_code'),'') is not null then
             v_division_key:=encode(extensions.digest(convert_to(
-              jsonb_build_array(btrim(v_payload->>'course_code'),btrim(v_payload->>'academic_year'),btrim(v_payload->>'division_code'))::text,'UTF8'),'sha256'),'hex');
+              jsonb_build_array(upper(btrim(v_payload->>'course_code')),btrim(v_payload->>'academic_year'),upper(btrim(v_payload->>'division_code')))::text,'UTF8'),'sha256'),'hex');
             select d.id into v_division from public.edunexa_local_import_mappings im
               join public.divisions d on d.id=im.target_id and d.institution_id=v_batch.institution_id
               where im.batch_id=p_batch_id and im.dataset='divisiones'
