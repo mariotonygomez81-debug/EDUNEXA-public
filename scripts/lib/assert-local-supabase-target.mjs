@@ -12,7 +12,7 @@ export function assertLocalSupabaseTarget(urlText, { expectedPort = "54321" } = 
   let url;
   try { url = new URL(urlText); }
   catch { throw new Error("DESTINO RECHAZADO: URL local inválida."); }
-  const host = url.hostname.replace(/^\\[|\\]$/g, "").toLowerCase();
+  const host = url.hostname.toLowerCase();
   const loopbackLiteral = host === "127.0.0.1" || host === "::1";
   if (!loopbackLiteral || url.protocol !== "http:" || url.port !== expectedPort
       || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
