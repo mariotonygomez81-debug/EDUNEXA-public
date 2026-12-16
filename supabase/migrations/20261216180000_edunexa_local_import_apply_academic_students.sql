@@ -409,7 +409,8 @@ grant execute on function public.edunexa_local_import_guard_check() to service_r
 
 ),
   created_at timestamptz not null default now(),
-  primary key(institution_id,dataset,source_key)
+  primary key(institution_id,dataset,source_key),
+  unique(institution_id,dataset,target_id)
 );
 alter table public.edunexa_local_import_entity_registry enable row level security;
 revoke all on public.edunexa_local_import_entity_registry from public,anon,authenticated;
