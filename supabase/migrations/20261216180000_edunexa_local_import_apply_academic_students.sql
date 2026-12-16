@@ -133,12 +133,8 @@ begin
         end if;
       elsif p_dataset='cursos' then
         v_key:=nullif(btrim(v_payload->>'course_code'),'');
-        select id into v_level from public.edunexa_local_import_mappings
-          where batch_id=p_batch_id and dataset='niveles' and source_key=coalesce(v_payload->>'level_code','');
-        if v_level is null then
-          select id into v_level from public.education_levels
-            where institution_id=v_batch.institution_id and upper(code)=upper(coalesce(v_payload->>'level_code',''));
-        end if;
+        select id into v_level from public.education_levels
+          where institution_id=v_batch.institution_id and upper(code)=upper(coalesce(v_payload->>'level_code',''));
         v_grade:=nullif(v_payload->>'grade_number','')::integer;
         v_shift:=nullif(v_payload->>'shift','');
         if v_level is null or length(btrim(v_payload->>'name')) not between 2 and 80 then
@@ -165,7 +161,8 @@ begin
           raise exception using errcode='23505',message='subject_code_name_conflict';
         end if;
       elsif p_dataset='divisiones' then
-        select id into v_course from public.courses c
+        select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course
+          from public.courses c
           join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
           where c.institution_id=v_batch.institution_id
             and c.grade_number=nullif(v_payload->>'course_grade_number','')::integer
@@ -185,7 +182,8 @@ begin
             nullif(v_payload->>'capacity','')::integer) returning id into v_target;
         end if;
       elsif p_dataset='materias_por_curso' then
-        select id into v_course from public.courses c
+        select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course
+          from public.courses c
           join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
           where c.institution_id=v_batch.institution_id
             and c.grade_number=nullif(v_payload->>'course_grade_number','')::integer
@@ -247,7 +245,8 @@ begin
         end if;
         v_target:=v_student;
         -- Enrollment is deliberately a separate atomic sub-operation within this student row.
-        select id into v_division from public.divisions d
+        select case when count(*)=1 then (array_agg(d.id))[1] else null end into v_division
+          from public.divisions d
           join public.courses c on c.id=d.course_id and c.institution_id=d.institution_id
           join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
           join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
@@ -287,9 +286,15 @@ begin
         v_deferred:=v_deferred+1;
       end if;
     exception when others then
-      update public.edunexa_local_import_stage_rows set state='failed',error_code=sqlstate||':'||left(sqlerrm,160),updated_at=now()
-        where id=v_row.id;
-      v_failed:=v_failed+1;
+      if v_state='deferred' then
+        update public.edunexa_local_import_stage_rows set state='deferred',error_code=sqlstate||':'||left(sqlerrm,160),updated_at=now()
+          where id=v_row.id;
+        v_deferred:=v_deferred+1;
+      else
+        update public.edunexa_local_import_stage_rows set state='failed',error_code=sqlstate||':'||left(sqlerrm,160),updated_at=now()
+          where id=v_row.id;
+        v_failed:=v_failed+1;
+      end if;
     end;
   end loop;
 
