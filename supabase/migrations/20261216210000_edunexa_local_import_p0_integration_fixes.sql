@@ -176,7 +176,7 @@ begin
       when 'vinculos_tutor_alumno' then encode(extensions.digest(convert_to(
         jsonb_build_array(upper(nullif(btrim(v_row->>'guardian_external_id'),'')),upper(nullif(btrim(v_row->>'student_external_id'),'')))::text,'UTF8'),'sha256'),'hex')
       when 'asignaciones_personal_propuesta' then encode(extensions.digest(convert_to(
-        jsonb_build_array(upper(nullif(btrim(v_row->>'staff_external_id'),'')),v_assignment_type,upper(nullif(btrim(v_row->>'course_code'),'')),upper(nullif(btrim(v_row->>'division_code'),'')),upper(nullif(btrim(v_row->>'subject_code'),'')))::text,'UTF8'),'hex'),'hex')
+        jsonb_build_array(upper(nullif(btrim(v_row->>'staff_external_id'),'')),v_assignment_type,upper(nullif(btrim(v_row->>'course_code'),'')),upper(nullif(btrim(v_row->>'division_code'),'')),upper(nullif(btrim(v_row->>'subject_code'),'')))::text,'UTF8'),'sha256'),'hex')
       else null
     end;
     if p_dataset='asignaciones_personal_propuesta' then
