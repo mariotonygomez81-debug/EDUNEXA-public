@@ -38,19 +38,27 @@ function batchUuid(institutionId, packageHash) {
   return hex.slice(0,8)+"-"+hex.slice(8,12)+"-"+hex.slice(12,16)+"-"+hex.slice(16,20)+"-"+hex.slice(20);
 }
 function parseCsv(source) {
-  const rows=[]; let row=[],field="",quoted=false;
+  const first=source.split(/\r?\n/,1)[0]??"";
+  let quoted=false,commas=0,semicolons=0;
+  for(let i=0;i<first.length;i++){
+    if(first[i]==='"'){if(quoted&&first[i+1]==='"')i++;else quoted=!quoted;}
+    else if(!quoted&&first[i]===",")commas++;
+    else if(!quoted&&first[i]===";")semicolons++;
+  }
+  const delimiter=semicolons>commas?";":",";
+  const rows=[]; let row=[],field="",quotedField=false;
   for(let i=0;i<source.length;i++){
     const ch=source[i];
-    if(quoted){
+    if(quotedField){
       if(ch==='"'&&source[i+1]==='"'){field+='"';i++;}
-      else if(ch==='"') quoted=false;
+      else if(ch==='"') quotedField=false;
       else field+=ch;
-    } else if(ch==='"'&&field.length===0) quoted=true;
-    else if(ch===","){row.push(field);field="";}
+    } else if(ch==='"'&&field.length===0) quotedField=true;
+    else if(ch===delimiter){row.push(field);field="";}
     else if(ch==="\n"){row.push(field.replace(/\r$/,""));rows.push(row);row=[];field="";}
     else field+=ch;
   }
-  if(quoted) fail("CSV inválido: comillas sin cerrar.");
+  if(quotedField) fail("CSV inválido: comillas sin cerrar.");
   if(field||row.length){row.push(field.replace(/\r$/,""));rows.push(row);}
   return rows.filter(r=>r.some(v=>v.trim()));
 }
@@ -88,7 +96,7 @@ async function main(){
   if(stat.isSymbolicLink()||!stat.isFile()||stat.size>20*1024*1024) fail("ZIP inválido, symlink o superior a 20 MB.");
   const zip=await execFile("unzip",["-Z1",archive],{maxBuffer:2*1024*1024});
   const entries=zip.stdout.split(/\r?\n/).filter(Boolean);
-  if(entries.some(n=>n.startsWith("/")||n.includes("\\\\")||n.split("/").includes("..")||/^[A-Za-z]:/.test(n))) fail("ZIP contiene rutas inseguras.");
+  if(entries.some(n=>n.startsWith("/")||n.includes("\\")||n.split("/").includes("..")||/^[A-Za-z]:/.test(n))) fail("ZIP contiene rutas inseguras.");
   const expected=DATASETS.map(d=>d[0]);
   for(const name of expected) if(entries.filter(e=>e===name).length!==1) fail("Se requiere exactamente un archivo "+name+".");
   if(entries.some(e=>!expected.includes(e))) fail("El ZIP contiene archivos no previstos; no se procesan entradas adicionales.");
