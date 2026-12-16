@@ -1,0 +1,65 @@
+#!/usr/bin/env node
+/**
+ * Applies only academic structure, grading periods, student records and initial enrollments.
+ * Local Supabase only. Auth, memberships, guardians, links and staff assignments are excluded.
+ */
+import { createClient } from "@supabase/supabase-js";
+import { assertLocalSupabaseTarget } from "./lib/assert-local-supabase-target.mjs";
+
+const DATASETS=[
+  "ciclos_lectivos","sedes","niveles","cursos","materias","divisiones",
+  "materias_por_curso","periodos_calificacion_propuesta","alumnos",
+];
+const fail=(message)=>{throw new Error(message);};
+async function main(){
+  if(process.env.EDUNEXA_LOCAL_IMPORT_ENABLED!=="true")fail("Ejecutor deshabilitado: falta EDUNEXA_LOCAL_IMPORT_ENABLED=true.");
+  const {url}=assertLocalSupabaseTarget(process.env.EDUNEXA_LOCAL_SUPABASE_URL);
+  const key=process.env.EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY;
+  const batchId=process.argv[2];
+  if(!key||!batchId||process.argv.length!==3||! /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(batchId)){
+    fail("Uso: node scripts/apply-staged-academic-local.mjs <batch-uuid> (con clave service-role LOCAL).");
+  }
+  const client=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
+  const reports=[];
+  for(const dataset of DATASETS){
+    let pending=true,guard=0;
+    while(pending){
+      const {data,error}=await client.rpc("edunexa_local_import_apply_dataset",{
+        p_batch_id:batchId,p_dataset:dataset,p_limit:100,
+        p_retry_failed:false,p_retry_deferred:false,
+      });
+      if(error)fail("Aplicación detenida en "+dataset+": "+error.message);
+      reports.push(data);
+      pending=Number(data?.pending_remaining)>0;
+      guard++;
+      if(guard>1000)fail("Se superó el límite de lotes para "+dataset+".");
+      if(Number(data?.processed)===0&&pending)fail("El conjunto "+dataset+" no avanzó aunque quedan filas pendientes.");
+    }
+  }
+  // One explicit retry pass after all academic dependencies have been processed.
+  for(const dataset of DATASETS){
+    const {data,error}=await client.rpc("edunexa_local_import_apply_dataset",{
+      p_batch_id:batchId,p_dataset:dataset,p_limit:100,
+      p_retry_failed:false,p_retry_deferred:true,
+    });
+    if(error)fail("Reintento de dependencias detenido en "+dataset+": "+error.message);
+    if(Number(data?.processed)>0)reports.push({...data,retry_pass:"deferred"});
+  }
+  const {data:progress,error}=await client.rpc("edunexa_local_import_batch_progress",{p_batch_id:batchId});
+  if(error)fail("No se pudo consultar el progreso final: "+error.message);
+  process.stdout.write(JSON.stringify({
+    mode:"local_academic_apply",
+    batch_id:batchId,
+    datasets:DATASETS,
+    auth_users_created:0,
+    memberships_created:0,
+    guardians_created:0,
+    tutor_student_links_created:0,
+    staff_assignments_created:0,
+    emails_sent:0,
+    reports,
+    progress,
+    note:"Solo se aplicaron conjuntos académicos, legajos y matrículas iniciales sin transferencia automática. Los pendientes requieren cotejo.",
+  },null,2)+"\n");
+}
+main().catch(error=>{process.stderr.write((error instanceof Error?error.message:"Aplicación local detenida.")+"\n");process.exitCode=1;});
