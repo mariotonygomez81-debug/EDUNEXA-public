@@ -35,7 +35,7 @@ begin
   if exists (
     select 1
     from jsonb_array_elements(p_manifest->'datasets') d
-    where (d->>'dataset',d->>'filename') not in (
+    where (coalesce(d->>'dataset',''),coalesce(d->>'filename','')) not in (
       ('ciclos_lectivos','ciclos_lectivos.csv'),
       ('sedes','sedes.csv'),
       ('niveles','niveles.csv'),
