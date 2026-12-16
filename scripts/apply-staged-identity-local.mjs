@@ -1,0 +1,75 @@
+#!/usr/bin/env node
+/**
+ * Continúa las fases dependientes de una identidad institucional real.
+ * Auth se provisiona aparte; este ejecutor no crea Auth ni envía correo.
+ */
+import { createClient } from "@supabase/supabase-js";
+import { assertLocalSupabaseTarget } from "./lib/assert-local-supabase-target.mjs";
+
+const DATASETS=["personal_institucional","tutores","vinculos_tutor_alumno","asignaciones_personal_propuesta"];
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const fail=(m)=>{throw new Error(m);};
+
+async function runDataset(client,batchId,actorId,dataset,retryDeferred,reports){
+  let cursor=0,processed=100,guard=0;
+  while(processed>0){
+    const {data,error}=await client.rpc("edunexa_local_import_apply_identity_dataset",{
+      p_batch_id:batchId,p_dataset:dataset,p_actor_membership_id:actorId,
+      p_limit:100,p_after_row_id:cursor,p_retry_deferred:retryDeferred,
+    });
+    if(error)fail("Etapa "+dataset+" detenida: "+error.message);
+    processed=Number(data?.processed)||0;
+    cursor=Number(data?.last_processed_id)||cursor;
+    if(processed)reports.push({...data,retry_pass:retryDeferred?"deferred":"initial"});
+    if(++guard>1000)fail("Se superó el límite de lotes de "+dataset+".");
+  }
+}
+
+async function main(){
+  if(process.env.EDUNEXA_LOCAL_IMPORT_ENABLED!=="true")fail("Ejecutor deshabilitado: falta EDUNEXA_LOCAL_IMPORT_ENABLED=true.");
+  const {url}=assertLocalSupabaseTarget(process.env.EDUNEXA_LOCAL_SUPABASE_URL);
+  const key=process.env.EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY;
+  const batchId=process.argv[2];
+  const actorId=process.env.EDUNEXA_LOCAL_IMPORT_ACTOR_MEMBERSHIP_ID;
+  if(!key||!UUID.test(batchId||"")||!UUID.test(actorId||"")||process.argv.length!==3)
+    fail("Uso: node scripts/apply-staged-identity-local.mjs <batch-uuid>; requiere actor membership UUID real en EDUNEXA_LOCAL_IMPORT_ACTOR_MEMBERSHIP_ID.");
+
+  const client=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
+  const {data:batch,error:batchError}=await client.from("edunexa_local_import_batches")
+    .select("id,status").eq("id",batchId).maybeSingle();
+  if(batchError||!batch||!["staged","applying"].includes(batch.status))
+    fail("El lote no existe o no está preparado en la base local.");
+
+  const reports=[];
+  let cursor=0,processed=100,guard=0;
+  while(processed>0){
+    const {data,error}=await client.rpc("edunexa_local_import_apply_enrollments",{
+      p_batch_id:batchId,p_actor_membership_id:actorId,p_limit:100,
+      p_after_row_id:cursor,p_retry_deferred:true,
+    });
+    if(error)fail("Etapa de matrículas detenida: "+error.message);
+    processed=Number(data?.processed)||0;
+    cursor=Number(data?.last_processed_id)||cursor;
+    if(processed)reports.push({...data,retry_pass:"audited_enrollment"});
+    if(++guard>1000)fail("Se superó el límite de lotes de matrículas.");
+  }
+
+  for(const dataset of DATASETS)await runDataset(client,batchId,actorId,dataset,false,reports);
+  // Retry only deferred dependencies after every upstream identity/relationship stage had a pass.
+  for(const dataset of DATASETS)await runDataset(client,batchId,actorId,dataset,true,reports);
+
+  const {data:progress,error}=await client.rpc("edunexa_local_import_batch_progress",{p_batch_id:batchId});
+  if(error)fail("No se pudo consultar el progreso final: "+error.message);
+  process.stdout.write(JSON.stringify({
+    mode:"local_audited_identity_apply",batch_id:batchId,
+    actor_membership_id:actorId,
+    auth_users_created:0,emails_sent:0,
+    memberships_and_guardians:"solo con actor activo y permiso memberships.manage",
+    enrollments:"solo con actor activo y permiso students.manage; se registran enrollment_events",
+    tutor_student_links:"solo con mappings de alumno y tutor existentes",
+    staff_assignments:"solo con membership/rol y estructura académica coincidentes",
+    reports,progress,
+    note:"No se crean identidades Auth; se requiere ejecutar antes el provisionador Auth local con mapeos del mismo lote. Los casos ambiguos quedan diferidos o fallidos.",
+  },null,2)+"\n");
+}
+main().catch(e=>{process.stderr.write((e instanceof Error?e.message:"Aplicación local detenida.")+"\n");process.exitCode=1;});
