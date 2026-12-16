@@ -112,7 +112,7 @@ Implementación: `scripts/provision-synthetic-auth-local.mjs`.
 - Los directorios de claves y artefactos se crean/verifican como directorios reales, se rechazan symlinks en el destino final y se fuerzan permisos 0700 en Unix. Los artefactos se escriben con 0600.
 - Sin `--execute`, solo valida el ZIP, duplicados, identidades existentes y claves disponibles; no crea usuarios.
 - Con `--execute`, genera contraseñas aleatorias distintas de 48 bytes, crea usuarios Auth confirmados solo en el Supabase local y escribe un artefacto AES-256-GCM por identidad con permisos restrictivos.
-- No crea membresías, roles, perfiles Tutor, mapeos ni auditorías institucionales. No llama a invitaciones, registro público, OTP ni recuperación de contraseña.
+- No crea membresías ni roles. Cuando se ejecuta para un lote staged concreto, registra únicamente el mapeo externo → UUID Auth en `edunexa_local_import_auth_mappings`, mediante una RPC protegida por el guard PostgreSQL local. No crea perfiles Tutor, membresías ni relaciones. No llama a invitaciones, registro público, OTP ni recuperación de contraseña.
 - Si falla la fase de creación o escritura, elimina los artefactos parciales y solicita la eliminación de únicamente los usuarios creados durante esa ejecución; informa expresamente los fallos de limpieza o rollback.
 - El cotejo de Auth aborta si alcanza el límite de 10.000 usuarios sin confirmar el final de la lista.
 
@@ -122,6 +122,8 @@ Variables requeridas:
 EDUNEXA_SYNTHETIC_AUTH_PROVISIONING=true
 EDUNEXA_LOCAL_SUPABASE_URL=http://127.0.0.1:54321
 EDUNEXA_LOCAL_SUPABASE_SERVICE_ROLE_KEY=<clave-service-role-local>
+EDUNEXA_LOCAL_IMPORT_BATCH_ID=<UUID del lote staged>
+EDUNEXA_LOCAL_IMPORT_INSTITUTION_ID=<UUID de la institución local>
 EDUNEXA_CREDENTIAL_KEYS_DIR=/ruta/externa/keys
 EDUNEXA_CREDENTIAL_OUTPUT_DIR=/ruta/externa/credentials
 ```
@@ -132,7 +134,7 @@ Uso de validación (no crea identidades):
 node scripts/provision-synthetic-auth-local.mjs /ruta/externa/paquete.zip
 ```
 
-La creación requiere un paso separado y explícito con `--execute`. No ejecutar ese paso sin autorización específica. Cada archivo de clave debe contener 32 bytes en hexadecimal o Base64; la clave se entrega al destinatario por un canal separado. Los artefactos no contienen la clave y no deben colocarse en el repositorio ni en almacenamiento sincronizado.
+La creación requiere un paso separado y explícito con `--execute`, el lote y la institución local indicados. Al registrar cada identidad verifica el marcador Auth sintético, el correo `.test`, el slug institucional y la ausencia de membresías externas. Si no puede registrar el mapeo, revierte las identidades creadas durante esa ejecución. No ejecutar ese paso sin autorización específica. Cada archivo de clave debe contener 32 bytes en hexadecimal o Base64; la clave se entrega al destinatario por un canal separado. Los artefactos no contienen la clave y no deben colocarse en el repositorio ni en almacenamiento sincronizado.
 
 ## Estado de ejecución
 
