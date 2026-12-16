@@ -157,7 +157,7 @@ export async function POST(request: Request) {
       modules:selected.map(key=>({key,title:MODULE_TITLES[key],record_count:counts[key]})),
       total_records:totalRecords,
       files:files.map(file=>({name:file.name,bytes:file.data.length,sha256:createHash("sha256").update(file.data).digest("hex")})),
-      not_exported:[{key:"admin_document_files",reason:"No existe una relación verificable con el ciclo lectivo seleccionado."}],
+      not_exported:[{key:"admin_document_files",reason:"No existe una relación verificable con el ciclo lectivo seleccionado."},{key:"other_institutional_modules",reason:"Esta versión habilita únicamente sesiones y registros de asistencia áulica; los demás conjuntos requieren validación de su relación con el ciclo y de sus proyecciones seguras."}],
       privacy:{
         excluded:["contraseñas, tokens, sesiones y secretos","notas de texto libre","identificadores de usuario Auth y datos de contacto","rutas y objetos binarios de almacenamiento"],
         included_relationship_keys:["institution_id","classroom_id","division_id","session_id","student_id"],
