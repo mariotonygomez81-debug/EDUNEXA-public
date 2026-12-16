@@ -80,11 +80,34 @@ export function validateDatasetCsv(source, spec) {
     const enrollmentFields=["course_level_code","course_grade_number","division_code","academic_year"];
     const supplied=enrollmentFields.filter(field=>Boolean(headers.includes(field)&&records.some(r=>r[field])));
     if(supplied.length&&supplied.length!==enrollmentFields.length)throw new Error(spec.file+": matrícula incompleta; informar todos los campos "+enrollmentFields.join(", ")+" o ninguno.");
+    if(headers.includes("course_code")&&records.some(r=>r.course_code)&&!supplied.length)throw new Error(spec.file+": course_code solo se admite cuando se informan también los campos completos de matrícula.");
+  }
+  const validDate=(value)=>/^\\d{4}-\\d{2}-\\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
+  const dateRange=(row,file,index)=>{if(!validDate(row.starts_on)||!validDate(row.ends_on)||row.ends_on<=row.starts_on)throw new Error(file+": rango de fechas inválido en fila "+(index+2)+".");};
+  if(spec.name==="ciclos_lectivos"){
+    for(let i=0;i<rows.length;i++){
+      dateRange(rows[i],spec.file,i);
+      if(rows[i].status&&!new Set(["planned","active","closed"]).has(rows[i].status.toLowerCase()))throw new Error(spec.file+": status no admitido en fila "+(i+2)+".");
+    }
+  }
+  if(spec.name==="periodos_calificacion_propuesta")for(let i=0;i<rows.length;i++)dateRange(rows[i],spec.file,i);
+  if(spec.name==="cursos"){
+    const shifts=new Set(["morning","afternoon","evening","full_day","other","mañana","manana","tarde","noche","jornada completa","completa","otro"]);
+    for(let i=0;i<rows.length;i++)if(rows[i].shift&&!shifts.has(rows[i].shift.toLocaleLowerCase("es")))throw new Error(spec.file+": shift no admitido en fila "+(i+2)+".");
+  }
+  if(spec.name==="divisiones"){
+    for(let i=0;i<rows.length;i++)if(rows[i].capacity&&(!/^\\d+$/.test(rows[i].capacity)||Number(rows[i].capacity)<1))throw new Error(spec.file+": capacity debe ser entero positivo en fila "+(i+2)+".");
+  }
+  if(spec.name==="materias_por_curso"){
+    for(let i=0;i<rows.length;i++)if(!/^(?:[0-9]+)(?:[.,][0-9]+)?$/.test(rows[i].weekly_hours)||Number(rows[i].weekly_hours.replace(",","."))<=0||Number(rows[i].weekly_hours.replace(",","."))>60)throw new Error(spec.file+": weekly_hours debe estar entre 0 y 60 en fila "+(i+2)+".");
+  }
+  if(spec.name==="personal_institucional"||spec.name==="tutores"){
+    for(let i=0;i<rows.length;i++)if(!/^[^\\s@]+@[^\\s@]+\\.test$/i.test(rows[i].email))throw new Error(spec.file+": email debe pertenecer al dominio sintético .test en fila "+(i+2)+".");
   }
   if(spec.name==="personal_institucional"){
-    const allowedRoles=new Set(["teacher","prefect","director","administrative","institution_admin","docente","preceptor","directivo","administrativo","administrador","rector","vicerrector","secretaria","secretary","director_proyectos","director_deportes","representante_legal","pedagoga","director de proyectos","director de deportes","representante legal"]);
-    for(let i=0;i<rows.length;i++)if(!allowedRoles.has(rows[i].role_key.toLocaleLowerCase("es")))throw new Error(spec.file+": role_key no admitido en fila "+(i+2)+".");
-    const subprofiles=new Set(["rector","vicerrector","secretaria","director_proyectos","director_deportes","representante_legal","pedagoga"]);
+    const roleAliases=new Set(["teacher","prefect","director","administrative","institution_admin","docente","preceptor","directivo","administrativo","administrador","administrador_institucional","administrador institucional","rector","vicerrector","secretaria","secretary","director_proyectos","director_deportes","representante_legal","pedagoga","director de proyectos","director de deportes","representante legal"]);
+    for(let i=0;i<rows.length;i++)if(!roleAliases.has(rows[i].role_key.toLocaleLowerCase("es")))throw new Error(spec.file+": role_key no admitido en fila "+(i+2)+".");
+    const subprofiles=new Set(["rector","vicerrector","secretaria","director_proyectos","director_deportes","representante_legal","pedagoga","director de proyectos","director de deportes","representante legal"]);
     for(let i=0;i<rows.length;i++)if(rows[i].director_subprofile&&!subprofiles.has(rows[i].director_subprofile.toLocaleLowerCase("es")))throw new Error(spec.file+": director_subprofile no admitido en fila "+(i+2)+".");
   }
   if(spec.name==="asignaciones_personal_propuesta"){
