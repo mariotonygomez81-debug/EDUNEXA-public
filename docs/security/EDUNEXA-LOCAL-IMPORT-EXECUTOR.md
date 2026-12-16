@@ -156,3 +156,8 @@ La migración `20261216210000_edunexa_local_import_p0_integration_fixes.sql` ref
 
 
 Antes de la primera RPC de escritura, el ejecutor valida referencias entre los 14 datasets y calcula el manifiesto completo. El manifiesto distingue `contract_version=1.1` de `executor_version=1.0.0` e incluye SHA-256 del ZIP y de cada CSV, conteos por archivo y total. La RPC de registro del manifiesto es idempotente y solo admite lotes en estado `staging`; el cierre coteja los 14 conteos con las filas recibidas. Una vez `staged`, el contenido fuente queda inmutable. Los ejecutores posteriores pueden actualizar el estado de procesamiento de filas, pero no el payload ni su clave de origen.
+
+
+## Cierre de aplicación del lote
+
+La migración versionada `20261216220000_edunexa_local_import_apply_finalization.sql` agrega `edunexa_local_import_finalize_apply(batch_id)`. El lote solo puede pasar a `completed` cuando todas las filas aplicables de los 13 datasets operativos están en estado `applied`, no quedan filas `pending`, `deferred` o `failed`, y los conteos siguen coincidiendo con el manifiesto. `personas_resumen` es referencia-only: debe permanecer `pending` y se informa aparte, sin contarse como aplicada. La finalización es idempotente. La migración está versionada, no aplicada; no se ejecutaron scripts ni pruebas.
