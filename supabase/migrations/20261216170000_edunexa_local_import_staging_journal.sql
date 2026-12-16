@@ -87,7 +87,7 @@ begin
   if p_batch_id is null or p_institution_id is null
     or p_package_sha256 !~ '^[0-9a-f]{64}$'
     or p_process_version is distinct from '1.0.0'
-    or not (p_dataset = any(v_allowed_datasets))
+    or p_dataset is null or not (p_dataset = any(v_allowed_datasets))
     or jsonb_typeof(p_rows) is distinct from 'array'
     or jsonb_array_length(p_rows) < 1 or jsonb_array_length(p_rows) > 100 then
     raise exception using errcode='22023', message='invalid_local_import_stage_request';
