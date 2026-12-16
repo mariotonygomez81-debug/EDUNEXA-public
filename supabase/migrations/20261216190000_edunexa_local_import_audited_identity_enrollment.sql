@@ -64,7 +64,7 @@ revoke all on function public.edunexa_local_import_register_auth_identity(uuid,t
 grant execute on function public.edunexa_local_import_register_auth_identity(uuid,text,text,uuid) to service_role;
 
 create or replace function public.edunexa_local_import_apply_enrollments(
-  p_batch_id uuid,p_actor_membership_id uuid,p_limit integer default 100,
+  p_batch_id uuid,p_actor_membership_id uuid,p_approval_reason text,p_limit integer default 100,
   p_after_row_id bigint default 0,p_retry_deferred boolean default false,p_retry_failed boolean default false
 ) returns jsonb
 language plpgsql security definer set search_path=''
@@ -87,7 +87,8 @@ begin
     or coalesce(current_setting('edunexa.local_import_guard',true),'')<>'enabled' then
     raise exception using errcode='42501',message='local_import_guard_required';
   end if;
-  if p_batch_id is null or p_actor_membership_id is null or p_limit is null or p_limit not between 1 and 100 then
+  if p_batch_id is null or p_actor_membership_id is null or p_limit is null or p_limit not between 1 and 100
+    or length(btrim(coalesce(p_approval_reason,''))) not between 12 and 500 then
     raise exception using errcode='22023',message='invalid_enrollment_apply_request';
   end if;
   select * into v_batch from public.edunexa_local_import_batches
@@ -161,7 +162,7 @@ begin
               effective_on,to_division_id,reason
             ) values (
               v_batch.institution_id,v_student_id,v_enrollment_id,p_actor_membership_id,'enrolled',
-              v_effective,v_division_id,'Importación EDUNEXA aprobada por actor institucional'
+              v_effective,v_division_id,left('Importación EDUNEXA aprobada: '||btrim(p_approval_reason),500)
             );
           end if;
           if v_state='applied' then
@@ -187,11 +188,11 @@ begin
     'last_processed_id',v_last,'applied',v_applied,'deferred',v_deferred,'failed',v_failed);
 end;
 $function$;
-revoke all on function public.edunexa_local_import_apply_enrollments(uuid,uuid,integer,bigint,boolean,boolean) from public,anon,authenticated;
-grant execute on function public.edunexa_local_import_apply_enrollments(uuid,uuid,integer,bigint,boolean,boolean) to service_role;
+revoke all on function public.edunexa_local_import_apply_enrollments(uuid,uuid,text,integer,bigint,boolean,boolean) from public,anon,authenticated;
+grant execute on function public.edunexa_local_import_apply_enrollments(uuid,uuid,text,integer,bigint,boolean,boolean) to service_role;
 
 create or replace function public.edunexa_local_import_apply_identity_dataset(
-  p_batch_id uuid,p_dataset text,p_actor_membership_id uuid,p_limit integer default 100,
+  p_batch_id uuid,p_dataset text,p_actor_membership_id uuid,p_approval_reason text,p_limit integer default 100,
   p_after_row_id bigint default 0,p_retry_deferred boolean default false,p_retry_failed boolean default false
 ) returns jsonb
 language plpgsql security definer set search_path=''
@@ -224,7 +225,8 @@ begin
     raise exception using errcode='42501',message='local_import_guard_required';
   end if;
   if p_batch_id is null or p_actor_membership_id is null or p_limit is null or p_limit not between 1 and 100
-    or p_dataset is null or p_dataset not in ('personal_institucional','tutores','vinculos_tutor_alumno','asignaciones_personal_propuesta') then
+    or p_dataset is null or p_dataset not in ('personal_institucional','tutores','vinculos_tutor_alumno','asignaciones_personal_propuesta')
+    or length(btrim(coalesce(p_approval_reason,''))) not between 12 and 500 then
     raise exception using errcode='22023',message='invalid_identity_apply_request';
   end if;
   select * into v_batch from public.edunexa_local_import_batches
@@ -359,7 +361,7 @@ begin
                 values(v_batch.institution_id,v_actor_user_id,'institution.local_import.identity_approved',
                   case when p_dataset='tutores' then 'guardian' else 'membership' end,v_target::text,
                   jsonb_build_object('batch_id',p_batch_id,'dataset',p_dataset,'source_key',v_row.source_key,
-                    'role_key',v_role_key,'synthetic_local',true));
+                    'role_key',v_role_key,'synthetic_local',true,'approval_reason',btrim(p_approval_reason)));
               end if;
             end if;
           end if;
@@ -398,7 +400,8 @@ begin
           insert into public.audit_logs(institution_id,actor_user_id,action,entity_type,entity_id,metadata)
           values(v_batch.institution_id,v_actor_user_id,'institution.local_import.guardian_link_approved',
             'student_guardian',v_student_id::text||':'||v_guardian_id::text,
-            jsonb_build_object('batch_id',p_batch_id,'dataset',p_dataset,'source_key',v_row.source_key));
+            jsonb_build_object('batch_id',p_batch_id,'dataset',p_dataset,'source_key',v_row.source_key,
+              'approval_reason',btrim(p_approval_reason)));
         end if;
       elsif p_dataset='asignaciones_personal_propuesta' then
         v_course_id:=null; v_division_id:=null; v_course_subject_id:=null;
@@ -476,7 +479,7 @@ begin
             values(v_batch.institution_id,v_actor_user_id,'institution.local_import.staff_assignment_approved',
               'staff_assignment',v_target::text,
               jsonb_build_object('batch_id',p_batch_id,'dataset',p_dataset,'source_key',v_row.source_key,
-                'assignment_type',v_assignment_type));
+                'assignment_type',v_assignment_type,'approval_reason',btrim(p_approval_reason)));
           end if;
         end if;
       end if;
@@ -498,6 +501,6 @@ begin
     'processed',v_count,'last_processed_id',v_last,'applied',v_applied,'deferred',v_deferred,'failed',v_failed);
 end;
 $function$;
-revoke all on function public.edunexa_local_import_apply_identity_dataset(uuid,text,uuid,integer,bigint,boolean,boolean) from public,anon,authenticated;
-grant execute on function public.edunexa_local_import_apply_identity_dataset(uuid,text,uuid,integer,bigint,boolean,boolean) to service_role;
+revoke all on function public.edunexa_local_import_apply_identity_dataset(uuid,text,uuid,text,integer,bigint,boolean,boolean) from public,anon,authenticated;
+grant execute on function public.edunexa_local_import_apply_identity_dataset(uuid,text,uuid,text,integer,bigint,boolean,boolean) to service_role;
 
