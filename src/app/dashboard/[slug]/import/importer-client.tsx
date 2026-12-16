@@ -203,7 +203,7 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
   if(!visible.some(d=>Boolean(files[d.key]))){setError("Seleccioná el archivo del tipo de usuario que querés importar.");return;}
   setPreflightBusy(true);setError("");setPreflightReport(null);
   try{
-   const payload=Object.fromEntries(Object.entries(files).filter(([key])=>userKeys.includes(key)&&(userType==="all"||key===userType)).map(([key,value])=>[key,value.rows]));
+   const payload=Object.fromEntries(Object.entries(files).filter(([key])=>userKeys.includes(key)&&selectedUserTypes.includes(key)).map(([key,value])=>[key,value.rows]));
    const report=await previewInstitutionalImport(slug,payload,targetAcademicYear);
    setPreflightReport(report);
    if(!report.ok)setError(report.message??"No se pudo generar el informe.");
