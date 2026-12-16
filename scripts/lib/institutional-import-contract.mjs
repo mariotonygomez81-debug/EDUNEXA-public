@@ -1,0 +1,100 @@
+/**
+ * Contrato versionado del paquete institucional EDUNEXA v1.1.
+ * Alineado con los required/unique del importador institucional existente.
+ * No modifica ni habilita ese panel; el ejecutor local lo usa como validación previa.
+ */
+export const DATASETS = [
+  {file:"ciclos_lectivos.csv",name:"ciclos_lectivos",required:["academic_year","starts_on","ends_on"],optional:["status"],key:["academic_year"],unique:[["academic_year"]]},
+  {file:"sedes.csv",name:"sedes",required:["campus_code","name"],optional:["address","phone","is_main"],key:["campus_code"],unique:[["campus_code"]]},
+  {file:"niveles.csv",name:"niveles",required:["level_code","name","sort_order"],optional:[],key:["level_code"],unique:[["level_code"]]},
+  {file:"cursos.csv",name:"cursos",required:["course_code","level_code","name","grade_number"],optional:["shift"],key:["course_code"],unique:[["course_code"]]},
+  {file:"materias.csv",name:"materias",required:["subject_code","name"],optional:[],key:["subject_code"],unique:[["subject_code"]]},
+  {file:"divisiones.csv",name:"divisiones",required:["division_code","course_code","course_level_code","course_grade_number","academic_year","name"],optional:["campus_code","capacity"],key:["course_code","academic_year","division_code"],unique:[["division_code"]]},
+  {file:"materias_por_curso.csv",name:"materias_por_curso",required:["course_code","course_level_code","course_grade_number","subject_code","weekly_hours"],optional:[],key:["course_code","subject_code"],unique:[["course_code","subject_code"]]},
+  {file:"periodos_calificacion_propuesta.csv",name:"periodos_calificacion_propuesta",required:["academic_year","name","starts_on","ends_on"],optional:["sort_order"],key:["academic_year","name"],unique:[["academic_year","name"]]},
+  {file:"alumnos.csv",name:"alumnos",required:["external_id","student_number","first_name","last_name"],optional:["birth_date","email","course_code","course_level_code","course_grade_number","division_code","academic_year","enrolled_on"],key:["external_id"],unique:[["external_id"],["student_number"]]},
+  {file:"personal_institucional.csv",name:"personal_institucional",required:["external_id","first_name","last_name","email","role_key"],optional:["director_subprofile"],key:["external_id"],unique:[["external_id"],["email"]]},
+  {file:"tutores.csv",name:"tutores",required:["external_id","first_name","last_name","email"],optional:["relationship_label"],key:["external_id"],unique:[["external_id"],["email"]]},
+  {file:"vinculos_tutor_alumno.csv",name:"vinculos_tutor_alumno",required:["guardian_external_id","student_external_id"],optional:["is_primary","can_view_grades","can_view_attendance","can_authorize"],key:["guardian_external_id","student_external_id"],unique:[["guardian_external_id","student_external_id"]]},
+  {file:"asignaciones_personal_propuesta.csv",name:"asignaciones_personal_propuesta",required:["staff_external_id","assignment_type","course_code"],optional:["division_code","subject_code","course_level_code","course_grade_number","academic_year","starts_on","ends_on"],key:["staff_external_id","assignment_type","course_code","division_code","subject_code"],unique:[["staff_external_id","assignment_type","course_code","division_code","subject_code"]]},
+  {file:"personas_resumen.csv",name:"personas_resumen",required:["external_id","tipo","first_name","last_name"],optional:[],key:["external_id"],unique:[["external_id"]],referenceOnly:true},
+];
+
+export function parseCsv(source, filename="CSV") {
+  const first=source.split(/\\r?\\n/,1)[0]??"";
+  let quoted=false,commas=0,semicolons=0;
+  for(let i=0;i<first.length;i++){
+    if(first[i]==='"'){if(quoted&&first[i+1]==='"')i++;else quoted=!quoted;}
+    else if(!quoted&&first[i]===",")commas++;
+    else if(!quoted&&first[i]===";")semicolons++;
+  }
+  const delimiter=semicolons>commas?";":",";
+  const rows=[];let row=[],field="",quotedField=false;
+  for(let i=0;i<source.length;i++){
+    const ch=source[i];
+    if(quotedField){
+      if(ch==='"'&&source[i+1]==='"'){field+='"';i++;}
+      else if(ch==='"')quotedField=false;
+      else field+=ch;
+    }else if(ch==='"'&&field.length===0)quotedField=true;
+    else if(ch===delimiter){row.push(field);field="";}
+    else if(ch==="\\n"){row.push(field.replace(/\\r$/,""));rows.push(row);row=[];field="";}
+    else field+=ch;
+  }
+  if(quotedField)throw new Error(filename+": CSV inválido: comillas sin cerrar.");
+  if(field||row.length){row.push(field.replace(/\\r$/,""));rows.push(row);}
+  const nonEmpty=rows.filter(r=>r.some(v=>v.trim()));
+  if(!nonEmpty.length)throw new Error(filename+" está vacío.");
+  const headers=nonEmpty[0].map((v,i)=>(i===0?v.replace(/^\\uFEFF/,""):v).trim().toLowerCase());
+  if(headers.some(h=>!h))throw new Error(filename+": hay encabezados vacíos.");
+  if(new Set(headers).size!==headers.length)throw new Error(filename+": encabezados duplicados.");
+  return {headers,records:nonEmpty.slice(1).map((values,index)=>{
+    if(values.length>headers.length)throw new Error(filename+": columnas excedentes en fila "+(index+2)+".");
+    return Object.fromEntries(headers.map((h,i)=>[h,(values[i]??"").trim()]));
+  })};
+}
+
+export function validateDatasetCsv(source, spec) {
+  const {headers,records}=parseCsv(source,spec.file);
+  const allowed=new Set([...spec.required,...spec.optional]);
+  const unknown=headers.filter(h=>!allowed.has(h));
+  if(unknown.length)throw new Error(spec.file+": encabezados no reconocidos: "+unknown.join(", ")+".");
+  const missing=spec.required.filter(h=>!headers.includes(h));
+  if(missing.length)throw new Error(spec.file+": faltan encabezados obligatorios: "+missing.join(", ")+".");
+  const seen=new Map(spec.unique.map((fields)=>[fields.join("+"),new Set()]));
+  const rows=records.map((record,index)=>{
+    const rowNumber=index+2;
+    for(const field of spec.required)if(!record[field])throw new Error(spec.file+": fila "+rowNumber+" sin valor obligatorio en "+field+".");
+    for(const fields of spec.unique){
+      const values=fields.map(field=>record[field]??"");
+      // El conjunto compuesto de asignaciones admite destinos opcionales, pero no una clave ambigua.
+      if(spec.name==="asignaciones_personal_propuesta"&&!values.slice(3).some(Boolean)&&!values[2])throw new Error(spec.file+": fila "+rowNumber+" sin destino de asignación.");
+      if(values.some(value=>!value))continue;
+      const key=JSON.stringify(values.map(value=>value.normalize("NFKC").trim().toLocaleLowerCase("en")));
+      const bucket=seen.get(fields.join("+"));
+      if(bucket.has(key))throw new Error(spec.file+": clave duplicada ("+fields.join(", ")+") en fila "+rowNumber+".");
+      bucket.add(key);
+    }
+    return record;
+  });
+  if(spec.name==="alumnos"){
+    const enrollmentFields=["course_code","course_level_code","course_grade_number","division_code","academic_year"];
+    const supplied=enrollmentFields.filter(field=>Boolean(headers.includes(field)&&records.some(r=>r[field])));
+    if(supplied.length&&supplied.length!==enrollmentFields.length)throw new Error(spec.file+": matrícula incompleta; informar todos los campos "+enrollmentFields.join(", ")+" o ninguno.");
+  }
+  if(spec.name==="personal_institucional"){
+    const allowedRoles=new Set(["teacher","prefect","director","administrative","institution_admin","docente","preceptor","directivo","administrativo","administrador","rector","vicerrector","secretaria","secretary","director_proyectos","director_deportes","representante_legal","pedagoga","director de proyectos","director de deportes","representante legal"]);
+    for(let i=0;i<rows.length;i++)if(!allowedRoles.has(rows[i].role_key.toLocaleLowerCase("es")))throw new Error(spec.file+": role_key no admitido en fila "+(i+2)+".");
+    const subprofiles=new Set(["rector","vicerrector","secretaria","director_proyectos","director_deportes","representante_legal","pedagoga"]);
+    for(let i=0;i<rows.length;i++)if(rows[i].director_subprofile&&!subprofiles.has(rows[i].director_subprofile.toLocaleLowerCase("es")))throw new Error(spec.file+": director_subprofile no admitido en fila "+(i+2)+".");
+  }
+  if(spec.name==="asignaciones_personal_propuesta"){
+    const aliases={docente:"teacher",preceptor:"prefect",directivo:"director",administrativo:"administrative"};
+    const allowedTypes=new Set(["teacher","prefect","director","administrative"]);
+    for(let i=0;i<rows.length;i++){
+      const type=aliases[rows[i].assignment_type.toLocaleLowerCase("es")]??rows[i].assignment_type.toLocaleLowerCase("en");
+      if(!allowedTypes.has(type))throw new Error(spec.file+": assignment_type no admitido en fila "+(i+2)+".");
+    }
+  }
+  return rows;
+}
