@@ -114,13 +114,15 @@ async function main(){
       manifest.push({dataset,received:chunk.length,result:data});
     }
   }
+  const {data:finalized,error:finalizeError}=await client.rpc("edunexa_local_import_finalize_staging",{p_batch_id:batchId});
+  if(finalizeError) fail("No se pudo cerrar la etapa de staging; el lote permanece reanudable: "+finalizeError.message);
   const {data:progress,error}=await client.rpc("edunexa_local_import_batch_progress",{p_batch_id:batchId});
   if(error) fail("Las filas se guardaron, pero no se pudo leer el progreso: "+error.message);
   process.stdout.write(JSON.stringify({
     mode:"local_staging_only",destination:"127.0.0.1:54321",batch_id:batchId,
     package_sha256:packageHash,institution_id:institutionId,
     target_rows_applied:0,auth_users_created:0,memberships_created:0,
-    relationships_created:0,emails_sent:0,manifest,progress,
+    relationships_created:0,emails_sent:0,manifest,finalized,progress,
     next_step:"La carga quedó en staging. No se aplicaron filas a tablas institucionales.",
   },null,2)+"\n");
 }
