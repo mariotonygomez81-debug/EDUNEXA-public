@@ -1,3 +1,5 @@
+create extension if not exists pgcrypto with schema extensions;
+
 -- EDUNEXA local import journal.
 -- Repository-only migration: do not apply to hosted Supabase without explicit authorization.
 -- This migration persists resumable, idempotent staging only. It does NOT apply rows
@@ -127,6 +129,10 @@ begin
     end;
     if v_key is null or length(v_key)>160 then
       raise exception using errcode='22023', message='local_import_row_missing_stable_key';
+    end if;
+    if p_dataset in ('materias_por_curso','periodos_calificacion_propuesta',
+      'vinculos_tutor_alumno','asignaciones_personal_propuesta') then
+      v_key := encode(extensions.digest(convert_to(v_key,'UTF8'),'sha256'),'hex');
     end if;
     v_hash := encode(extensions.digest(convert_to(v_row::text,'UTF8'),'sha256'),'hex');
     select s.payload_sha256 into v_existing
