@@ -301,7 +301,8 @@ begin
           else
             select id into v_existing from public.memberships
               where institution_id=v_batch.institution_id and user_id=v_user_id;
-            if v_existing is null and exists(select 1 from public.memberships where user_id=v_user_id) then
+            if exists(select 1 from public.memberships where user_id=v_user_id
+              and institution_id<>v_batch.institution_id) then
               v_state:='failed'; v_error:='auth_user_has_membership_in_another_institution';
             else
               if v_existing is null then
