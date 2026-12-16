@@ -194,9 +194,8 @@ async function main() {
   }
   const client = createClient(urlText, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   if (execute) {
-    const { data: batch, error: batchError } = await client.from("edunexa_local_import_batches")
-      .select("id,institution_id,status").eq("id", batchId).eq("institution_id", institutionId).maybeSingle();
-    if (batchError || !batch || !["staged", "applying"].includes(batch.status)) {
+    const { data: batch, error: batchError } = await client.rpc("edunexa_local_import_batch_progress", { p_batch_id: batchId });
+    if (batchError || !batch || batch.institution_id !== institutionId || !["staged", "applying"].includes(batch.status)) {
       stop("El lote no existe, no corresponde a la institución o no está listo para provisionamiento local.");
     }
   }
