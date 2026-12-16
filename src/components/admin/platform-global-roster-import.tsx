@@ -12,7 +12,7 @@ export default function PlatformGlobalRosterImport({ institutions }: { instituti
   const [selected, setSelected] = useState<InstitutionOption | null>(null);
   const [message, setMessage] = useState("");
 
-  async function selectInstitution(id: string) {
+  function selectInstitution(id: string) {
     setInstitutionId(id);
     setSelected(null);
     setMessage("");
@@ -30,7 +30,7 @@ export default function PlatformGlobalRosterImport({ institutions }: { instituti
     <div className="flex items-start gap-3">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-200/20 bg-violet-200/10 text-violet-100"><FileSpreadsheet size={19}/></span>
       <div><p className="text-[11px] font-bold tracking-[.16em] text-violet-200">HERRAMIENTA GLOBAL · PADRÓN INSTITUCIONAL</p>
-        <h3 className="mt-1 text-lg font-bold text-white">Revisión previa del padrón desde Superadministrador</h3>
+        <h3 className="mt-1 text-lg font-bold text-white">Importación masiva institucional · Superadministrador</h3>
         <p className="mt-1 max-w-4xl text-sm leading-6 text-slate-400">Elegí una sola institución para cargar el paquete de 14 CSV y revisar dependencias. Esta etapa no inicia contextos remotos ni escribe datos; requiere un contexto Superadministrador auditado y vigente.</p></div>
     </div>
     <label className="block max-w-xl text-sm font-semibold text-slate-200"><span className="inline-flex items-center gap-2"><Building2 size={14}/> Institución</span>
@@ -41,7 +41,7 @@ export default function PlatformGlobalRosterImport({ institutions }: { instituti
     </label>
     {message && <p role="status" className="rounded-lg border border-violet-200/20 bg-slate-950/40 px-3 py-2 text-sm text-violet-100">{message}</p>}
     {selected && <div className="space-y-4 rounded-xl border border-emerald-200/20 bg-slate-950/40 p-3 sm:p-4">
-      <p className="flex items-center gap-2 text-sm font-semibold text-emerald-100"><ShieldCheck size={17}/> Contexto auditado activo · {selected.display_name}</p>
+      <p className="flex items-center gap-2 text-sm font-semibold text-emerald-100"><ShieldCheck size={17}/> Institución seleccionada · {selected.display_name}</p>
       <InstitutionalImporter slug={selected.slug} permissions={["institution.manage", "students.manage", "memberships.manage"]} academicYears={[]} readOnly platformSuperadmin/>
       <p className="text-xs text-slate-500">El servidor vuelve a comprobar el contexto auditado y los permisos efectivos para cada preinforme. Escrituras, creación de Auth, membresías e invitaciones permanecen bloqueadas.</p>
     </div>}
