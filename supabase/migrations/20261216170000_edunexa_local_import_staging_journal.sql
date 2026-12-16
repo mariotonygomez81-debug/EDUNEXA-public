@@ -109,16 +109,22 @@ begin
     if jsonb_typeof(v_row) is distinct from 'object' then
       raise exception using errcode='22023', message='local_import_row_must_be_object';
     end if;
-    v_key := nullif(btrim(coalesce(
-      v_row->>'external_id',v_row->>'academic_year',v_row->>'campus_code',
-      v_row->>'level_code',v_row->>'course_code',v_row->>'subject_code',
-      v_row->>'division_code',v_row->>'student_external_id',
-      v_row->>'guardian_external_id',v_row->>'staff_external_id',
-      v_row->>'email'
-    )), '');
-    if v_key is null then
-      v_key := nullif(btrim(coalesce(v_row->>'name','')), '');
-    end if;
+    v_key := case p_dataset
+      when 'materias_por_curso' then concat_ws(':',nullif(btrim(v_row->>'course_code'),''),nullif(btrim(v_row->>'subject_code'),''))
+      when 'periodos_calificacion_propuesta' then concat_ws(':',nullif(btrim(v_row->>'academic_year'),''),nullif(btrim(v_row->>'name'),''))
+      when 'vinculos_tutor_alumno' then concat_ws(':',nullif(btrim(v_row->>'guardian_external_id'),''),nullif(btrim(v_row->>'student_external_id'),''))
+      when 'asignaciones_personal_propuesta' then concat_ws(':',
+        nullif(btrim(v_row->>'staff_external_id'),''),nullif(btrim(v_row->>'assignment_type'),''),
+        nullif(btrim(v_row->>'course_code'),''),coalesce(nullif(btrim(v_row->>'division_code'),''),''),
+        coalesce(nullif(btrim(v_row->>'subject_code'),''),''))
+      else nullif(btrim(coalesce(
+        v_row->>'external_id',v_row->>'academic_year',v_row->>'campus_code',
+        v_row->>'level_code',v_row->>'course_code',v_row->>'subject_code',
+        v_row->>'division_code',v_row->>'student_external_id',
+        v_row->>'guardian_external_id',v_row->>'staff_external_id',
+        v_row->>'email',v_row->>'name'
+      )), '')
+    end;
     if v_key is null or length(v_key)>160 then
       raise exception using errcode='22023', message='local_import_row_missing_stable_key';
     end if;
@@ -200,3 +206,35 @@ comment on table public.edunexa_local_import_batches is
   'Local-only import journal. Service-role access is intended exclusively for the loopback-guarded local executor.';
 comment on table public.edunexa_local_import_stage_rows is
   'Local-only idempotent row staging; contains source payloads and must never be exposed to browser roles.';
+
+create or replace function public.edunexa_local_import_finalize_staging(p_batch_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare v_total integer;
+begin
+  if coalesce(auth.role(),'') <> 'service_role' then
+    raise exception using errcode='42501', message='local_import_service_role_required';
+  end if;
+  perform 1 from public.edunexa_local_import_batches b
+    where b.id=p_batch_id and b.status in ('staging','staged')
+    for update;
+  if not found then
+    raise exception using errcode='P0002', message='local_import_batch_not_resumable';
+  end if;
+  select count(*)::integer into v_total
+    from public.edunexa_local_import_stage_rows s where s.batch_id=p_batch_id;
+  update public.edunexa_local_import_batches
+    set total_rows=v_total,staged_rows=v_total,status='staged',
+        updated_at=now(),last_error=null
+    where id=p_batch_id;
+  return jsonb_build_object('ok',true,'batch_id',p_batch_id,'status','staged','total_rows',v_total);
+end;
+$function$;
+
+revoke all on function public.edunexa_local_import_finalize_staging(uuid)
+  from public,anon,authenticated;
+grant execute on function public.edunexa_local_import_finalize_staging(uuid)
+  to service_role;
