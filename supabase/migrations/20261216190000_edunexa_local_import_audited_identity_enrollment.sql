@@ -266,7 +266,13 @@ begin
         if v_user_id is null then v_state:='deferred'; v_error:='local_auth_identity_mapping_missing';
         else
           if p_dataset='tutores' then v_role_key:='guardian';
-          else v_role_key:=nullif(btrim(v_row.payload->>'role_key'),''); end if;
+          else
+            v_role_key:=lower(nullif(btrim(coalesce(v_row.payload->>'role_key',v_row.payload->>'role',v_row.payload->>'rol')),''));
+            v_role_key:=case v_role_key
+              when 'docente' then 'teacher' when 'preceptor' then 'prefect'
+              when 'directivo' then 'director' when 'administrativo' then 'administrative'
+              else v_role_key end;
+          end if;
           if v_role_key is null or v_role_key not in ('teacher','prefect','director','administrative','guardian') then
             v_state:='failed'; v_error:='unsupported_or_missing_institution_role_key';
           else
@@ -350,33 +356,45 @@ begin
         select target_id into v_membership_id from public.edunexa_local_import_mappings
           where batch_id=p_batch_id and dataset='personal_institucional' and source_key=btrim(v_row.payload->>'staff_external_id')
             and target_type='membership';
-        v_assignment_type:=nullif(btrim(v_row.payload->>'assignment_type'),'');
+        v_assignment_type:=lower(nullif(btrim(v_row.payload->>'assignment_type'),''));
+        v_assignment_type:=case v_assignment_type
+          when 'docente' then 'teacher' when 'preceptor' then 'prefect'
+          when 'directivo' then 'director' when 'administrativo' then 'administrative'
+          else v_assignment_type end;
         if v_membership_id is null then v_state:='deferred'; v_error:='staff_membership_mapping_missing';
         elsif v_assignment_type is null or v_assignment_type not in ('teacher','prefect','director','administrative') then
           v_state:='failed'; v_error:='unsupported_staff_assignment_type';
         else
-          if nullif(btrim(v_row.payload->>'division_code'),'') is not null then
-            select id into v_division_id from public.divisions d
-              join public.courses c on c.id=d.course_id and c.institution_id=d.institution_id
+          v_course_id:=null;
+          if nullif(btrim(v_row.payload->>'course_code'),'') is not null then
+            select target_id into v_course_id from public.edunexa_local_import_mappings
+              where batch_id=p_batch_id and dataset='cursos'
+                and source_key=btrim(v_row.payload->>'course_code') and target_type='cursos';
+          else
+            select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course_id
+              from public.courses c
               join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
-              join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
-              where d.institution_id=v_batch.institution_id
-                and upper(el.code)=upper(coalesce(v_row.payload->>'course_level_code',''))
-                and c.grade_number=nullif(v_row.payload->>'course_grade_number','')::integer
-                and ay.name=btrim(v_row.payload->>'academic_year')
-                and lower(d.name)=lower(right(btrim(v_row.payload->>'division_code'),1));
-          end if;
-          if nullif(btrim(v_row.payload->>'subject_code'),'') is not null then
-            select cs.id into v_course_subject_id from public.course_subjects cs
-              join public.subjects s on s.id=cs.subject_id and s.institution_id=cs.institution_id
-              join public.courses c on c.id=cs.course_id and c.institution_id=cs.institution_id
-              join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
-              where cs.institution_id=v_batch.institution_id
-                and upper(s.code)=upper(v_row.payload->>'subject_code')
+              where c.institution_id=v_batch.institution_id
                 and upper(el.code)=upper(coalesce(v_row.payload->>'course_level_code',''))
                 and c.grade_number=nullif(v_row.payload->>'course_grade_number','')::integer;
           end if;
-          if (nullif(v_row.payload->>'division_code','') is not null and v_division_id is null)
+          if nullif(btrim(v_row.payload->>'division_code'),'') is not null and v_course_id is not null then
+            select case when count(*)=1 then (array_agg(d.id))[1] else null end into v_division_id
+              from public.divisions d
+              join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
+              where d.institution_id=v_batch.institution_id and d.course_id=v_course_id
+                and ay.name=btrim(v_row.payload->>'academic_year')
+                and lower(d.name)=lower(right(btrim(v_row.payload->>'division_code'),1));
+          end if;
+          if nullif(btrim(v_row.payload->>'subject_code'),'') is not null and v_course_id is not null then
+            select cs.id into v_course_subject_id from public.course_subjects cs
+              join public.subjects s on s.id=cs.subject_id and s.institution_id=cs.institution_id
+              where cs.institution_id=v_batch.institution_id and cs.course_id=v_course_id
+                and upper(s.code)=upper(v_row.payload->>'subject_code');
+          end if;
+          if ((nullif(v_row.payload->>'course_code','') is not null or nullif(v_row.payload->>'course_grade_number','') is not null)
+                and v_course_id is null)
+            or (nullif(v_row.payload->>'division_code','') is not null and v_division_id is null)
             or (nullif(v_row.payload->>'subject_code','') is not null and v_course_subject_id is null) then
             v_state:='deferred'; v_error:='staff_assignment_academic_target_missing';
           elsif (v_assignment_type='teacher' and v_division_id is null and v_course_subject_id is null)
