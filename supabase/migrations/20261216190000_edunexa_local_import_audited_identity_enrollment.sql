@@ -411,7 +411,8 @@ begin
                 values(v_batch.institution_id,v_actor_user_id,'institution.local_import.identity_approved',
                   case when p_dataset='tutores' then 'guardian' else 'membership' end,v_target::text,
                   jsonb_build_object('batch_id',p_batch_id,'dataset',p_dataset,'source_key',v_row.source_key,
-                    'role_key',v_role_key,'synthetic_local',true,'approval_reason',btrim(p_approval_reason)));
+                    'role_key',v_role_key,'director_subprofile',v_director_subprofile,
+                    'synthetic_local',true,'approval_reason',btrim(p_approval_reason)));
               end if;
             end if;
           end if;
