@@ -493,7 +493,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   if(superadmin){
     const {data:context,error:contextError}=await supabase.functions.invoke("manage-institution-users",{body:{action:"resolve_import_context",slug}});
     const state=context as {ok?:boolean;institution?:{id:string;display_name?:string};permissions?:string[]}|null;
-    if(contextError||state?.ok!==true||state.institution?.id!=="49a2c80a-6d53-40d9-b93e-4307fa82462b"||!Array.isArray(state.permissions)) return fail("Ingresá primero al escritorio de la institución de prueba 01 desde Superadministrador.");
+    if(contextError||state?.ok!==true||!state.institution?.id||!Array.isArray(state.permissions)) return fail("Se requiere un contexto institucional Superadministrador activo y auditado para generar el preinforme.");
     institution={id:state.institution.id,display_name:state.institution.display_name??slug};
     const keys=["institution.manage","students.manage","memberships.manage"];
     perms=new Set(keys.filter(key=>state.permissions!.includes(key)));
@@ -728,7 +728,7 @@ export async function previewInstitutionalImport(slug: string, datasets: Preflig
   }),{files:0,rows:0,importable:0,skipped:0,deferred:0,blocked:0});
   return {
     ok:true, institution:institution.display_name, generated_at:new Date().toISOString(),
-    expected_files:3, loaded_files:selected.size, missing_files:preflightDefs.filter(d=>["alumnos","personal_institucional","tutores"].includes(d.key)&&!selected.has(d.key)).map(d=>d.key+".csv"),
+    expected_files:superadmin?14:3, loaded_files:selected.size, missing_files:preflightDefs.filter(d=>(superadmin||["alumnos","personal_institucional","tutores"].includes(d.key))&&!selected.has(d.key)).map(d=>d.key+".csv"),
     permissions:{institution_manage:perms.has("institution.manage"),students_manage:perms.has("students.manage"),memberships_manage:perms.has("memberships.manage")},
     totals, datasets:summaries,
     user_reset_context:{available:Boolean(resetPreview),active:resetPreview?.active??0,invited:resetPreview?.invited??0,suspended:resetPreview?.suspended??0,ended:0,protected_global_accounts:resetPreview?.protected_global_accounts??0,note:"El alcance coincide con el previsualizador del reseteo: excluye tu cuenta y las cuentas globales Superadministrador. Solo finaliza membresías de esta institución; no elimina cuentas Auth, alumnos, estructura académica ni historiales."},
