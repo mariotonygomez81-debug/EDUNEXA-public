@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getMembershipPermissions } from "@/lib/auth/permissions";
+import { requireInstitutionActionContext } from "@/lib/auth/institution-workspace";
 
 function field(formData: FormData, key: string) {
   const value = formData.get(key);
@@ -11,24 +11,20 @@ function field(formData: FormData, key: string) {
 }
 
 async function adminContext(slug: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-  const { data: institution } = await supabase.from("institutions")
-    .select("id").eq("slug", slug).maybeSingle();
-  if (!institution) redirect("/dashboard");
-  const { data: membership } = await supabase.from("memberships")
-    .select("id").eq("institution_id", institution.id)
-    .eq("user_id", user.id).eq("status", "active").maybeSingle();
-  if (!membership) redirect("/dashboard");
-  const permissions = await getMembershipPermissions(supabase, membership.id);
-  if (!permissions.has("institution.manage")) redirect(`/dashboard/${slug}`);
-  const { data: roles } = await supabase.from("membership_roles")
-    .select("roles(key)").eq("membership_id", membership.id);
-  if (!(roles ?? []).some((row) => row.roles?.key === "institution_admin")) {
-    redirect(`/dashboard/${slug}`);
+  const context = await requireInstitutionActionContext(slug, "institution.manage");
+  if (context.isSuperadminWorkspace) {
+    if (!context.permissions.has("academic_calendar.manage")) {
+      redirect("/dashboard/platform");
+    }
+  } else {
+    if (!context.membership) redirect("/dashboard");
+    const { data: roles } = await context.supabase.from("membership_roles")
+      .select("roles(key)").eq("membership_id", context.membership.id);
+    if (!(roles ?? []).some((row) => row.roles?.key === "institution_admin")) {
+      redirect(`/dashboard/${slug}`);
+    }
   }
-  return { supabase, institution };
+  return { supabase: context.supabase, institution: context.institution };
 }
 
 export async function createAcademicYear(formData: FormData) {
