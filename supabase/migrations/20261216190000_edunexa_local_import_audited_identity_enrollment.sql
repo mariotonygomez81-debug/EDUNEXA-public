@@ -301,10 +301,17 @@ begin
           else
             v_role_key:=lower(nullif(btrim(coalesce(v_row.payload->>'role_key',v_row.payload->>'role',v_row.payload->>'rol')),''));
             v_director_subprofile:=lower(nullif(btrim(v_row.payload->>'director_subprofile'),''));
+            v_director_subprofile:=case v_director_subprofile
+              when 'director de proyectos' then 'director_proyectos'
+              when 'director de deportes' then 'director_deportes'
+              when 'representante legal' then 'representante_legal'
+              else v_director_subprofile end;
             v_role_key:=case v_role_key
               when 'docente' then 'teacher' when 'preceptor' then 'prefect'
               when 'directivo' then 'director' when 'administrativo' then 'administrative'
               when 'administrador' then 'institution_admin'
+              when 'administrador_institucional' then 'institution_admin'
+              when 'administrador institucional' then 'institution_admin'
               when 'rector' then 'director' when 'vicerrector' then 'director'
               when 'secretary' then 'director' when 'secretaria' then 'director'
               when 'director_proyectos' then 'director' when 'director de proyectos' then 'director'
