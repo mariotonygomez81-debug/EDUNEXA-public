@@ -80,8 +80,9 @@ declare
     'asignaciones_personal_propuesta','personas_resumen'
   ];
 begin
-  if coalesce(auth.role(),'') <> 'service_role' then
-    raise exception using errcode='42501', message='local_import_service_role_required';
+  if coalesce(auth.role(),'') <> 'service_role'
+    or coalesce(current_setting('edunexa.local_import_guard',true),'') <> 'enabled' then
+    raise exception using errcode='42501', message='local_import_guard_required';
   end if;
   if p_batch_id is null or p_institution_id is null
     or p_package_sha256 !~ '^[0-9a-f]{64}$'
@@ -112,7 +113,8 @@ begin
       raise exception using errcode='22023', message='local_import_row_must_be_object';
     end if;
     v_key := case p_dataset
-      when 'materias_por_curso' then concat_ws(':',nullif(btrim(v_row->>'course_code'),''),nullif(btrim(v_row->>'subject_code'),''))
+      when 'divisiones' then concat_ws(':',nullif(btrim(v_row->>'course_grade_number'),''),nullif(btrim(v_row->>'course_level_code'),''),nullif(btrim(v_row->>'academic_year'),''),nullif(btrim(v_row->>'division_code'),''))
+      when 'materias_por_curso' then concat_ws(':',nullif(btrim(v_row->>'course_grade_number'),''),nullif(btrim(v_row->>'course_level_code'),''),nullif(btrim(v_row->>'subject_code'),''))
       when 'periodos_calificacion_propuesta' then concat_ws(':',nullif(btrim(v_row->>'academic_year'),''),nullif(btrim(v_row->>'name'),''))
       when 'vinculos_tutor_alumno' then concat_ws(':',nullif(btrim(v_row->>'guardian_external_id'),''),nullif(btrim(v_row->>'student_external_id'),''))
       when 'asignaciones_personal_propuesta' then concat_ws(':',
@@ -130,7 +132,7 @@ begin
     if v_key is null or length(v_key)>160 then
       raise exception using errcode='22023', message='local_import_row_missing_stable_key';
     end if;
-    if p_dataset in ('materias_por_curso','periodos_calificacion_propuesta',
+    if p_dataset in ('divisiones','materias_por_curso','periodos_calificacion_propuesta',
       'vinculos_tutor_alumno','asignaciones_personal_propuesta') then
       v_key := encode(extensions.digest(convert_to(v_key,'UTF8'),'sha256'),'hex');
     end if;
