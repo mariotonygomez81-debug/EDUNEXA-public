@@ -56,6 +56,8 @@ declare
   v_birth date;
   v_email text;
   v_shift text;
+  v_division_key text;
+  v_has_enrollment boolean;
 begin
   if coalesce(auth.role(),'')<>'service_role'
     or coalesce(current_setting('edunexa.local_import_guard',true),'')<>'enabled' then
@@ -142,7 +144,16 @@ begin
         select id into v_level from public.education_levels
           where institution_id=v_batch.institution_id and upper(code)=upper(coalesce(v_payload->>'level_code',''));
         v_grade:=nullif(v_payload->>'grade_number','')::integer;
-        v_shift:=nullif(v_payload->>'shift','');
+        v_shift:=case lower(nullif(btrim(v_payload->>'shift'),''))
+          when 'mañana' then 'morning' when 'manana' then 'morning' when 'morning' then 'morning'
+          when 'tarde' then 'afternoon' when 'afternoon' then 'afternoon'
+          when 'noche' then 'evening' when 'evening' then 'evening'
+          when 'jornada completa' then 'full_day' when 'completa' then 'full_day' when 'full_day' then 'full_day'
+          when 'otro' then 'other' when 'other' then 'other'
+          else null end;
+        if nullif(v_payload->>'shift','') is not null and v_shift is null then
+          raise exception using errcode='22023',message='unsupported_course_shift';
+        end if;
         if v_level is null or length(btrim(v_payload->>'name')) not between 2 and 80 then
           v_state:='deferred'; raise exception using errcode='P0001',message='course_level_dependency_missing';
         end if;
@@ -167,13 +178,20 @@ begin
           raise exception using errcode='23505',message='subject_code_name_conflict';
         end if;
       elsif p_dataset='divisiones' then
-        select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course
-          from public.courses c
+        if nullif(btrim(v_payload->>'division_code'),'') is null
+          or nullif(btrim(v_payload->>'course_code'),'') is null
+          or nullif(btrim(v_payload->>'academic_year'),'') is null
+          or nullif(btrim(v_payload->>'name'),'') is null then
+          raise exception using errcode='22023',message='invalid_division_contract';
+        end if;
+        select c.id into v_course from public.edunexa_local_import_mappings im
+          join public.courses c on c.id=im.target_id and c.institution_id=v_batch.institution_id
           join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
-          where c.institution_id=v_batch.institution_id
+          where im.batch_id=p_batch_id and im.dataset='cursos'
+            and im.source_key=btrim(v_payload->>'course_code') and im.target_type='cursos'
             and c.grade_number=nullif(v_payload->>'course_grade_number','')::integer
             and upper(el.code)=upper(coalesce(v_payload->>'course_level_code',''));
-        if v_course is null then v_state:='deferred'; raise exception using errcode='P0001',message='division_course_dependency_missing'; end if;
+        if v_course is null then v_state:='deferred'; raise exception using errcode='P0001',message='division_course_code_or_reference_mismatch'; end if;
         select id into v_year from public.academic_years where institution_id=v_batch.institution_id and name=btrim(v_payload->>'academic_year');
         if v_year is null then v_state:='deferred'; raise exception using errcode='P0001',message='division_academic_year_dependency_missing'; end if;
         select id into v_campus from public.campuses where institution_id=v_batch.institution_id and upper(code)=upper(nullif(v_payload->>'campus_code',''));
@@ -188,14 +206,17 @@ begin
             nullif(v_payload->>'capacity','')::integer) returning id into v_target;
         end if;
       elsif p_dataset='materias_por_curso' then
-        select case when count(*)=1 then (array_agg(c.id))[1] else null end into v_course
-          from public.courses c
+        select c.id into v_course from public.edunexa_local_import_mappings im
+          join public.courses c on c.id=im.target_id and c.institution_id=v_batch.institution_id
           join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
-          where c.institution_id=v_batch.institution_id
+          where im.batch_id=p_batch_id and im.dataset='cursos'
+            and im.source_key=btrim(v_payload->>'course_code') and im.target_type='cursos'
             and c.grade_number=nullif(v_payload->>'course_grade_number','')::integer
             and upper(el.code)=upper(coalesce(v_payload->>'course_level_code',''));
-        select id into v_subject from public.subjects where institution_id=v_batch.institution_id
-          and upper(code)=upper(coalesce(v_payload->>'subject_code',''));
+        select s.id into v_subject from public.edunexa_local_import_mappings im
+          join public.subjects s on s.id=im.target_id and s.institution_id=v_batch.institution_id
+          where im.batch_id=p_batch_id and im.dataset='materias'
+            and im.source_key=upper(btrim(v_payload->>'subject_code')) and im.target_type='materias';
         if v_course is null or v_subject is null then
           v_state:='deferred'; raise exception using errcode='P0001',message='course_subject_dependency_missing';
         end if;
@@ -253,28 +274,51 @@ begin
         insert into public.edunexa_local_import_mappings(batch_id,dataset,source_key,target_type,target_id)
         values(p_batch_id,'alumnos',v_row.source_key,'student',v_student)
         on conflict(batch_id,dataset,source_key) do update set target_id=excluded.target_id,target_type=excluded.target_type;
-        -- Enrollment history requires an authenticated institution membership as actor.
-        -- This local stage intentionally creates no enrollment before that separate phase.
-        select case when count(*)=1 then (array_agg(d.id))[1] else null end into v_division
-          from public.divisions d
-          join public.courses c on c.id=d.course_id and c.institution_id=d.institution_id
-          join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
-          join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
-          where d.institution_id=v_batch.institution_id
-            and c.grade_number=nullif(v_payload->>'course_grade_number','')::integer
-            and upper(el.code)=upper(coalesce(v_payload->>'course_level_code',''))
-            and lower(d.name)=lower(right(btrim(v_payload->>'division_code'),1))
-            and ay.name=btrim(v_payload->>'academic_year');
-        if v_division is null then
-          v_state:='deferred'; v_error:='student_division_dependency_missing';
-        elsif exists(select 1 from public.enrollments e where e.institution_id=v_batch.institution_id
-          and e.student_id=v_student and e.status='active' and e.ended_on is null and e.division_id=v_division) then
-          v_state:='applied';
-        elsif exists(select 1 from public.enrollments e where e.institution_id=v_batch.institution_id
-          and e.student_id=v_student and e.status='active' and e.ended_on is null) then
-          v_state:='deferred'; v_error:='active_enrollment_requires_review';
+        -- A student without enrollment fields is a valid standalone legajo.
+        -- Enrollment is created only by the separate actor-audited stage.
+        v_has_enrollment:=nullif(btrim(v_payload->>'course_level_code'),'') is not null
+          or nullif(btrim(v_payload->>'course_grade_number'),'') is not null
+          or nullif(btrim(v_payload->>'division_code'),'') is not null
+          or nullif(btrim(v_payload->>'academic_year'),'') is not null;
+        if not v_has_enrollment then
+          v_state:='applied'; v_error:=null;
+        elsif nullif(btrim(v_payload->>'course_level_code'),'') is null
+          or nullif(btrim(v_payload->>'course_grade_number'),'') is null
+          or nullif(btrim(v_payload->>'division_code'),'') is null
+          or nullif(btrim(v_payload->>'academic_year'),'') is null then
+          raise exception using errcode='22023',message='incomplete_student_enrollment_contract';
         else
-          v_state:='deferred'; v_error:='enrollment_requires_membership_audit_actor';
+          v_division:=null;
+          if nullif(btrim(v_payload->>'course_code'),'') is not null then
+            v_division_key:=encode(extensions.digest(convert_to(
+              jsonb_build_array(btrim(v_payload->>'course_code'),btrim(v_payload->>'academic_year'),btrim(v_payload->>'division_code'))::text,'UTF8'),'sha256'),'hex');
+            select d.id into v_division from public.edunexa_local_import_mappings im
+              join public.divisions d on d.id=im.target_id and d.institution_id=v_batch.institution_id
+              where im.batch_id=p_batch_id and im.dataset='divisiones'
+                and im.source_key=v_division_key and im.target_type='divisiones';
+          else
+            select case when count(*)=1 then (array_agg(d.id))[1] else null end into v_division
+              from public.divisions d
+              join public.courses c on c.id=d.course_id and c.institution_id=d.institution_id
+              join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
+              join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
+              where d.institution_id=v_batch.institution_id
+                and c.grade_number=nullif(v_payload->>'course_grade_number','')::integer
+                and upper(el.code)=upper(coalesce(v_payload->>'course_level_code',''))
+                and lower(right(btrim(d.name),1))=lower(right(btrim(v_payload->>'division_code'),1))
+                and ay.name=btrim(v_payload->>'academic_year');
+          end if;
+          if v_division is null then
+            v_state:='deferred'; v_error:='student_division_dependency_missing_or_ambiguous';
+          elsif exists(select 1 from public.enrollments e where e.institution_id=v_batch.institution_id
+            and e.student_id=v_student and e.status='active' and e.ended_on is null and e.division_id=v_division) then
+            v_state:='applied';
+          elsif exists(select 1 from public.enrollments e where e.institution_id=v_batch.institution_id
+            and e.student_id=v_student and e.status='active' and e.ended_on is null) then
+            v_state:='deferred'; v_error:='active_enrollment_requires_review';
+          else
+            v_state:='deferred'; v_error:='enrollment_requires_membership_audit_actor';
+          end if;
         end if;
       end if;
 
