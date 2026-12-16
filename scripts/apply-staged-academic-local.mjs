@@ -22,14 +22,15 @@ async function main(){
   const client=createClient(url,key,{auth:{autoRefreshToken:false,persistSession:false}});
   const reports=[];
   for(const dataset of DATASETS){
-    let pending=true,guard=0;
+    let pending=true,guard=0,cursor=0;
     while(pending){
       const {data,error}=await client.rpc("edunexa_local_import_apply_dataset",{
         p_batch_id:batchId,p_dataset:dataset,p_limit:100,
-        p_retry_failed:false,p_retry_deferred:false,
+        p_retry_failed:false,p_retry_deferred:false,p_after_row_id:cursor,
       });
       if(error)fail("Aplicación detenida en "+dataset+": "+error.message);
       reports.push(data);
+      cursor=Number(data?.last_processed_id)||cursor;
       pending=Number(data?.pending_remaining)>0;
       guard++;
       if(guard>1000)fail("Se superó el límite de lotes para "+dataset+".");
@@ -38,12 +39,18 @@ async function main(){
   }
   // One explicit retry pass after all academic dependencies have been processed.
   for(const dataset of DATASETS){
-    const {data,error}=await client.rpc("edunexa_local_import_apply_dataset",{
-      p_batch_id:batchId,p_dataset:dataset,p_limit:100,
-      p_retry_failed:false,p_retry_deferred:true,
-    });
-    if(error)fail("Reintento de dependencias detenido en "+dataset+": "+error.message);
-    if(Number(data?.processed)>0)reports.push({...data,retry_pass:"deferred"});
+    let cursor=0,processed=100,guard=0;
+    while(processed===100){
+      const {data,error}=await client.rpc("edunexa_local_import_apply_dataset",{
+        p_batch_id:batchId,p_dataset:dataset,p_limit:100,
+        p_retry_failed:false,p_retry_deferred:true,p_after_row_id:cursor,
+      });
+      if(error)fail("Reintento de dependencias detenido en "+dataset+": "+error.message);
+      processed=Number(data?.processed)||0;
+      cursor=Number(data?.last_processed_id)||cursor;
+      if(processed>0)reports.push({...data,retry_pass:"deferred"});
+      if(++guard>1000)fail("Se superó el límite de reintentos para "+dataset+".");
+    }
   }
   const {data:progress,error}=await client.rpc("edunexa_local_import_batch_progress",{p_batch_id:batchId});
   if(error)fail("No se pudo consultar el progreso final: "+error.message);
