@@ -55,7 +55,6 @@ declare
   v_last text;
   v_birth date;
   v_email text;
-  v_start date;
   v_shift text;
 begin
   if coalesce(auth.role(),'')<>'service_role'
@@ -251,7 +250,11 @@ begin
           where id=v_existing and institution_id=v_batch.institution_id returning id into v_student;
         end if;
         v_target:=v_student;
-        -- Enrollment is deliberately a separate atomic sub-operation within this student row.
+        insert into public.edunexa_local_import_mappings(batch_id,dataset,source_key,target_type,target_id)
+        values(p_batch_id,'alumnos',v_row.source_key,'student',v_student)
+        on conflict(batch_id,dataset,source_key) do update set target_id=excluded.target_id,target_type=excluded.target_type;
+        -- Enrollment history requires an authenticated institution membership as actor.
+        -- This local stage intentionally creates no enrollment before that separate phase.
         select case when count(*)=1 then (array_agg(d.id))[1] else null end into v_division
           from public.divisions d
           join public.courses c on c.id=d.course_id and c.institution_id=d.institution_id
@@ -262,21 +265,16 @@ begin
             and upper(el.code)=upper(coalesce(v_payload->>'course_level_code',''))
             and lower(d.name)=lower(right(btrim(v_payload->>'division_code'),1))
             and ay.name=btrim(v_payload->>'academic_year');
-        if v_division is null then v_state:='deferred';
+        if v_division is null then
+          v_state:='deferred'; v_error:='student_division_dependency_missing';
+        elsif exists(select 1 from public.enrollments e where e.institution_id=v_batch.institution_id
+          and e.student_id=v_student and e.status='active' and e.ended_on is null and e.division_id=v_division) then
+          v_state:='applied';
+        elsif exists(select 1 from public.enrollments e where e.institution_id=v_batch.institution_id
+          and e.student_id=v_student and e.status='active' and e.ended_on is null) then
+          v_state:='deferred'; v_error:='active_enrollment_requires_review';
         else
-          select ay.starts_on into v_start from public.divisions d
-            join public.academic_years ay on ay.id=d.academic_year_id and ay.institution_id=d.institution_id
-            where d.id=v_division and d.institution_id=v_batch.institution_id;
-          if not exists(select 1 from public.enrollments e where e.institution_id=v_batch.institution_id
-            and e.student_id=v_student and e.status='active' and e.ended_on is null and e.division_id=v_division) then
-            if exists(select 1 from public.enrollments e where e.institution_id=v_batch.institution_id
-              and e.student_id=v_student and e.status='active' and e.ended_on is null) then
-              v_state:='deferred'; v_error:='active_enrollment_requires_review';
-            else
-              insert into public.enrollments(institution_id,student_id,division_id,enrolled_on,status)
-              values(v_batch.institution_id,v_student,v_division,v_start,'active');
-            end if;
-          end if;
+          v_state:='deferred'; v_error:='enrollment_requires_membership_audit_actor';
         end if;
       end if;
 
