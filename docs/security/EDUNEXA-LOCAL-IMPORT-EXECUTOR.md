@@ -6,6 +6,16 @@ Este flujo es exclusivamente local. El proceso valida el destino antes de crear 
 
 El script `scripts/stage-institutional-package-local.mjs` valida el ZIP de 14 CSV, calcula SHA-256 del paquete, deriva un ID de lote reproducible por institución/paquete y guarda filas en lotes de hasta 100 mediante RPCs de staging. Rechaza archivos adicionales, entradas ZIP inseguras, encabezados duplicados, claves ausentes y duplicados dentro del archivo. Soporta CSV separado por coma o punto y coma.
 
+## Barrera de base local obligatoria
+
+Además de validar la URL, las RPCs exigen que PostgreSQL informe el parámetro local `edunexa.local_import_guard=enabled`. Después de aplicar las migraciones **solo en la base local**, configurar manualmente esa base local (nunca en Supabase alojado):
+
+```sql
+ALTER DATABASE postgres SET edunexa.local_import_guard = 'enabled';
+```
+
+La configuración toma efecto en conexiones nuevas. Si se reinicia el stack local, verificar que el ajuste siga presente. Sin esa configuración, staging, progreso y aplicación responden con `local_import_guard_required`.
+
 ## Journal local
 
 La migración `20261216170000_edunexa_local_import_staging_journal.sql` crea tablas RLS privadas para lotes y filas, con claves idempotentes, hash del contenido, estado por fila y resumen de progreso. Las RPCs exigen claim `service_role` y solo conceden EXECUTE a ese rol. Cada RPC de staging guarda su chunk en una transacción PostgreSQL; los chunks previos se conservan si una etapa posterior falla, y el mismo paquete puede reanudarse sin duplicar filas. Un cambio de contenido bajo la misma clave idempotente se rechaza.
@@ -13,7 +23,7 @@ La migración `20261216170000_edunexa_local_import_staging_journal.sql` crea tab
 ## Separación deliberada
 
 - **Staging**: implementado; guarda las 14 fuentes localmente y permite consultar progreso/reanudar.
-- **Aplicación académica y legajos de alumnos**: pendiente. Esta versión NO inserta ni actualiza `academic_years`, `campuses`, `education_levels`, `courses`, `subjects`, `divisions`, `course_subjects`, `grading_periods`, `students` o `enrollments`.
+- **Aplicación académica y legajos de alumnos**: se agregó una RPC transaccional por lote y dataset, con mapeos persistentes, validación de dependencias y recuperación de filas diferidas/fallidas. Procesa ciclos, sedes, niveles, cursos, materias, divisiones, materias por curso, períodos y alumnos. Para matrícula inicial crea solo si no existe una matrícula activa; no realiza transferencias automáticas. Los casos ambiguos o con matrícula activa distinta quedan diferidos para cotejo.
 - **Auth, membresías, roles, tutores, vínculos y asignaciones**: fuera de este ejecutor de staging; deben permanecer en etapas separadas y con aprobaciones explícitas.
 - **UI**: el importador Superadministrador debe continuar en `readOnly` hasta que existan y se verifiquen las RPCs de aplicación, autorización local, progreso y recuperación de las etapas finales.
 
