@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { execFile as execFileCallback } from "node:child_process";
 import { assertLocalSupabaseTarget } from "./lib/assert-local-supabase-target.mjs";
+import { DATASETS, validateDatasetCsv } from "./lib/institutional-import-contract.mjs";
 
 const execFile = promisify(execFileCallback);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -74,23 +75,6 @@ async function ensurePrivateDirectory(dir, label) {
   }
 }
 
-function parseCsv(source) {
-  const rows = []; let row = [], field = "", quoted = false;
-  for (let i = 0; i < source.length; i++) {
-    const ch = source[i];
-    if (quoted) {
-      if (ch === '"' && source[i + 1] === '"') { field += '"'; i++; }
-      else if (ch === '"') quoted = false;
-      else field += ch;
-    } else if (ch === '"' && field.length === 0) quoted = true;
-    else if (ch === ",") { row.push(field); field = ""; }
-    else if (ch === "\n") { row.push(field.replace(/\r$/, "")); rows.push(row); row = []; field = ""; }
-    else field += ch;
-  }
-  if (quoted) stop("CSV inválido: comillas sin cerrar.");
-  if (field || row.length) { row.push(field.replace(/\r$/, "")); rows.push(row); }
-  return rows.filter((r) => r.some((v) => v.trim()));
-}
 function readKey(raw, email) {
   const value = raw.trim();
   let key;
@@ -154,30 +138,22 @@ async function main() {
     stop("El ZIP contiene rutas inseguras.");
   }
   // Acepta el paquete completo v1.1: solo se leen los dos padrones Auth.
-  const selectedFiles = zipEntries.filter((name) => ALLOWED.has(name));
-  for (const name of ALLOWED) {
-    if (selectedFiles.filter((entry) => entry === name).length !== 1) {
-      stop("Se requiere exactamente un archivo " + name + " en el ZIP.");
-    }
+  const expectedFiles = DATASETS.map((spec) => spec.file);
+  for (const name of expectedFiles) {
+    if (zipEntries.filter((entry) => entry === name).length !== 1) stop("Se requiere exactamente un archivo " + name + " en el ZIP.");
   }
-
+  if (zipEntries.some((entry) => !expectedFiles.includes(entry))) stop("El ZIP contiene entradas no previstas.");
+  const selectedFiles = zipEntries.filter((name) => ALLOWED.has(name));
   const records = [];
   for (const name of selectedFiles) {
     const extracted = await execFile("unzip", ["-p", archive, name], { maxBuffer: MAX_ZIP });
-    const rows = parseCsv(extracted.stdout);
-    if (!rows.length) stop(name + " está vacío.");
-    const headers = rows[0].map((v) => v.trim().toLowerCase());
-    for (const col of ["email", "first_name", "last_name", "external_id"]) {
-      if (!headers.includes(col)) stop(name + ": falta columna " + col + ".");
-    }
-    for (const values of rows.slice(1)) {
-      const row = Object.fromEntries(headers.map((h, i) => [h, (values[i] || "").trim()]));
-      const email = (row.email || "").toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.test$/.test(email) || row.first_name.length < 2 || row.last_name.length < 2 || !row.external_id) {
-        stop(name + ": fila con email .test, nombre, apellido o external_id inválido.");
-      }
+    const spec = DATASETS.find((item) => item.file === name);
+    const rows = validateDatasetCsv(extracted.stdout, spec);
+    for (const row of rows) {
+      const email = row.email.toLowerCase();
+      if (!/^[^\\s@]+@[^\\s@]+\\.test$/.test(email)) stop(name + ": correo sintético .test inválido.");
       records.push({ email, firstName: row.first_name, lastName: row.last_name, externalId: row.external_id,
-        dataset: name === "tutores.csv" ? "tutores" : "personal_institucional" });
+        dataset: spec.name });
       if (records.length > MAX_ROWS) stop("El paquete supera el límite de " + MAX_ROWS + " identidades.");
     }
   }
@@ -192,11 +168,12 @@ async function main() {
       || !institutionId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(institutionId))) {
     stop("Para --execute se requieren EDUNEXA_LOCAL_IMPORT_BATCH_ID y EDUNEXA_LOCAL_IMPORT_INSTITUTION_ID válidos.");
   }
+  const packageHash = createHash("sha256").update(await fs.readFile(archive)).digest("hex");
   const client = createClient(urlText, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
   if (execute) {
     const { data: batch, error: batchError } = await client.rpc("edunexa_local_import_batch_progress", { p_batch_id: batchId });
-    if (batchError || !batch || batch.institution_id !== institutionId || !["staged", "applying"].includes(batch.status)) {
-      stop("El lote no existe, no corresponde a la institución o no está listo para provisionamiento local.");
+    if (batchError || !batch || batch.institution_id !== institutionId || batch.package_sha256 !== packageHash || !["staged", "applying"].includes(batch.status)) {
+      stop("El lote no existe, la institución o el hash ZIP no coinciden, o el lote no está listo para provisionamiento local.");
     }
   }
   const existing = new Set(); let complete = false;
