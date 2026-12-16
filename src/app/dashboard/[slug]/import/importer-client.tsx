@@ -141,7 +141,7 @@ export default function InstitutionalImporter({slug,permissions,academicYears,re
    found.set(key,decoder.decode(raw));
   }
   const userFiles=defs.filter(d=>(platformSuperadmin||["alumnos","personal_institucional","tutores"].includes(d.key))&&found.has(d.file.toLowerCase()));
-  if(!userFiles.length)throw new Error("El ZIP no contiene archivos de usuarios. Debe incluir alumnos.csv, personal_institucional.csv o tutores.csv.");
+  if(!userFiles.length)throw new Error(platformSuperadmin?"El ZIP no contiene ninguno de los 14 CSV oficiales de EDUNEXA.":"El ZIP no contiene archivos de usuarios. Debe incluir alumnos.csv, personal_institucional.csv o tutores.csv.");
   return userFiles.map(d=>({name:d.file,text:found.get(d.file.toLowerCase())!}));
  }
  async function selectFiles(list:FileList|null){
