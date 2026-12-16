@@ -7,7 +7,7 @@ create table if not exists public.edunexa_local_import_auth_mappings (
   auth_user_id uuid not null references auth.users(id) on delete restrict,
   registered_at timestamptz not null default now(),
   primary key(batch_id,dataset,source_key),
-  unique(batch_id,auth_user_id)
+  unique(batch_id,dataset,auth_user_id)
 );
 alter table public.edunexa_local_import_auth_mappings enable row level security;
 revoke all on public.edunexa_local_import_auth_mappings from public,anon,authenticated;
@@ -86,7 +86,7 @@ begin
     or coalesce(current_setting('edunexa.local_import_guard',true),'')<>'enabled' then
     raise exception using errcode='42501',message='local_import_guard_required';
   end if;
-  if p_batch_id is null or p_actor_membership_id is null or p_limit not between 1 and 100 then
+  if p_batch_id is null or p_actor_membership_id is null or p_limit is null or p_limit not between 1 and 100 then
     raise exception using errcode='22023',message='invalid_enrollment_apply_request';
   end if;
   select * into v_batch from public.edunexa_local_import_batches
@@ -218,8 +218,8 @@ begin
     or coalesce(current_setting('edunexa.local_import_guard',true),'')<>'enabled' then
     raise exception using errcode='42501',message='local_import_guard_required';
   end if;
-  if p_batch_id is null or p_actor_membership_id is null or p_limit not between 1 and 100
-    or p_dataset not in ('personal_institucional','tutores','vinculos_tutor_alumno','asignaciones_personal_propuesta') then
+  if p_batch_id is null or p_actor_membership_id is null or p_limit is null or p_limit not between 1 and 100
+    or p_dataset is null or p_dataset not in ('personal_institucional','tutores','vinculos_tutor_alumno','asignaciones_personal_propuesta') then
     raise exception using errcode='22023',message='invalid_identity_apply_request';
   end if;
   select * into v_batch from public.edunexa_local_import_batches
@@ -267,7 +267,7 @@ begin
         else
           if p_dataset='tutores' then v_role_key:='guardian';
           else v_role_key:=nullif(btrim(v_row.payload->>'role_key'),''); end if;
-          if v_role_key not in ('teacher','prefect','director','administrative','guardian') then
+          if v_role_key is null or v_role_key not in ('teacher','prefect','director','administrative','guardian') then
             v_state:='failed'; v_error:='unsupported_or_missing_institution_role_key';
           else
             select id into v_existing from public.memberships
@@ -352,7 +352,7 @@ begin
             and target_type='membership';
         v_assignment_type:=nullif(btrim(v_row.payload->>'assignment_type'),'');
         if v_membership_id is null then v_state:='deferred'; v_error:='staff_membership_mapping_missing';
-        elsif v_assignment_type not in ('teacher','prefect','director','administrative') then
+        elsif v_assignment_type is null or v_assignment_type not in ('teacher','prefect','director','administrative') then
           v_state:='failed'; v_error:='unsupported_staff_assignment_type';
         else
           if nullif(btrim(v_row.payload->>'division_code'),'') is not null then
