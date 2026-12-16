@@ -308,8 +308,12 @@ begin
               jsonb_build_array(upper(btrim(v_payload->>'course_code')),btrim(v_payload->>'academic_year'),upper(btrim(v_payload->>'division_code')))::text,'UTF8'),'sha256'),'hex');
             select d.id into v_division from public.edunexa_local_import_mappings im
               join public.divisions d on d.id=im.target_id and d.institution_id=v_batch.institution_id
+              join public.courses c on c.id=d.course_id and c.institution_id=d.institution_id
+              join public.education_levels el on el.id=c.level_id and el.institution_id=c.institution_id
               where im.batch_id=p_batch_id and im.dataset='divisiones'
-                and im.source_key=v_division_key and im.target_type='divisiones';
+                and im.source_key=v_division_key and im.target_type='divisiones'
+                and c.grade_number=nullif(v_payload->>'course_grade_number','')::integer
+                and upper(el.code)=upper(coalesce(v_payload->>'course_level_code',''));
           else
             select case when count(*)=1 then (array_agg(d.id))[1] else null end into v_division
               from public.divisions d
