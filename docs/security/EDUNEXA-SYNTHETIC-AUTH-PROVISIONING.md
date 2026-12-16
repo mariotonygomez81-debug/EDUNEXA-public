@@ -1,6 +1,6 @@
 # EDUNEXA — Diseño de provisionamiento aislado de identidades Auth sintéticas
 
-Estado: diseño estático; no implementado ni ejecutado.
+Estado: provisionador local y registro de mapeos Auth por lote implementados en código; no ejecutados. La creación de identidades sigue requiriendo autorización explícita y ejecución en Supabase local descartable.
 Alcance: exclusivamente `colegio-demo`, datos de prueba `.test`, sin correos, invitaciones ni credenciales compartidas.
 
 ## Decisión recomendada
