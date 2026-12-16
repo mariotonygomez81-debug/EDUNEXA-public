@@ -16,7 +16,7 @@ export function assertLocalSupabaseTarget(urlText, { expectedPort = "54321" } = 
   const loopbackLiteral = host === "127.0.0.1" || host === "::1";
   if (!loopbackLiteral || url.protocol !== "http:" || url.port !== expectedPort
       || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    throw new Error("DESTINO RECHAZADO: solo se admite http://127.0.0.1:54321 o http://[::1]:54321; ningún host, puerto o proyecto remoto está permitido.");
+    throw new Error("DESTINO RECHAZADO: solo se admite http://127.0.0.1:54321; ningún host, puerto o proyecto remoto está permitido.");
   }
   return Object.freeze({ url: url.toString(), host, port: url.port });
 }
